@@ -333,6 +333,8 @@ export class YouTubeSyncService {
 
     await this.store.upsertSourceAccount(successfulAccount);
 
+    await this.loadReviewTranscripts(sourceKey, result.videos);
+
     const successfulSyncState = await this.store.getSource(sourceKey);
 
     return {
@@ -361,6 +363,67 @@ export class YouTubeSyncService {
 
   async processVideo(videoId: string, sourceKey: string): Promise<boolean> {
     return this.store.updateVideoStatus(videoId, sourceKey, "processing");
+  }
+
+  private async loadReviewTranscripts(
+    sourceKey: string,
+    videos: YouTubeRecentVideo[],
+  ): Promise<void> {
+    const batchSize = 5;
+
+    for (let offset = 0; offset < videos.length; offset += batchSize) {
+      const batch = videos.slice(offset, offset + batchSize);
+
+      await Promise.all(
+        batch.map(async (video) => {
+          const stored = await this.store.getTranscriptFetch(
+            video.videoId,
+            sourceKey,
+          );
+
+          if (
+            !stored ||
+            stored.status === "available" ||
+            stored.status === "unavailable" ||
+            stored.status === "removed" ||
+            stored.videoStatus === "processed" ||
+            stored.videoStatus === "processing" ||
+            stored.videoStatus === "skipped"
+          ) {
+            return;
+          }
+
+          try {
+            const transcript = await this.providerRegistry.getTranscript(
+              "youtube",
+              video.videoId,
+            );
+
+            if (transcript.status === "not-configured") return;
+
+            await this.store.saveTranscriptFetch(video.videoId, sourceKey, {
+              status: transcript.status,
+              provider: transcript.provider ?? "youtube-public-captions",
+              language: transcript.language,
+              segments:
+                transcript.status === "available"
+                  ? transcript.segments.map((segment) => ({
+                      ...segment,
+                      context: `Automatic YouTube transcript (${transcript.language}) · Review required`,
+                    }))
+                  : [],
+            });
+          } catch {
+            await this.store.saveTranscriptFetch(video.videoId, sourceKey, {
+              status: "failed",
+              provider: "youtube-public-captions",
+              language: null,
+              segments: [],
+            });
+          }
+        }),
+      );
+    }
   }
 
   private detectChannel(url: URL): {

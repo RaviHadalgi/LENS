@@ -1,24 +1,29 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
+import assert from "node:assert/strict";
+import test from "node:test";
 
-import { YouTubeSourceProvider } from './youtube-source.provider';
+import { YouTubeSourceProvider } from "./youtube-source.provider";
 
-function response(status: number, body: string | unknown, contentType = 'application/xml'): Response {
+function response(
+  status: number,
+  body: string | unknown,
+  contentType = "application/xml",
+): Response {
   return {
     ok: status >= 200 && status < 300,
     status,
-    text: async () => typeof body === 'string' ? body : JSON.stringify(body),
+    text: async () => (typeof body === "string" ? body : JSON.stringify(body)),
     json: async () => body,
-    headers: new Headers({ 'content-type': contentType }),
+    headers: new Headers({ "content-type": contentType }),
   } as Response;
 }
 
 const feed = `<?xml version="1.0"?><feed xmlns:yt="http://www.youtube.com/xml/schemas/2015"><title>OpenAI</title><entry><id>yt:video:AAA</id><yt:videoId>AAA</yt:videoId><title>Video A</title><published>2026-08-28T10:00:00+00:00</published></entry><entry><id>yt:video:BBB</id><yt:videoId>BBB</yt:videoId><title>Video B</title><published>2026-08-20T10:00:00+00:00</published></entry></feed>`;
 
-test('reads channel RSS/Atom entries for a channel ID', async () => {
+test("reads channel RSS/Atom entries for a channel ID", async () => {
   const provider = new YouTubeSourceProvider({
     fetchImplementation: async () =>
-      new Response(`<?xml version="1.0" encoding="UTF-8"?>
+      new Response(
+        `<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom"
       xmlns:yt="http://www.youtube.com/xml/schemas/2015">
   <title>OpenAI</title>
@@ -41,46 +46,48 @@ test('reads channel RSS/Atom entries for a channel ID', async () => {
     <published>2026-08-20T00:00:00+00:00</published>
     <link rel="alternate" href="https://www.youtube.com/watch?v=B"/>
   </entry>
-</feed>`, {
-        status: 200,
-        headers: { 'content-type': 'application/atom+xml' },
-      }),
+</feed>`,
+        {
+          status: 200,
+          headers: { "content-type": "application/atom+xml" },
+        },
+      ),
   });
 
   const result = await provider.syncChannel(
     {
-      platform: 'youtube',
-      type: 'channel',
-      url: 'https://www.youtube.com/channel/UCtest',
-      externalId: 'UCtest',
+      platform: "youtube",
+      type: "channel",
+      url: "https://www.youtube.com/channel/UCtest",
+      externalId: "UCtest",
       channelLookup: {
-        kind: 'channel-id',
-        value: 'UCtest',
+        kind: "channel-id",
+        value: "UCtest",
       },
     },
     null,
   );
 
-  assert.equal(result.status, 'completed');
-  assert.equal(result.channelId, 'UCtest');
+  assert.equal(result.status, "completed");
+  assert.equal(result.channelId, "UCtest");
   assert.equal(result.videos.length, 2);
 
   assert.deepEqual(result.videos[0], {
-    videoId: 'A',
-    title: 'Video A',
-    url: 'https://www.youtube.com/watch?v=A',
-    publishedAt: '2026-08-28T00:00:00+00:00',
+    videoId: "A",
+    title: "Video A",
+    url: "https://www.youtube.com/watch?v=A",
+    publishedAt: "2026-08-28T00:00:00+00:00",
   });
 
   assert.deepEqual(result.videos[1], {
-    videoId: 'B',
-    title: 'Video B',
-    url: 'https://www.youtube.com/watch?v=B',
-    publishedAt: '2026-08-20T00:00:00+00:00',
+    videoId: "B",
+    title: "Video B",
+    url: "https://www.youtube.com/watch?v=B",
+    publishedAt: "2026-08-20T00:00:00+00:00",
   });
 });
 
-test('resolves channel metadata from a public YouTube channel page', async () => {
+test("resolves channel metadata from a public YouTube channel page", async () => {
   const provider = new YouTubeSourceProvider({
     fetchImplementation: (async (input) => {
       const url = String(input);
@@ -99,130 +106,207 @@ test('resolves channel metadata from a public YouTube channel page', async () =>
           </head>
         </html>
         `,
-        'text/html',
+        "text/html",
       );
     }) as typeof fetch,
   });
 
   const result = await provider.getMetadata({
-    platform: 'youtube',
-    type: 'channel',
-    url: 'https://www.youtube.com/@OpenAI',
-    externalId: '@OpenAI',
+    platform: "youtube",
+    type: "channel",
+    url: "https://www.youtube.com/@OpenAI",
+    externalId: "@OpenAI",
     channelLookup: {
-      kind: 'handle',
-      value: '@OpenAI',
+      kind: "handle",
+      value: "@OpenAI",
     },
   });
 
-  assert.equal(result.status, 'available');
+  assert.equal(result.status, "available");
   assert.ok(result.channel);
 
-  assert.equal(result.channel.platform, 'youtube');
-  assert.equal(result.channel.channelId, 'UCtest');
-  assert.equal(result.channel.handle, '@OpenAI');
-  assert.equal(result.channel.name, 'OpenAI');
-  assert.equal(
-    result.channel.description,
-    'Official OpenAI channel',
-  );
-  assert.equal(
-    result.channel.thumbnailUrl,
-    'https://example.com/openai.jpg',
-  );
-  assert.equal(result.channel.sourceUrl, 'https://www.youtube.com/@OpenAI');
-  assert.equal(result.channel.provider, 'YouTube');
+  assert.equal(result.channel.platform, "youtube");
+  assert.equal(result.channel.channelId, "UCtest");
+  assert.equal(result.channel.handle, "@OpenAI");
+  assert.equal(result.channel.name, "OpenAI");
+  assert.equal(result.channel.description, "Official OpenAI channel");
+  assert.equal(result.channel.thumbnailUrl, "https://example.com/openai.jpg");
+  assert.equal(result.channel.sourceUrl, "https://www.youtube.com/@OpenAI");
+  assert.equal(result.channel.provider, "YouTube");
   assert.ok(result.channel.fetchedAt);
 
   assert.equal(result.metadata, null);
   assert.equal(result.message, null);
 });
 
-
-test('reports unavailable when channel metadata cannot be extracted', async () => {
+test("reports unavailable when channel metadata cannot be extracted", async () => {
   const provider = new YouTubeSourceProvider({
     fetchImplementation: (async () =>
       response(
         200,
-        '<html><head><title>YouTube</title></head></html>',
-        'text/html',
+        "<html><head><title>YouTube</title></head></html>",
+        "text/html",
       )) as typeof fetch,
   });
 
   const result = await provider.getMetadata({
-    platform: 'youtube',
-    type: 'channel',
-    url: 'https://www.youtube.com/channel/UCtest',
-    externalId: 'UCtest',
+    platform: "youtube",
+    type: "channel",
+    url: "https://www.youtube.com/channel/UCtest",
+    externalId: "UCtest",
     channelLookup: {
-      kind: 'channel-id',
-      value: 'UCtest',
+      kind: "channel-id",
+      value: "UCtest",
     },
   });
 
-  assert.equal(result.status, 'unavailable');
+  assert.equal(result.status, "unavailable");
   assert.equal(result.channel, null);
   assert.equal(result.metadata, null);
-  assert.match(
-    result.message ?? '',
-    /channel metadata/i,
-  );
+  assert.match(result.message ?? "", /channel metadata/i);
 });
 
-test('does not pretend a handle is a channel ID when using RSS only', async () => {
+test("does not pretend a handle is a channel ID when using RSS only", async () => {
   let called = false;
   const provider = new YouTubeSourceProvider({
-    fetchImplementation: (async () => { called = true; return response(200, feed); }) as typeof fetch,
+    fetchImplementation: (async () => {
+      called = true;
+      return response(200, feed);
+    }) as typeof fetch,
   });
 
-  const result = await provider.syncChannel({
-    platform: 'youtube', type: 'channel', url: 'https://youtube.com/@OpenAI',
-    externalId: '@OpenAI', channelLookup: { kind: 'handle', value: '@OpenAI' },
-  }, null);
+  const result = await provider.syncChannel(
+    {
+      platform: "youtube",
+      type: "channel",
+      url: "https://youtube.com/@OpenAI",
+      externalId: "@OpenAI",
+      channelLookup: { kind: "handle", value: "@OpenAI" },
+    },
+    null,
+  );
 
   assert.equal(called, false);
-  assert.equal(result.status, 'needs-review');
-  assert.match(result.message ?? '', /requires a channel ID/);
+  assert.equal(result.status, "needs-review");
+  assert.match(result.message ?? "", /requires a channel ID/);
 });
 
-test('returns failed when the RSS request fails', async () => {
+test("returns failed when the RSS request fails", async () => {
   const provider = new YouTubeSourceProvider({
-    fetchImplementation: (async () => response(503, 'unavailable')) as typeof fetch,
+    fetchImplementation: (async () =>
+      response(503, "unavailable")) as typeof fetch,
   });
 
-  const result = await provider.syncChannel({
-    platform: 'youtube', type: 'channel', url: 'https://youtube.com/channel/UCtest',
-    externalId: 'UCtest', channelLookup: { kind: 'channel-id', value: 'UCtest' },
-  }, null);
+  const result = await provider.syncChannel(
+    {
+      platform: "youtube",
+      type: "channel",
+      url: "https://youtube.com/channel/UCtest",
+      externalId: "UCtest",
+      channelLookup: { kind: "channel-id", value: "UCtest" },
+    },
+    null,
+  );
 
-  assert.equal(result.status, 'failed');
+  assert.equal(result.status, "failed");
 });
 
-
-test('returns failed for malformed Atom XML', async () => {
+test("returns failed for malformed Atom XML", async () => {
   const provider = new YouTubeSourceProvider({
-    fetchImplementation: (async () => response(200, '<feed><entry>broken')) as typeof fetch,
+    fetchImplementation: (async () =>
+      response(200, "<feed><entry>broken")) as typeof fetch,
   });
 
-  const result = await provider.syncChannel({
-    platform: 'youtube', type: 'channel', url: 'https://youtube.com/channel/UCtest',
-    externalId: 'UCtest', channelLookup: { kind: 'channel-id', value: 'UCtest' },
-  }, null);
+  const result = await provider.syncChannel(
+    {
+      platform: "youtube",
+      type: "channel",
+      url: "https://youtube.com/channel/UCtest",
+      externalId: "UCtest",
+      channelLookup: { kind: "channel-id", value: "UCtest" },
+    },
+    null,
+  );
 
-  assert.equal(result.status, 'failed');
+  assert.equal(result.status, "failed");
 });
 
-test('returns completed with an explicit message for an empty feed', async () => {
+test("returns completed with an explicit message for an empty feed", async () => {
   const provider = new YouTubeSourceProvider({
-    fetchImplementation: (async () => response(200, '<feed xmlns:yt="http://www.youtube.com/xml/schemas/2015"></feed>')) as typeof fetch,
+    fetchImplementation: (async () =>
+      response(
+        200,
+        '<feed xmlns:yt="http://www.youtube.com/xml/schemas/2015"></feed>',
+      )) as typeof fetch,
   });
 
-  const result = await provider.syncChannel({
-    platform: 'youtube', type: 'channel', url: 'https://youtube.com/channel/UCtest',
-    externalId: 'UCtest', channelLookup: { kind: 'channel-id', value: 'UCtest' },
-  }, null);
+  const result = await provider.syncChannel(
+    {
+      platform: "youtube",
+      type: "channel",
+      url: "https://youtube.com/channel/UCtest",
+      externalId: "UCtest",
+      channelLookup: { kind: "channel-id", value: "UCtest" },
+    },
+    null,
+  );
 
-  assert.equal(result.status, 'completed');
+  assert.equal(result.status, "completed");
   assert.deepEqual(result.videos, []);
-  assert.match(result.message ?? '', /no video entries/i);
+  assert.match(result.message ?? "", /no video entries/i);
+});
+
+test("loads and groups a public YouTube transcript with timestamps", async () => {
+  const provider = new YouTubeSourceProvider({
+    fetchImplementation: (async (input) => {
+      const url = String(input);
+
+      if (url.includes("/watch?")) {
+        return response(
+          200,
+          `<script>var ytInitialPlayerResponse = {"captions":{"playerCaptionsTracklistRenderer":{"captionTracks":[{"baseUrl":"https://captions.example/transcript?video=AAA","languageCode":"en"}]}}};</script>`,
+          "text/html",
+        );
+      }
+
+      assert.match(url, /captions\.example\/transcript/);
+      assert.match(url, /fmt=json3/);
+      return response(
+        200,
+        {
+          events: [
+            { tStartMs: 1000, dDurationMs: 1500, segs: [{ utf8: "Hello " }] },
+            { tStartMs: 2500, dDurationMs: 2000, segs: [{ utf8: "world." }] },
+          ],
+        },
+        "application/json",
+      );
+    }) as typeof fetch,
+  });
+
+  const result = await provider.getTranscript("AAA");
+
+  assert.equal(result.status, "available");
+  if (result.status !== "available") return;
+  assert.equal(result.language, "en");
+  assert.equal(result.provider, "youtube-public-captions");
+  assert.deepEqual(result.segments, [
+    {
+      text: "Hello world.",
+      startSeconds: 1,
+      endSeconds: 4.5,
+    },
+  ]);
+});
+
+test("reports an unavailable transcript when a video exposes no caption tracks", async () => {
+  const provider = new YouTubeSourceProvider({
+    fetchImplementation: (async () =>
+      response(200, "<html>No captions</html>", "text/html")) as typeof fetch,
+  });
+
+  const result = await provider.getTranscript("NO-CAPTIONS");
+
+  assert.equal(result.status, "unavailable");
+  assert.match(result.message, /no public transcript/i);
 });

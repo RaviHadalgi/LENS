@@ -216,12 +216,31 @@ export class SourcesPage implements OnInit, OnDestroy {
     this.changeDetector.detectChanges();
 
     this.processingError = '';
-    this.api.processSourceVideo(source.sourceKey, video.videoId, transcript).subscribe({
+    const automaticTranscript = video.sourceStatements
+      .map((statement) => statement.text)
+      .join('\n\n')
+      .trim();
+    const preservedSegments =
+      video.transcriptFetchStatus === 'available' && transcript === automaticTranscript
+        ? video.sourceStatements
+        : undefined;
+
+    const processingRequest = preservedSegments
+      ? this.api.processSourceVideo(
+          source.sourceKey,
+          video.videoId,
+          transcript,
+          preservedSegments,
+          video.transcriptLanguage ?? 'und',
+        )
+      : this.api.processSourceVideo(source.sourceKey, video.videoId, transcript);
+
+    processingRequest.subscribe({
       next: (result) => {
         video.status = 'processed';
         video.currentVersionId = result.versionId;
         video.claimCount = result.claimCount;
-        video.sourceStatements = this.buildSourceStatements(transcript);
+        video.sourceStatements = preservedSegments ?? this.buildSourceStatements(transcript);
         video.processedAt = new Date().toISOString();
         this.showProcessingToast(
           video.videoId,
@@ -406,6 +425,10 @@ export class SourcesPage implements OnInit, OnDestroy {
         video.processedAt = null;
         video.claimCount = 0;
         video.sourceStatements = [];
+        video.transcriptFetchStatus = 'removed';
+        video.transcriptLanguage = null;
+        video.transcriptProvider = null;
+        video.transcriptFetchedAt = null;
         if (this.processingToast?.videoId === video.videoId) {
           this.dismissProcessingToast();
         }
@@ -871,7 +894,7 @@ export class SourcesPage implements OnInit, OnDestroy {
 
     this.api
       .analyzeSource(url)
-      .pipe(timeout(10_000))
+      .pipe(timeout(30_000))
       .subscribe({
         next: (result) => {
           this.handleSourceAnalysis(result);

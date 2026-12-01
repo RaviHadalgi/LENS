@@ -59,6 +59,20 @@ class FakeYouTubeProvider implements SourceProvider {
   }
 }
 
+class FakeYouTubeTranscriptProvider extends FakeYouTubeProvider {
+  async getTranscript() {
+    return {
+      status: "available" as const,
+      provider: "youtube-public-captions" as const,
+      language: "en",
+      segments: [
+        { text: "Review this transcript.", startSeconds: 3, endSeconds: 8 },
+      ],
+      message: null,
+    };
+  }
+}
+
 test("persists source sync state and deduplicates by stable videoId", async () => {
   const directory = await mkdtemp(join(tmpdir(), "lens-youtube-sync-"));
   const databasePath = join(directory, "sync.sqlite");
@@ -176,6 +190,57 @@ test("persists source sync state and deduplicates by stable videoId", async () =
   }
 });
 
+test("loads an available transcript as a timestamped review draft", async () => {
+  const directory = await mkdtemp(
+    join(tmpdir(), "lens-youtube-transcript-review-"),
+  );
+  const databasePath = join(directory, "sync.sqlite");
+
+  try {
+    const store = new YouTubeSyncStore(databasePath);
+    const service = new YouTubeSyncService(store, [
+      new FakeYouTubeTranscriptProvider([
+        {
+          videoId: "TRANSCRIPT",
+          title: "Transcript video",
+          url: "https://youtube.com/watch?v=TRANSCRIPT",
+          publishedAt: "2026-11-24T00:00:00+00:00",
+        },
+      ]),
+    ]);
+
+    await service.syncUrl("https://youtube.com/channel/UCtest");
+
+    const [video] = await store.listSourceVideos("youtube:channel-id:uctest");
+    assert.ok(video);
+    assert.equal(video.status, "needs-review");
+    assert.equal(video.currentVersionId, null);
+    assert.equal(video.transcriptFetchStatus, "available");
+    assert.equal(video.transcriptLanguage, "en");
+    assert.equal(video.claimCount, 1);
+    assert.deepEqual(video.sourceStatements[0], {
+      text: "Review this transcript.",
+      context: "Automatic YouTube transcript (en) · Review required",
+      startSeconds: 3,
+      endSeconds: 8,
+    });
+
+    const deleted = await store.deleteVideoTranscript(
+      "TRANSCRIPT",
+      "youtube:channel-id:uctest",
+    );
+    assert.ok(deleted);
+    const [afterDelete] = await store.listSourceVideos("youtube:channel-id:uctest");
+    assert.equal(afterDelete?.status, "needs-review");
+    assert.equal(afterDelete?.transcriptFetchStatus, "removed");
+    assert.deepEqual(afterDelete?.sourceStatements, []);
+
+    await store.close();
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("fetches only videos newer than the latest stored YouTube video", async () => {
   const directory = await mkdtemp(join(tmpdir(), "lens-youtube-fetch-latest-"));
   const databasePath = join(directory, "sync.sqlite");
@@ -207,16 +272,28 @@ test("fetches only videos newer than the latest stored YouTube video", async () 
     const refreshed = await latestSync.syncUrl(channelUrl);
 
     assert.equal(refreshed.status, "completed");
-    assert.deepEqual(refreshed.newVideos.map(video => video.videoId), ["LATEST"]);
-    assert.deepEqual(refreshed.skipped.map(video => video.videoId), ["STORED"]);
+    assert.deepEqual(
+      refreshed.newVideos.map((video) => video.videoId),
+      ["LATEST"],
+    );
+    assert.deepEqual(
+      refreshed.skipped.map((video) => video.videoId),
+      ["STORED"],
+    );
 
     const repeated = await latestSync.syncUrl(channelUrl);
     assert.equal(repeated.newVideos.length, 0);
-    assert.deepEqual(repeated.skipped.map(video => video.videoId), ["LATEST"]);
+    assert.deepEqual(
+      repeated.skipped.map((video) => video.videoId),
+      ["LATEST"],
+    );
 
     const stored = await store.listSourceVideos("youtube:channel-id:uctest");
     assert.equal(stored.length, 2);
-    assert.deepEqual(new Set(stored.map(video => video.videoId)), new Set(["LATEST", "STORED"]));
+    assert.deepEqual(
+      new Set(stored.map((video) => video.videoId)),
+      new Set(["LATEST", "STORED"]),
+    );
 
     await store.close();
   } finally {
@@ -814,7 +891,9 @@ test("does not update processing status when the source does not own the video",
 });
 
 test("deletes a source and all of its associated data without affecting other sources", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "lens-youtube-source-delete-"));
+  const directory = await mkdtemp(
+    join(tmpdir(), "lens-youtube-source-delete-"),
+  );
   const databasePath = join(directory, "sync.sqlite");
 
   try {
@@ -863,7 +942,13 @@ test("deletes a source and all of its associated data without affecting other so
       store,
       new TranscriptProcessingAdapter({
         language: "en",
-        segments: [{ text: "Stored source statement.", startSeconds: null, endSeconds: null }],
+        segments: [
+          {
+            text: "Stored source statement.",
+            startSeconds: null,
+            endSeconds: null,
+          },
+        ],
       }),
     );
     const processed = await processing.process("DELETE-VIDEO", sourceKey);
@@ -879,8 +964,14 @@ test("deletes a source and all of its associated data without affecting other so
     });
     assert.equal(await store.getSourceAccount(sourceKey), null);
     assert.equal(await store.hasVideo("DELETE-VIDEO"), false);
-    assert.deepEqual(await store.listProcessingAttempts("DELETE-VIDEO", sourceKey), []);
-    assert.deepEqual(await store.listContentVersions("DELETE-VIDEO", sourceKey), []);
+    assert.deepEqual(
+      await store.listProcessingAttempts("DELETE-VIDEO", sourceKey),
+      [],
+    );
+    assert.deepEqual(
+      await store.listContentVersions("DELETE-VIDEO", sourceKey),
+      [],
+    );
 
     assert.ok(await store.getSourceAccount(otherSourceKey));
     assert.equal(await store.hasVideo("KEEP-VIDEO"), true);

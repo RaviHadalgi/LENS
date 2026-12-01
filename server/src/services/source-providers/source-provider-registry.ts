@@ -4,8 +4,9 @@ import type {
   SourceProvider,
   YouTubeChannelResolution,
   YouTubeSyncResult,
-} from './source-provider';
-import type { YouTubeSyncState } from '../../models/source.model';
+  YouTubeTranscriptResult,
+} from "./source-provider";
+import type { YouTubeSyncState } from "../../models/source.model";
 
 export class SourceProviderRegistry {
   constructor(private readonly providers: SourceProvider[]) {}
@@ -17,7 +18,7 @@ export class SourceProviderRegistry {
 
     if (!provider) {
       return Promise.resolve({
-        status: 'not-requested',
+        status: "not-requested",
         metadata: null,
         channel: null,
         message: `No metadata provider is configured for ${source.platform}.`,
@@ -37,7 +38,7 @@ export class SourceProviderRegistry {
 
     if (!provider?.syncChannel) {
       return Promise.resolve({
-        status: 'failed',
+        status: "failed",
         channelId: null,
         handle: null,
         channelUrl: source.url,
@@ -50,22 +51,41 @@ export class SourceProviderRegistry {
     return provider.syncChannel(source, state);
   }
 
-  resolveChannel(
-  source: DetectedSource,
-): Promise<YouTubeChannelResolution> {
-  const provider = this.providers.find(
-    (candidate) => candidate.platform === source.platform,
-  );
+  resolveChannel(source: DetectedSource): Promise<YouTubeChannelResolution> {
+    const provider = this.providers.find(
+      (candidate) => candidate.platform === source.platform,
+    );
 
-  if (!provider?.resolveChannel) {
-    return Promise.resolve({
-      channelId: null,
-      handle: null,
-      channelUrl: source.url,
-      message: `No channel resolver is configured for ${source.platform}.`,
-    });
+    if (!provider?.resolveChannel) {
+      return Promise.resolve({
+        channelId: null,
+        handle: null,
+        channelUrl: source.url,
+        message: `No channel resolver is configured for ${source.platform}.`,
+      });
+    }
+
+    return provider.resolveChannel(source);
   }
 
-  return provider.resolveChannel(source);
-}
+  getTranscript(
+    platform: DetectedSource["platform"],
+    videoId: string,
+  ): Promise<YouTubeTranscriptResult> {
+    const provider = this.providers.find(
+      (candidate) => candidate.platform === platform,
+    );
+
+    if (!provider?.getTranscript) {
+      return Promise.resolve({
+        status: "not-configured",
+        provider: null,
+        language: null,
+        segments: [],
+        message: `No transcript provider is configured for ${platform}.`,
+      });
+    }
+
+    return provider.getTranscript(videoId);
+  }
 }

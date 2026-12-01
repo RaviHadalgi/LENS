@@ -4,18 +4,18 @@ import type {
   SourceMetadataStatus,
   SourceType,
   YouTubeRecentVideo,
-} from '../../models/source.model';
+} from "../../models/source.model";
 
 export type YouTubeChannelLookup =
-  | { kind: 'handle'; value: string }
-  | { kind: 'channel-id'; value: string }
-  | { kind: 'username'; value: string }
-  | { kind: 'custom-url'; value: string }
+  | { kind: "handle"; value: string }
+  | { kind: "channel-id"; value: string }
+  | { kind: "username"; value: string }
+  | { kind: "custom-url"; value: string }
   | null;
 
 export interface DetectedSource {
-  platform: 'youtube';
-  type: SourceType | 'unknown';
+  platform: "youtube";
+  type: SourceType | "unknown";
   url: string;
   externalId: string | null;
   channelLookup: YouTubeChannelLookup;
@@ -29,7 +29,7 @@ export interface SourceMetadataResult {
 }
 
 export interface YouTubeSyncResult {
-  status: 'completed' | 'needs-review' | 'failed';
+  status: "completed" | "needs-review" | "failed";
   channelId: string | null;
   handle: string | null;
   channelUrl: string;
@@ -38,13 +38,27 @@ export interface YouTubeSyncResult {
   message: string | null;
 }
 
-export interface SourceProvider {
-  readonly platform: DetectedSource['platform'];
-
-  getMetadata(source: DetectedSource): Promise<SourceMetadataResult>;
-
-  syncChannel?(source: DetectedSource, state: import('../../models/source.model').YouTubeSyncState | null): Promise<YouTubeSyncResult>;
+export interface YouTubeTranscriptSegment {
+  text: string;
+  startSeconds: number;
+  endSeconds: number | null;
 }
+
+export type YouTubeTranscriptResult =
+  | {
+      status: "available";
+      provider: "youtube-public-captions";
+      language: string;
+      segments: YouTubeTranscriptSegment[];
+      message: null;
+    }
+  | {
+      status: "unavailable" | "failed" | "not-configured";
+      provider: "youtube-public-captions" | null;
+      language: null;
+      segments: [];
+      message: string;
+    };
 
 export interface YouTubeChannelResolution {
   channelId: string | null;
@@ -54,16 +68,16 @@ export interface YouTubeChannelResolution {
 }
 
 export interface SourceProvider {
-  readonly platform: DetectedSource['platform'];
+  readonly platform: DetectedSource["platform"];
 
   getMetadata(source: DetectedSource): Promise<SourceMetadataResult>;
 
-  resolveChannel?(
-    source: DetectedSource,
-  ): Promise<YouTubeChannelResolution>;
+  resolveChannel?(source: DetectedSource): Promise<YouTubeChannelResolution>;
 
   syncChannel?(
     source: DetectedSource,
-    state: import('../../models/source.model').YouTubeSyncState | null,
+    state: import("../../models/source.model").YouTubeSyncState | null,
   ): Promise<YouTubeSyncResult>;
+
+  getTranscript?(videoId: string): Promise<YouTubeTranscriptResult>;
 }

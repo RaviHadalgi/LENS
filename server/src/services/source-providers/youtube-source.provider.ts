@@ -9,6 +9,8 @@ import type {
   SourceProvider,
   YouTubeChannelResolution,
   YouTubeSyncResult,
+  YouTubeTranscriptResult,
+  YouTubeTranscriptSegment,
 } from "./source-provider";
 
 type FetchImplementation = typeof fetch;
@@ -27,6 +29,18 @@ interface AtomEntry {
   publishedAt: string | null;
 }
 
+interface YouTubeCaptionTrack {
+  baseUrl?: unknown;
+  languageCode?: unknown;
+  kind?: unknown;
+}
+
+interface YouTubeCaptionEvent {
+  tStartMs?: unknown;
+  dDurationMs?: unknown;
+  segs?: unknown;
+}
+
 export interface YouTubeSourceProviderOptions {
   fetchImplementation?: FetchImplementation;
   now?: () => Date;
@@ -37,7 +51,8 @@ const RSS_ENDPOINT = "https://www.youtube.com/feeds/videos.xml";
 const REQUEST_TIMEOUT_MS = 5_000;
 
 /**
- * YouTube provider using only YouTube's public oEmbed and channel Atom feed.
+ * YouTube provider using public oEmbed metadata, the channel Atom feed, and
+ * caption tracks exposed by the public video page.
  * Channel RSS requires the stable channel ID; handle/custom URLs are retained
  * but cannot be converted to a channel ID without another public resolver.
  */
@@ -49,132 +64,121 @@ export class YouTubeSourceProvider implements SourceProvider {
     this.fetchImplementation = options.fetchImplementation ?? fetch;
   }
 
-async getMetadata(source: DetectedSource): Promise<SourceMetadataResult> {
-  if (source.type === "channel") {
-    return this.getChannelMetadata(source);
-  }
+  async getMetadata(source: DetectedSource): Promise<SourceMetadataResult> {
+    if (source.type === "channel") {
+      return this.getChannelMetadata(source);
+    }
 
-  if (source.type !== "video") {
-    return this.unavailable(
-      "This source type does not expose metadata through this provider.",
-    );
-  }
-
-  return this.getVideoMetadata(source);
-}
-
-private async getChannelMetadata(
-  source: DetectedSource,
-): Promise<SourceMetadataResult> {
-  const controller = new AbortController();
-  const timeout = setTimeout(
-    () => controller.abort(),
-    REQUEST_TIMEOUT_MS,
-  );
-
-  try {
-    const response = await this.fetchImplementation(source.url, {
-      signal: controller.signal,
-      headers: {
-        Accept: "text/html,application/xhtml+xml",
-        "User-Agent":
-          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131 Safari/537.36",
-      },
-    });
-
-    if (!response.ok) {
+    if (source.type !== "video") {
       return this.unavailable(
-        `YouTube channel metadata could not be retrieved (HTTP ${response.status}).`,
+        "This source type does not expose metadata through this provider.",
       );
     }
 
-    const html = await response.text();
+    return this.getVideoMetadata(source);
+  }
 
-    const channelId = this.extractChannelId(html);
+  private async getChannelMetadata(
+    source: DetectedSource,
+  ): Promise<SourceMetadataResult> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
-    const name =
-      this.extractMetaContent(html, "name", "title") ??
-      this.extractMetaContent(html, "property", "og:title");
+    try {
+      const response = await this.fetchImplementation(source.url, {
+        signal: controller.signal,
+        headers: {
+          Accept: "text/html,application/xhtml+xml",
+          "User-Agent":
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131 Safari/537.36",
+        },
+      });
 
-    const description =
-      this.extractMetaContent(html, "name", "description") ??
-      this.extractMetaContent(
-        html,
-        "property",
-        "og:description",
-      );
+      if (!response.ok) {
+        return this.unavailable(
+          `YouTube channel metadata could not be retrieved (HTTP ${response.status}).`,
+        );
+      }
 
-    const thumbnailUrl =
-      this.extractMetaContent(
+      const html = await response.text();
+
+      const channelId = this.extractChannelId(html);
+
+      const name =
+        this.extractMetaContent(html, "name", "title") ??
+        this.extractMetaContent(html, "property", "og:title");
+
+      const description =
+        this.extractMetaContent(html, "name", "description") ??
+        this.extractMetaContent(html, "property", "og:description");
+
+      const thumbnailUrl = this.extractMetaContent(
         html,
         "property",
         "og:image",
       );
 
-    if (!channelId || !name) {
+      if (!channelId || !name) {
+        return this.unavailable(
+          "Channel metadata could not be extracted from the public YouTube channel page.",
+        );
+      }
+
+      const handle =
+        source.channelLookup?.kind === "handle"
+          ? source.channelLookup.value
+          : null;
+
+      const fetchedAt = new Date().toISOString();
+
+      return {
+        status: "available",
+        metadata: null,
+        channel: {
+          platform: "youtube",
+          channelId,
+          handle,
+          name,
+          description,
+          thumbnailUrl,
+          subscriberCount: null,
+          hiddenSubscriberCount: null,
+          videoCount: null,
+          viewCount: null,
+          country: null,
+          createdAt: null,
+          uploadsPlaylistId: null,
+          sourceUrl: source.url,
+          provider: "YouTube",
+          fetchedAt,
+        },
+        message: null,
+      };
+    } catch {
       return this.unavailable(
-        "Channel metadata could not be extracted from the public YouTube channel page.",
+        "Channel metadata could not be retrieved from the public YouTube channel page.",
       );
+    } finally {
+      clearTimeout(timeout);
     }
-
-    const handle =
-      source.channelLookup?.kind === "handle"
-        ? source.channelLookup.value
-        : null;
-
-    const fetchedAt = new Date().toISOString();
-
-    return {
-      status: "available",
-      metadata: null,
-      channel: {
-        platform: "youtube",
-        channelId,
-        handle,
-        name,
-        description,
-        thumbnailUrl,
-        subscriberCount: null,
-        hiddenSubscriberCount: null,
-        videoCount: null,
-        viewCount: null,
-        country: null,
-        createdAt: null,
-        uploadsPlaylistId: null,
-        sourceUrl: source.url,
-        provider: "YouTube",
-        fetchedAt,
-      },
-      message: null,
-    };
-  } catch {
-    return this.unavailable(
-      "Channel metadata could not be retrieved from the public YouTube channel page.",
-    );
-  } finally {
-    clearTimeout(timeout);
   }
-}
 
-private extractMetaContent(
-  html: string,
-  attribute: "name" | "property",
-  value: string,
-): string | null {
-  const escapedValue = value.replace(
-    /[.*+?^${}()|[\]\\]/g,
-    "\\$&",
-  );
+  private extractMetaContent(
+    html: string,
+    attribute: "name" | "property",
+    value: string,
+  ): string | null {
+    const escapedValue = value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-  const pattern = new RegExp(
-    `<meta[^>]+${attribute}=["']${escapedValue}["'][^>]+content=["']([^"']*)["']`,
-    "i",
-  );
+    const pattern = new RegExp(
+      `<meta[^>]+${attribute}=["']${escapedValue}["'][^>]+content=["']([^"']*)["']`,
+      "i",
+    );
 
-  const match = html.match(pattern);
+    const match = html.match(pattern);
 
-  return match?.[1]?.trim() || null;
-}
+    return match?.[1]?.trim() || null;
+  }
 
   async syncChannel(
     source: DetectedSource,
@@ -278,6 +282,235 @@ private extractMetaContent(
     } finally {
       clearTimeout(timeout);
     }
+  }
+
+  async getTranscript(videoId: string): Promise<YouTubeTranscriptResult> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+    try {
+      const watchUrl = new URL("https://www.youtube.com/watch");
+      watchUrl.searchParams.set("v", videoId);
+      const watchResponse = await this.fetchImplementation(watchUrl, {
+        signal: controller.signal,
+        headers: {
+          Accept: "text/html,application/xhtml+xml",
+          "User-Agent":
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131 Safari/537.36",
+        },
+      });
+
+      if (!watchResponse.ok) {
+        return this.failedTranscript(
+          "The YouTube video page could not be reached.",
+        );
+      }
+
+      const tracks = this.extractCaptionTracks(await watchResponse.text());
+
+      if (tracks.length === 0) {
+        return this.unavailableTranscript(
+          "No public transcript is available for this video.",
+        );
+      }
+
+      const track = [...tracks].sort(
+        (left, right) =>
+          Number(left.kind === "asr") - Number(right.kind === "asr"),
+      )[0];
+
+      if (!track) {
+        return this.unavailableTranscript(
+          "No public transcript is available for this video.",
+        );
+      }
+
+      const transcriptUrl = new URL(track.baseUrl);
+      transcriptUrl.searchParams.set("fmt", "json3");
+      const transcriptResponse = await this.fetchImplementation(transcriptUrl, {
+        signal: controller.signal,
+        headers: { Accept: "application/json" },
+      });
+
+      if (!transcriptResponse.ok) {
+        return this.failedTranscript(
+          "The public YouTube transcript could not be retrieved.",
+        );
+      }
+
+      const segments = this.parseCaptionEvents(await transcriptResponse.json());
+
+      if (segments.length === 0) {
+        return this.unavailableTranscript(
+          "The public transcript did not contain readable text.",
+        );
+      }
+
+      return {
+        status: "available",
+        provider: "youtube-public-captions",
+        language: track.languageCode,
+        segments,
+        message: null,
+      };
+    } catch {
+      return this.failedTranscript(
+        "LENS could not retrieve the public YouTube transcript.",
+      );
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  private extractCaptionTracks(html: string): Array<{
+    baseUrl: string;
+    languageCode: string;
+    kind: string | null;
+  }> {
+    const marker = '"captionTracks":';
+    const markerIndex = html.indexOf(marker);
+
+    if (markerIndex < 0) return [];
+
+    const start = html.indexOf("[", markerIndex + marker.length);
+    if (start < 0) return [];
+
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    let end = -1;
+
+    for (let index = start; index < html.length; index += 1) {
+      const character = html[index];
+
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (character === "\\") escaped = true;
+        else if (character === '"') inString = false;
+        continue;
+      }
+
+      if (character === '"') inString = true;
+      else if (character === "[") depth += 1;
+      else if (character === "]") {
+        depth -= 1;
+        if (depth === 0) {
+          end = index + 1;
+          break;
+        }
+      }
+    }
+
+    if (end < 0) return [];
+
+    try {
+      const parsed = JSON.parse(
+        html.slice(start, end),
+      ) as YouTubeCaptionTrack[];
+      return parsed.flatMap((track) =>
+        typeof track.baseUrl === "string" &&
+        typeof track.languageCode === "string"
+          ? [
+              {
+                baseUrl: track.baseUrl,
+                languageCode: track.languageCode,
+                kind: typeof track.kind === "string" ? track.kind : null,
+              },
+            ]
+          : [],
+      );
+    } catch {
+      return [];
+    }
+  }
+
+  private parseCaptionEvents(payload: unknown): YouTubeTranscriptSegment[] {
+    if (!payload || typeof payload !== "object") return [];
+
+    const events = (payload as { events?: unknown }).events;
+    if (!Array.isArray(events)) return [];
+
+    const captions = events.flatMap((value) => {
+      if (!value || typeof value !== "object") return [];
+      const event = value as YouTubeCaptionEvent;
+      if (!Array.isArray(event.segs) || typeof event.tStartMs !== "number")
+        return [];
+
+      const text = event.segs
+        .flatMap((segment) =>
+          segment &&
+          typeof segment === "object" &&
+          typeof (segment as { utf8?: unknown }).utf8 === "string"
+            ? [(segment as { utf8: string }).utf8]
+            : [],
+        )
+        .join("")
+        .replace(/\s+/g, " ")
+        .trim();
+
+      if (!text) return [];
+
+      const startSeconds = event.tStartMs / 1_000;
+      const duration =
+        typeof event.dDurationMs === "number"
+          ? event.dDurationMs / 1_000
+          : null;
+      return [
+        {
+          text,
+          startSeconds,
+          endSeconds: duration === null ? null : startSeconds + duration,
+        },
+      ];
+    });
+
+    const grouped: Array<{
+      text: string;
+      startSeconds: number;
+      endSeconds: number | null;
+    }> = [];
+    let current: (typeof grouped)[number] | null = null;
+
+    for (const caption of captions) {
+      if (!current) {
+        current = { ...caption };
+        continue;
+      }
+
+      const elapsed = caption.startSeconds - current.startSeconds;
+      const shouldFlush = current.text.length >= 500 || elapsed >= 30;
+
+      if (shouldFlush) {
+        grouped.push(current);
+        current = { ...caption };
+      } else {
+        current.text = `${current.text} ${caption.text}`;
+        current.endSeconds = caption.endSeconds;
+      }
+    }
+
+    if (current) grouped.push(current);
+    return grouped.slice(0, 2_000);
+  }
+
+  private unavailableTranscript(message: string): YouTubeTranscriptResult {
+    return {
+      status: "unavailable",
+      provider: "youtube-public-captions",
+      language: null,
+      segments: [],
+      message,
+    };
+  }
+
+  private failedTranscript(message: string): YouTubeTranscriptResult {
+    return {
+      status: "failed",
+      provider: "youtube-public-captions",
+      language: null,
+      segments: [],
+      message,
+    };
   }
 
   private parseAtomFeed(xml: string): AtomEntry[] | null {
@@ -468,22 +701,22 @@ private extractMetaContent(
     }
   }
 
-private extractChannelId(html: string): string | null {
-  const patterns = [
-    /<meta[^>]+itemprop=["']channelId["'][^>]+content=["'](UC[a-zA-Z0-9_-]+)["']/i,
-    /"channelId"\s*:\s*"((?:UC)[a-zA-Z0-9_-]+)"/,
-    /\\"channelId\\"\s*:\s*\\"((?:UC)[a-zA-Z0-9_-]+)\\"/,
-    /"externalId"\s*:\s*"((?:UC)[a-zA-Z0-9_-]+)"/,
-  ];
+  private extractChannelId(html: string): string | null {
+    const patterns = [
+      /<meta[^>]+itemprop=["']channelId["'][^>]+content=["'](UC[a-zA-Z0-9_-]+)["']/i,
+      /"channelId"\s*:\s*"((?:UC)[a-zA-Z0-9_-]+)"/,
+      /\\"channelId\\"\s*:\s*\\"((?:UC)[a-zA-Z0-9_-]+)\\"/,
+      /"externalId"\s*:\s*"((?:UC)[a-zA-Z0-9_-]+)"/,
+    ];
 
-  for (const pattern of patterns) {
-    const match = html.match(pattern);
+    for (const pattern of patterns) {
+      const match = html.match(pattern);
 
-    if (match?.[1]) {
-      return match[1];
+      if (match?.[1]) {
+        return match[1];
+      }
     }
-  }
 
-  return null;
-}
+    return null;
+  }
 }

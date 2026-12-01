@@ -39,13 +39,15 @@ describe('LensApiService', () => {
     const request = httpMock.expectOne('http://localhost:3000/api/conversations');
     expect(request.request.method).toBe('GET');
     request.flush({
-      conversations: [{
-        id: '4c3ff1b7-2ed7-4e35-bd10-736f1d05ca6c',
-        title: 'Saved conversation',
-        createdAt: '2026-11-24T00:00:00.000Z',
-        updatedAt: '2026-11-24T00:00:00.000Z',
-        turnCount: 1,
-      }],
+      conversations: [
+        {
+          id: '4c3ff1b7-2ed7-4e35-bd10-736f1d05ca6c',
+          title: 'Saved conversation',
+          createdAt: '2026-11-24T00:00:00.000Z',
+          updatedAt: '2026-11-24T00:00:00.000Z',
+          turnCount: 1,
+        },
+      ],
     });
   });
 
@@ -56,9 +58,7 @@ describe('LensApiService', () => {
       expect(result.conversation.turns).toHaveLength(1);
     });
 
-    const request = httpMock.expectOne(
-      `http://localhost:3000/api/conversations/${conversationId}`,
-    );
+    const request = httpMock.expectOne(`http://localhost:3000/api/conversations/${conversationId}`);
     expect(request.request.method).toBe('GET');
     request.flush({
       conversation: {
@@ -67,16 +67,21 @@ describe('LensApiService', () => {
         createdAt: '2026-11-24T00:00:00.000Z',
         updatedAt: '2026-11-24T00:00:00.000Z',
         turnCount: 1,
-        turns: [{
-          id: 1,
-          question: 'Saved conversation',
-          mode: 'all',
-          answer: {
-            summary: 'Saved answer', sources: [], commonGround: '', differences: '',
-            stats: { sources: 0, knowledgeItems: 0, repeatedFiltered: 0, newConnections: 0 },
+        turns: [
+          {
+            id: 1,
+            question: 'Saved conversation',
+            mode: 'all',
+            answer: {
+              summary: 'Saved answer',
+              sources: [],
+              commonGround: '',
+              differences: '',
+              stats: { sources: 0, knowledgeItems: 0, repeatedFiltered: 0, newConnections: 0 },
+            },
+            createdAt: '2026-11-24T00:00:00.000Z',
           },
-          createdAt: '2026-11-24T00:00:00.000Z',
-        }],
+        ],
       },
     });
   });
@@ -84,18 +89,23 @@ describe('LensApiService', () => {
   it('creates or appends a conversation turn and deletes a conversation', () => {
     const conversationId = '4c3ff1b7-2ed7-4e35-bd10-736f1d05ca6c';
     const answer = {
-      summary: 'Saved answer', sources: [], commonGround: '', differences: '',
+      summary: 'Saved answer',
+      sources: [],
+      commonGround: '',
+      differences: '',
       stats: { sources: 0, knowledgeItems: 0, repeatedFiltered: 0, newConnections: 0 },
     };
 
-    service.saveConversationTurn({
-      conversationId: null,
-      question: 'Start a new context',
-      mode: 'deep',
-      answer,
-    }).subscribe((result) => {
-      expect(result.created).toBe(true);
-    });
+    service
+      .saveConversationTurn({
+        conversationId: null,
+        question: 'Start a new context',
+        mode: 'deep',
+        answer,
+      })
+      .subscribe((result) => {
+        expect(result.created).toBe(true);
+      });
 
     const request = httpMock.expectOne('http://localhost:3000/api/conversations/turns');
     expect(request.request.method).toBe('POST');
@@ -312,8 +322,8 @@ describe('LensApiService', () => {
     });
 
     const request = httpMock.expectOne(
-  `http://localhost:3000/api/sources/${encodeURIComponent(sourceKey)}/videos`,
-);
+      `http://localhost:3000/api/sources/${encodeURIComponent(sourceKey)}/videos`,
+    );
 
     expect(request.request.method).toBe('GET');
 
@@ -324,45 +334,45 @@ describe('LensApiService', () => {
           title: 'Test video',
           url: 'https://youtube.com/watch?v=VIDEO-1',
           publishedAt: '2026-08-30T00:00:00Z',
-          sourceStatements: [{
-            text: 'Saved transcript statement.',
-            context: 'Transcript language: en',
-            startSeconds: 12,
-            endSeconds: 18,
-          }],
+          sourceStatements: [
+            {
+              text: 'Saved transcript statement.',
+              context: 'Transcript language: en',
+              startSeconds: 12,
+              endSeconds: 18,
+            },
+          ],
         },
       ],
     });
   });
 
   it('updates the processing status of a source video', () => {
-  service.updateSourceVideoStatus(
-    'youtube:channel-id:uc-test',
-    'VIDEO-123',
-    'needs-review',
-  ).subscribe((result) => {
-    expect(result).toEqual({
+    service
+      .updateSourceVideoStatus('youtube:channel-id:uc-test', 'VIDEO-123', 'needs-review')
+      .subscribe((result) => {
+        expect(result).toEqual({
+          sourceKey: 'youtube:channel-id:uc-test',
+          videoId: 'VIDEO-123',
+          status: 'needs-review',
+        });
+      });
+
+    const request = httpMock.expectOne(
+      'http://localhost:3000/api/sources/youtube%3Achannel-id%3Auc-test/videos/VIDEO-123/status',
+    );
+
+    expect(request.request.method).toBe('PATCH');
+    expect(request.request.body).toEqual({
+      status: 'needs-review',
+    });
+
+    request.flush({
       sourceKey: 'youtube:channel-id:uc-test',
       videoId: 'VIDEO-123',
       status: 'needs-review',
     });
   });
-
-  const request = httpMock.expectOne(
-    'http://localhost:3000/api/sources/youtube%3Achannel-id%3Auc-test/videos/VIDEO-123/status',
-  );
-
-  expect(request.request.method).toBe('PATCH');
-  expect(request.request.body).toEqual({
-    status: 'needs-review',
-  });
-
-  request.flush({
-    sourceKey: 'youtube:channel-id:uc-test',
-    videoId: 'VIDEO-123',
-    status: 'needs-review',
-  });
-});
 
   it('processes transcript paragraphs as source segments', () => {
     service.processSourceVideo('source/a', 'video-1', 'First.\n\nSecond.').subscribe();
@@ -381,8 +391,49 @@ describe('LensApiService', () => {
       },
     });
     request.flush({
-      sourceKey: 'source/a', videoId: 'video-1', status: 'processed',
-      attemptId: 1, versionId: 1, claimCount: 2,
+      sourceKey: 'source/a',
+      videoId: 'video-1',
+      status: 'processed',
+      attemptId: 1,
+      versionId: 1,
+      claimCount: 2,
+    });
+  });
+
+  it('preserves automatic transcript timestamps when the review text is unchanged', () => {
+    service
+      .processSourceVideo(
+        'source/a',
+        'video-1',
+        'Timed statement.',
+        [
+          {
+            text: 'Timed statement.',
+            context: 'Automatic YouTube transcript (en) · Review required',
+            startSeconds: 12,
+            endSeconds: 18,
+          },
+        ],
+        'en',
+      )
+      .subscribe();
+
+    const request = httpMock.expectOne(
+      'http://localhost:3000/api/sources/source%2Fa/videos/video-1/process',
+    );
+    expect(request.request.body).toEqual({
+      transcript: {
+        language: 'en',
+        segments: [{ text: 'Timed statement.', startSeconds: 12, endSeconds: 18 }],
+      },
+    });
+    request.flush({
+      sourceKey: 'source/a',
+      videoId: 'video-1',
+      status: 'processed',
+      attemptId: 1,
+      versionId: 1,
+      claimCount: 1,
     });
   });
 
@@ -396,8 +447,11 @@ describe('LensApiService', () => {
     );
     expect(request.request.method).toBe('DELETE');
     request.flush({
-      status: 'deleted', sourceKey: 'source/a', videoId: 'video 1',
-      deletedProcessingAttempts: 3, deletedContentVersions: 2,
+      status: 'deleted',
+      sourceKey: 'source/a',
+      videoId: 'video 1',
+      deletedProcessingAttempts: 3,
+      deletedContentVersions: 2,
     });
   });
 });

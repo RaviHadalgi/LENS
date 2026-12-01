@@ -1,9 +1,7 @@
-export type SourceType = 'channel' | 'playlist' | 'video';
+export type SourceType = "channel" | "playlist" | "video";
 
 export type SourceMetadataStatus =
-  | 'available'
-  | 'unavailable'
-  | 'not-requested';
+  "available" | "unavailable" | "not-requested";
 
 export interface SourceMetadata {
   title: string;
@@ -14,7 +12,7 @@ export interface SourceMetadata {
 }
 
 export interface ChannelMetadata {
-  platform: 'youtube';
+  platform: "youtube";
   channelId: string;
   handle: string | null;
   name: string;
@@ -35,7 +33,7 @@ export interface ChannelMetadata {
 export interface CreatorIdentityDraft {
   displayName: string;
   profileUrl: string | null;
-  status: 'needs-review';
+  status: "needs-review";
   basis: string;
 }
 
@@ -45,7 +43,13 @@ export interface YouTubeRecentVideo {
   url: string;
   publishedAt: string | null;
   discoveredAt?: string;
-  status?: 'discovered' | 'skipped' | 'processed' | 'failed' | 'needs-review' | 'processing';
+  status?:
+    | "discovered"
+    | "skipped"
+    | "processed"
+    | "failed"
+    | "needs-review"
+    | "processing";
 }
 
 export interface YouTubeSyncState {
@@ -62,11 +66,11 @@ export interface AnalyzeSourceRequest {
 }
 
 export interface AnalyzeSourceResponse {
-  platform: 'youtube' | 'unknown';
-  type: SourceType | 'unknown';
+  platform: "youtube" | "unknown";
+  type: SourceType | "unknown";
   url: string;
   externalId: string | null;
-  status: 'detected' | 'unsupported' | 'invalid';
+  status: "detected" | "unsupported" | "invalid";
   metadataStatus: SourceMetadataStatus;
   metadata: SourceMetadata | null;
   metadataMessage: string | null;
@@ -75,13 +79,13 @@ export interface AnalyzeSourceResponse {
 }
 
 export interface YouTubeSyncResponse {
-  platform: 'youtube';
-  type: 'channel';
+  platform: "youtube";
+  type: "channel";
   url: string;
   channelId: string | null;
   handle: string | null;
   feedUrl: string | null;
-  status: 'completed' | 'needs-review' | 'failed';
+  status: "completed" | "needs-review" | "failed";
   sync: YouTubeSyncState | null;
   discovered: YouTubeRecentVideo[];
   skipped: YouTubeRecentVideo[];
@@ -89,11 +93,11 @@ export interface YouTubeSyncResponse {
   message: string | null;
 }
 export interface AnalyzeSourceResponse {
-  platform: 'youtube' | 'unknown';
-  type: SourceType | 'unknown';
+  platform: "youtube" | "unknown";
+  type: SourceType | "unknown";
   url: string;
   externalId: string | null;
-  status: 'detected' | 'unsupported' | 'invalid';
+  status: "detected" | "unsupported" | "invalid";
   metadataStatus: SourceMetadataStatus;
   metadata: SourceMetadata | null;
   metadataMessage: string | null;
@@ -115,9 +119,14 @@ export interface SourceVideo {
   url: string;
   publishedAt: string | null;
   discoveredAt: string | null;
-  status: YouTubeRecentVideo['status'] | null;
+  status: YouTubeRecentVideo["status"] | null;
   currentVersionId: number | null;
   processedAt: string | null;
   claimCount: number;
   sourceStatements: SourceStatement[];
+  transcriptFetchStatus?:
+    "available" | "unavailable" | "failed" | "removed" | null;
+  transcriptLanguage?: string | null;
+  transcriptProvider?: string | null;
+  transcriptFetchedAt?: string | null;
 }

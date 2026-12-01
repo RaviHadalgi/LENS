@@ -247,7 +247,11 @@
                             role="menuitem"
                             (click)="openVideoProcessing(video)"
                           >
-                            Add transcript
+                            {{
+                              video.transcriptFetchStatus === 'available'
+                                ? 'Review transcript'
+                                : 'Add transcript'
+                            }}
                           </button>
                         }
 
@@ -310,7 +314,13 @@
                     >
                       <span>
                         <strong>Knowledge</strong>
-                        <small>Source transcript available</small>
+                        <small>
+                          {{
+                            video.currentVersionId
+                              ? 'Source transcript available'
+                              : 'Automatic transcript ready for review'
+                          }}
+                        </small>
                       </span>
                       <span class="knowledge-chevron" aria-hidden="true">
                         {{ isTranscriptExpanded(video.videoId) ? '⌄' : '›' }}
@@ -324,7 +334,16 @@
                         </div>
 
                         <div class="transcript-provenance">
-                          <span>Source transcript</span>
+                          <span>
+                            {{
+                              video.currentVersionId
+                                ? 'Source transcript'
+                                : 'Automatic YouTube transcript · Review required'
+                            }}
+                          </span>
+                          @if (!video.currentVersionId && video.transcriptLanguage) {
+                            <span>Language {{ video.transcriptLanguage.toUpperCase() }}</span>
+                          }
                           @if (video.currentVersionId) {
                             <span>Version {{ video.currentVersionId }}</span>
                           }
@@ -365,7 +384,13 @@
 
                 @if (processingVideoId === video.videoId) {
                   <div class="transcript-panel">
-                    <label [for]="'transcript-' + video.videoId">Transcript or source text</label>
+                    <label [for]="'transcript-' + video.videoId">
+                      {{
+                        video.transcriptFetchStatus === 'available' && !video.currentVersionId
+                          ? 'Review transcript'
+                          : 'Transcript or source text'
+                      }}
+                    </label>
                     <p>
                       Paste available text. Separate sections with a blank line. LENS saves each
                       section as a source statement without inventing missing content.
@@ -399,9 +424,15 @@
                         "
                         (click)="processSourceVideo(video)"
                       >
-                        {{
-                          updatingVideoIds.has(video.videoId) ? 'Processing…' : 'Process transcript'
-                        }}
+                        @if (updatingVideoIds.has(video.videoId)) {
+                          Processing…
+                        } @else if (
+                          video.transcriptFetchStatus === 'available' && !video.currentVersionId
+                        ) {
+                          Approve transcript
+                        } @else {
+                          Process transcript
+                        }
                       </app-lens-button>
                     </div>
                   </div>

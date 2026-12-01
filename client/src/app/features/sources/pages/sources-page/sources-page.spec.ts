@@ -789,6 +789,70 @@ describe('SourcesPage', () => {
     expect(component.processingVideoId).toBeNull();
   });
 
+  it('preloads an automatic transcript for review and preserves its timestamps on approval', () => {
+    const source = {
+      name: 'test',
+      perspective: 'YouTube source',
+      status: 'verified' as const,
+      contentCount: 1,
+      conceptCount: 0,
+      sourceKey: 'youtube:channel-id:test',
+    };
+    const statements = [
+      {
+        text: 'Automatic transcript statement.',
+        context: 'Automatic YouTube transcript (en) · Review required',
+        startSeconds: 4,
+        endSeconds: 9,
+      },
+    ];
+    const video: SourceVideo = {
+      videoId: 'AUTO-TRANSCRIPT',
+      title: 'Transcript video',
+      url: 'https://youtube.com/watch?v=AUTO-TRANSCRIPT',
+      publishedAt: null,
+      discoveredAt: null,
+      status: 'needs-review',
+      currentVersionId: null,
+      processedAt: null,
+      claimCount: 1,
+      sourceStatements: statements,
+      transcriptFetchStatus: 'available',
+      transcriptLanguage: 'en',
+      transcriptProvider: 'youtube-public-captions',
+      transcriptFetchedAt: '2026-11-24T00:00:00.000Z',
+    };
+    component.selectedSource = source;
+    component.sourceVideos = [video];
+    apiMock.processSourceVideo.mockReturnValue(
+      of({
+        sourceKey: source.sourceKey,
+        videoId: video.videoId,
+        status: 'processed',
+        attemptId: 1,
+        versionId: 2,
+        claimCount: 1,
+      }),
+    );
+
+    component.openVideoProcessing(video);
+
+    expect(component.processingTranscript).toBe('Automatic transcript statement.');
+    expect(video.status).toBe('needs-review');
+
+    component.processSourceVideo(video);
+
+    expect(apiMock.processSourceVideo).toHaveBeenCalledWith(
+      source.sourceKey,
+      video.videoId,
+      'Automatic transcript statement.',
+      statements,
+      'en',
+    );
+    expect(video.sourceStatements[0]?.startSeconds).toBe(4);
+    expect(video.status).toBe('processed');
+  });
+
   it('modifies from the saved text and deletes a confirmed transcript', () => {
     const source = {
       name: 'test',

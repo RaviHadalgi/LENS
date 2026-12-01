@@ -153,6 +153,10 @@ export interface SourceVideo {
   processedAt: string | null;
   claimCount: number;
   sourceStatements: SourceStatement[];
+  transcriptFetchStatus?: 'available' | 'unavailable' | 'failed' | 'removed' | null;
+  transcriptLanguage?: string | null;
+  transcriptProvider?: string | null;
+  transcriptFetchedAt?: string | null;
 }
 
 export interface SourceStatement {
@@ -205,9 +209,7 @@ export class LensApiService {
   private readonly baseUrl = 'http://localhost:3000/api';
 
   listConversations(): Observable<{ conversations: ConversationSummary[] }> {
-    return this.http.get<{ conversations: ConversationSummary[] }>(
-      `${this.baseUrl}/conversations`,
-    );
+    return this.http.get<{ conversations: ConversationSummary[] }>(`${this.baseUrl}/conversations`);
   }
 
   getConversation(conversationId: string): Observable<{ conversation: LensConversation }> {
@@ -291,16 +293,24 @@ export class LensApiService {
     sourceKey: string,
     videoId: string,
     transcriptText: string,
+    preservedSegments?: SourceStatement[],
+    language = 'und',
   ): Observable<ProcessVideoResponse> {
-    const segments = transcriptText
-      .split(/\n\s*\n/)
-      .map((text) => text.trim())
-      .filter(Boolean)
-      .map((text) => ({ text, startSeconds: null, endSeconds: null }));
+    const segments = preservedSegments?.length
+      ? preservedSegments.map(({ text, startSeconds, endSeconds }) => ({
+          text,
+          startSeconds,
+          endSeconds,
+        }))
+      : transcriptText
+          .split(/\n\s*\n/)
+          .map((text) => text.trim())
+          .filter(Boolean)
+          .map((text) => ({ text, startSeconds: null, endSeconds: null }));
 
     return this.http.post<ProcessVideoResponse>(
       `${this.baseUrl}/sources/${encodeURIComponent(sourceKey)}/videos/${encodeURIComponent(videoId)}/process`,
-      { transcript: { language: 'und', segments } },
+      { transcript: { language, segments } },
     );
   }
 }
