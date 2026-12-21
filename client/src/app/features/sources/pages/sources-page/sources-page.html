@@ -29,71 +29,84 @@
     } @else if (sources.length === 0) {
       <div class="source-library-state">No sources have been added yet.</div>
     } @else {
-      <div class="source-carousel">
-        <button
-          type="button"
-          class="carousel-control carousel-control-previous"
-          aria-label="Previous sources"
-          (click)="scrollSources('previous')"
-        >
-          ‹
-        </button>
-
-        <div #sourceCarousel class="source-carousel-track">
-          @for (source of sources; track source.sourceKey) {
-            <div class="source-slide">
-              <app-lens-card
-                [interactive]="true"
-                [class.selected]="selectedSource?.sourceKey === source.sourceKey"
-                (click)="selectSource(source)"
-              >
-                <div class="source-card">
-                  <div class="source-top">
-                    <div class="source-avatar">
-                      {{ source.name.charAt(0).toUpperCase() }}
-                    </div>
-
-                    <div class="source-identity">
-                      <h3>{{ source.name }}</h3>
-
-                      <p>{{ source.perspective }}</p>
-                    </div>
+      @if (sourceLibraryPageCount > 1) {
+        <nav class="sources-pagination" aria-label="Source library pages">
+          <app-lens-button
+            variant="secondary"
+            size="small"
+            type="button"
+            [disabled]="sourceLibraryPage === 1"
+            (click)="showSourcePage(sourceLibraryPage - 1)"
+          >
+            ‹ Previous page
+          </app-lens-button>
+          <select
+            class="lens-select"
+            aria-label="Jump to source page"
+            [ngModel]="sourceLibraryPage"
+            (ngModelChange)="showSourcePage($event)"
+          >
+            @for (page of sourceLibraryPages; track page) {
+              <option [ngValue]="page">Page {{ page }} of {{ sourceLibraryPageCount }}</option>
+            }
+          </select>
+          <app-lens-button
+            variant="secondary"
+            size="small"
+            type="button"
+            [disabled]="sourceLibraryPage === sourceLibraryPageCount"
+            (click)="showSourcePage(sourceLibraryPage + 1)"
+          >
+            Next page ›
+          </app-lens-button>
+        </nav>
+      }
+      <div class="source-grid">
+        @for (source of visibleSources; track source.sourceKey) {
+          <div class="source-grid-item">
+            <app-lens-card
+              [interactive]="true"
+              [class.selected]="selectedSource?.sourceKey === source.sourceKey"
+              (click)="selectSource(source)"
+            >
+              <div class="source-card">
+                <div class="source-top">
+                  <div class="source-avatar">
+                    {{ source.name.charAt(0).toUpperCase() }}
                   </div>
 
-                  <div class="source-stats">
-                    <span>{{ source.contentCount }} items</span>
-                  </div>
+                  <div class="source-identity">
+                    <h3>{{ source.name }}</h3>
 
-                  <div class="source-card-footer">
-                    @if (source.status === 'verified') {
-                      <app-lens-badge tone="success"> Source connected </app-lens-badge>
-                    } @else {
-                      <app-lens-badge tone="warning"> Profile review available </app-lens-badge>
-                    }
-
-                    @if (selectedSource?.sourceKey === source.sourceKey) {
-                      <span class="selected-indicator">Selected</span>
-                    }
+                    <p>{{ source.perspective }}</p>
                   </div>
                 </div>
-              </app-lens-card>
-            </div>
-          }
-        </div>
 
-        <button
-          type="button"
-          class="carousel-control carousel-control-next"
-          aria-label="Next sources"
-          (click)="scrollSources('next')"
-        >
-          ›
-        </button>
+                <div class="source-stats">
+                  <span>{{ source.contentCount }} items</span>
+                </div>
+
+                <div class="source-card-footer">
+                  @if (source.status === 'verified') {
+                    <app-lens-badge tone="success"> Source connected </app-lens-badge>
+                  } @else {
+                    <app-lens-badge tone="warning"> Profile review available </app-lens-badge>
+                  }
+
+                  @if (selectedSource?.sourceKey === source.sourceKey) {
+                    <span class="selected-indicator">Selected</span>
+                  }
+                </div>
+              </div>
+            </app-lens-card>
+          </div>
+        }
       </div>
     }
 
     @if (selectedSource) {
       <section class="source-inventory">
+        @let weeks = videoWeeks;
         <div class="source-inventory-header">
           <div>
             <h2>{{ selectedSource.name }} content</h2>
@@ -182,13 +195,64 @@
               </app-lens-button>
             }
           </div>
-        } @else if (currentVideoWeek; as videoWeek) {
+        } @else if (weeks[currentVideoWeekIndex]; as videoWeek) {
+          @if (selectedSource.sourceType !== 'video') {
+            <nav class="sources-pagination" aria-label="Video weeks">
+              <app-lens-button
+                variant="secondary"
+                size="small"
+                type="button"
+                [disabled]="currentVideoWeekIndex === 0 || loadingOlderVideoWeek"
+                (click)="showVideoWeek(currentVideoWeekIndex - 1)"
+              >
+                ‹ Newer week
+              </app-lens-button>
+              @if (weeks.length > 1) {
+                <select
+                  class="lens-select"
+                  aria-label="Jump to loaded video week"
+                  [ngModel]="currentVideoWeekIndex"
+                  (ngModelChange)="showVideoWeek($event)"
+                  [disabled]="loadingOlderVideoWeek"
+                >
+                  @for (week of weeks; track week.key; let index = $index) {
+                    <option [ngValue]="index">
+                      @if (week.weekStart) {
+                        Week {{ index + 1 }} · {{ week.weekStart | date: 'mediumDate' : 'UTC' }}
+                      } @else {
+                        Week {{ index + 1 }} · Date unavailable
+                      }
+                    </option>
+                  }
+                </select>
+              }
+              <app-lens-button
+                variant="secondary"
+                size="small"
+                type="button"
+                [disabled]="
+                  loadingOlderVideoWeek ||
+                  fetchingLatestSourceKey !== null ||
+                  isOlderWeekUnavailable
+                "
+                (click)="showOlderVideoWeek()"
+              >
+                @if (loadingOlderVideoWeek) {
+                  Loading from YouTube ({{ videoWeekLoadAttempt }}/3)…
+                } @else if (isOlderWeekUnavailable) {
+                  No older week available
+                } @else {
+                  Older week ›
+                }
+              </app-lens-button>
+            </nav>
+          }
           <div class="video-week-heading">
             <div>
               <strong>
                 @if (videoWeek.weekStart && videoWeek.weekEnd) {
-                  {{ videoWeek.weekStart | date: 'mediumDate' }}–{{
-                    videoWeek.weekEnd | date: 'mediumDate'
+                  {{ videoWeek.weekStart | date: 'mediumDate' : 'UTC' }}–{{
+                    videoWeek.weekEnd | date: 'mediumDate' : 'UTC'
                   }}
                 } @else {
                   Date unavailable
@@ -199,7 +263,11 @@
                 {{ videoWeek.videos.length === 1 ? 'video' : 'videos' }} this week
               </span>
             </div>
-            <span>Week {{ currentVideoWeekIndex + 1 }} of {{ videoWeeks.length }} loaded</span>
+            @if (selectedSource.sourceType !== 'video') {
+              <span role="status"
+                >Week {{ currentVideoWeekIndex + 1 }} of {{ weeks.length }} loaded</span
+              >
+            }
           </div>
 
           <div class="source-video-list">
@@ -463,35 +531,6 @@
               </article>
             }
           </div>
-
-          @if (selectedSource.sourceType !== 'video') {
-            <nav class="video-week-pagination" aria-label="Video weeks">
-              <app-lens-button
-                variant="secondary"
-                size="small"
-                type="button"
-                [disabled]="currentVideoWeekIndex === 0 || loadingOlderVideoWeek"
-                (click)="showNewerVideoWeek()"
-              >
-                ‹ Newer week
-              </app-lens-button>
-              <app-lens-button
-                variant="secondary"
-                size="small"
-                type="button"
-                [disabled]="loadingOlderVideoWeek || isOlderWeekUnavailable"
-                (click)="showOlderVideoWeek()"
-              >
-                @if (loadingOlderVideoWeek) {
-                  Loading from YouTube ({{ videoWeekLoadAttempt }}/3)…
-                } @else if (isOlderWeekUnavailable) {
-                  No older week available
-                } @else {
-                  Older week ›
-                }
-              </app-lens-button>
-            </nav>
-          }
         }
         @if (videoWeekError) {
           <p class="video-week-error" role="alert">{{ videoWeekError }}</p>

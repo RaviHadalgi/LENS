@@ -126,6 +126,35 @@ describe('SourcesPage', () => {
     );
   });
 
+  it('jumps to the last source library page and returns to a valid page after deletion', async () => {
+    component.sources = Array.from({ length: 7 }, (_, index) => ({
+      sourceKey: `source-${index + 1}`,
+      name: `Creator ${index + 1}`,
+      perspective: 'YouTube channel',
+      contentCount: 0,
+      conceptCount: 0,
+      status: 'verified',
+    }));
+    const view = fixture.nativeElement as HTMLElement;
+    const headings = () =>
+      [...view.querySelectorAll('.source-grid h3')].map((h) => h.textContent?.trim());
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(headings()).toEqual(['Creator 1', 'Creator 2', 'Creator 3']);
+
+    const picker = view.querySelector<HTMLSelectElement>('[aria-label="Jump to source page"]')!;
+    picker.selectedIndex = 2;
+    picker.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(headings()).toEqual(['Creator 7']);
+    expect(apiMock.listSourceVideos).not.toHaveBeenCalled();
+
+    apiMock.deleteSource.mockReturnValue(of({ status: 'deleted' }));
+    component.openDeleteSourceConfirmation(component.sources[6]);
+    component.confirmDeleteSource();
+    expect(headings()).toEqual(['Creator 4', 'Creator 5', 'Creator 6']);
+  });
+
   it('should open the Add Source flow with clean state', () => {
     component.sourceUrl = 'old-url';
     component.analysisError = 'old-error';
@@ -569,7 +598,15 @@ describe('SourcesPage', () => {
     expect(apiMock.listSourceVideos).not.toHaveBeenCalled();
   });
 
-  it('groups YouTube videos into newest-first weekly pages with source date bounds', () => {
+  it('groups videos into weekly pages and jumps directly to a loaded week', async () => {
+    component.selectedSource = {
+      sourceKey: 'youtube:channel-id:test',
+      name: 'Test channel',
+      perspective: 'YouTube channel',
+      contentCount: 3,
+      conceptCount: 0,
+      status: 'verified',
+    };
     component.sourceVideos = [
       {
         videoId: 'LATEST',
@@ -614,9 +651,19 @@ describe('SourcesPage', () => {
     expect(component.firstVideoDate).toBe('2026-11-10T12:00:00.000Z');
     expect(component.latestVideoDate).toBe('2026-11-24T12:00:00.000Z');
 
-    component.showOlderVideoWeek();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const picker = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>(
+      '[aria-label="Jump to loaded video week"]',
+    )!;
+    picker.selectedIndex = 2;
+    picker.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
 
-    expect(component.currentVideoWeek?.videos.map((video) => video.videoId)).toEqual(['MIDDLE']);
+    expect(component.currentVideoWeek?.videos.map((video) => video.videoId)).toEqual(['FIRST']);
+    expect(fixture.nativeElement.querySelector('.source-video-title').textContent.trim()).toBe(
+      'First',
+    );
     expect(apiMock.syncSource).not.toHaveBeenCalled();
   });
 
@@ -742,7 +789,7 @@ describe('SourcesPage', () => {
     expect(component.currentVideoWeek?.videos[0]?.videoId).toBe('SECOND');
     expect(component.isOlderWeekUnavailable).toBe(true);
 
-    component.showNewerVideoWeek();
+    component.showVideoWeek(0);
 
     expect(component.currentVideoWeek?.videos[0]?.videoId).toBe('LATEST');
     expect(component.isOlderWeekUnavailable).toBe(false);

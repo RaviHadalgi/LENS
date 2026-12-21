@@ -1,12 +1,4 @@
-import {
-  ChangeDetectorRef,
-  Component,
-  ElementRef,
-  inject,
-  OnDestroy,
-  OnInit,
-  ViewChild,
-} from '@angular/core';
+import { ChangeDetectorRef, Component, inject, OnDestroy, OnInit } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { map, switchMap, timeout } from 'rxjs';
@@ -76,9 +68,6 @@ interface CreatorProfile extends SourceProfile {
   styleUrl: './sources-page.css',
 })
 export class SourcesPage implements OnInit, OnDestroy {
-  @ViewChild('sourceCarousel')
-  private sourceCarousel?: ElementRef<HTMLElement>;
-
   showAddSource = false;
 
   selectedType: SourceType = 'channel';
@@ -113,6 +102,8 @@ export class SourcesPage implements OnInit, OnDestroy {
   sources: Source[] = [];
   sourcesLoading = false;
   sourcesError = '';
+  readonly sourcesPerPage = 3;
+  sourceLibraryPage = 1;
 
   selectedSource: Source | null = null;
   showDeleteSource = false;
@@ -142,19 +133,22 @@ export class SourcesPage implements OnInit, OnDestroy {
     }
   }
 
-  scrollSources(direction: 'previous' | 'next'): void {
-    const carousel = this.sourceCarousel?.nativeElement;
+  get sourceLibraryPageCount(): number {
+    return Math.max(1, Math.ceil(this.sources.length / this.sourcesPerPage));
+  }
 
-    if (!carousel) {
-      return;
-    }
+  get sourceLibraryPages(): number[] {
+    return Array.from({ length: this.sourceLibraryPageCount }, (_, index) => index + 1);
+  }
 
-    const amount = Math.max(carousel.clientWidth * 0.82, 280);
+  get visibleSources(): Source[] {
+    const firstIndex = (this.sourceLibraryPage - 1) * this.sourcesPerPage;
+    return this.sources.slice(firstIndex, firstIndex + this.sourcesPerPage);
+  }
 
-    carousel.scrollBy({
-      left: direction === 'next' ? amount : -amount,
-      behavior: 'smooth',
-    });
+  showSourcePage(page: number): void {
+    if (!Number.isInteger(page)) return;
+    this.sourceLibraryPage = Math.max(1, Math.min(page, this.sourceLibraryPageCount));
   }
 
   updateSourceVideoStatus(video: SourceVideo, status: 'needs-review' | 'skipped'): void {
@@ -470,9 +464,16 @@ export class SourcesPage implements OnInit, OnDestroy {
         }));
 
         this.sourcesLoading = false;
-        const selected = this.sources.find((source) => source.sourceKey === selectSourceKey);
-        if (selected) {
-          this.selectSource(selected);
+        const selectedIndex = this.sources.findIndex(
+          (source) => source.sourceKey === selectSourceKey,
+        );
+        this.showSourcePage(
+          selectedIndex >= 0
+            ? Math.floor(selectedIndex / this.sourcesPerPage) + 1
+            : this.sourceLibraryPage,
+        );
+        if (selectedIndex >= 0) {
+          this.selectSource(this.sources[selectedIndex]);
           if (importMessage) this.fetchLatestMessage = importMessage;
         }
         this.changeDetector.detectChanges();
@@ -613,11 +614,16 @@ export class SourcesPage implements OnInit, OnDestroy {
     );
   }
 
-  showNewerVideoWeek(): void {
-    if (this.currentVideoWeekIndex > 0 && !this.loadingOlderVideoWeek) {
-      this.currentVideoWeekIndex -= 1;
-      this.videoWeekError = '';
-    }
+  showVideoWeek(index: number): void {
+    if (
+      this.loadingOlderVideoWeek ||
+      !Number.isInteger(index) ||
+      index < 0 ||
+      index >= this.videoWeeks.length
+    )
+      return;
+    this.currentVideoWeekIndex = index;
+    this.videoWeekError = '';
   }
 
   showOlderVideoWeek(): void {
@@ -626,8 +632,7 @@ export class SourcesPage implements OnInit, OnDestroy {
     }
 
     if (this.currentVideoWeekIndex < this.videoWeeks.length - 1) {
-      this.currentVideoWeekIndex += 1;
-      this.videoWeekError = '';
+      this.showVideoWeek(this.currentVideoWeekIndex + 1);
       return;
     }
 
@@ -673,6 +678,7 @@ export class SourcesPage implements OnInit, OnDestroy {
           this.selectedSource.contentCount = inventory.videos.length;
           this.olderVideoWeeksExhausted = historyExhausted === true;
           const anchorIndex = this.videoWeeks.findIndex((week) => week.key === anchorWeek);
+          if (anchorIndex >= 0) this.currentVideoWeekIndex = anchorIndex;
 
           if (
             (anchorIndex >= 0 || anchorWeek === null) &&
@@ -831,6 +837,7 @@ export class SourcesPage implements OnInit, OnDestroy {
     this.api.deleteSource(source.sourceKey).subscribe({
       next: () => {
         this.sources = this.sources.filter((item) => item.sourceKey !== source.sourceKey);
+        this.showSourcePage(this.sourceLibraryPage);
 
         if (this.selectedSource?.sourceKey === source.sourceKey) {
           this.selectedSource = null;
