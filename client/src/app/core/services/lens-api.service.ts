@@ -327,6 +327,7 @@ export class LensApiService {
       sourceKey: string;
       videoId: string;
       status: NonNullable<SourceVideo['status']>;
+      video?: SourceVideo;
     }>(
       `${this.baseUrl}/sources/${encodeURIComponent(sourceKey)}/videos/${encodeURIComponent(videoId)}/status`,
       {

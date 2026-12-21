@@ -338,7 +338,11 @@
                             [disabled]="updatingVideoIds.has(video.videoId)"
                             (click)="updateSourceVideoStatus(video, 'needs-review')"
                           >
-                            Move to review
+                            {{
+                              updatingVideoIds.has(video.videoId)
+                                ? 'Checking YouTube captions…'
+                                : 'Move to review'
+                            }}
                           </button>
                         }
 
@@ -401,6 +405,13 @@
                   </span>
                   @if (video.currentVersionId) {
                     <span class="metadata-item">Version {{ video.currentVersionId }}</span>
+                  }
+                  @if (video.status === 'needs-review' && !video.sourceStatements.length) {
+                    @if (video.transcriptFetchStatus === 'unavailable') {
+                      <span class="metadata-item">No public captions</span>
+                    } @else if (video.transcriptFetchStatus === 'failed') {
+                      <span class="metadata-item">Could not load captions</span>
+                    }
                   }
                 </div>
 

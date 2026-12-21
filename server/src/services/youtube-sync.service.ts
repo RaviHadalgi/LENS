@@ -1,5 +1,6 @@
 import type {
   ChannelMetadata,
+  SourceVideo,
   SourceBackfill,
   SourceProfile,
   YouTubeRecentVideo,
@@ -577,6 +578,30 @@ export class YouTubeSyncService {
     return this.store.updateVideoStatus(videoId, sourceKey, "processing");
   }
 
+  async changeReviewStatus(
+    videoId: string,
+    sourceKey: string,
+    status: "needs-review" | "skipped",
+  ): Promise<
+    | { status: "updated"; video: SourceVideo }
+    | { status: "not-found" }
+    | { status: "conflict" }
+  > {
+    const transition = await this.store.transitionVideoStatus(
+      videoId,
+      sourceKey,
+      status,
+    );
+    if (transition !== "updated") return { status: transition };
+
+    if (status === "needs-review") {
+      await this.loadReviewTranscript(sourceKey, videoId, "manual-review");
+    }
+
+    const [video] = await this.store.listSourceVideos(sourceKey, videoId);
+    return video ? { status: "updated", video } : { status: "not-found" };
+  }
+
   private async loadReviewTranscripts(
     sourceKey: string,
     videos: YouTubeRecentVideo[],
@@ -587,59 +612,64 @@ export class YouTubeSyncService {
       const batch = videos.slice(offset, offset + batchSize);
 
       await Promise.all(
-        batch.map(async (video) => {
-          const stored = await this.store.getTranscriptFetch(
-            video.videoId,
-            sourceKey,
-          );
-
-          if (
-            !stored ||
-            stored.status === "available" ||
-            stored.status === "unavailable" ||
-            stored.status === "removed" ||
-            stored.videoStatus === "processed" ||
-            stored.videoStatus === "processing" ||
-            stored.videoStatus === "skipped"
-          ) {
-            return;
-          }
-
-          let transcript: YouTubeTranscriptResult | null;
-          try {
-            transcript = await this.providerRegistry.getTranscript(
-              "youtube",
-              video.videoId,
-            );
-          } catch {
-            transcript = null;
-          }
-
-          if (transcript?.status === "not-configured") return;
-
-          const parsed =
-            transcript?.status === "available"
-              ? transcriptInputSchema.safeParse(transcript)
-              : null;
-          const draft = parsed?.success ? parsed.data : null;
-
-          await this.store.saveTranscriptFetch(video.videoId, sourceKey, {
-            status: draft
-              ? "available"
-              : transcript?.status === "unavailable"
-                ? "unavailable"
-                : "failed",
-            provider: transcript?.provider ?? "youtube-public-captions",
-            language: draft?.language ?? null,
-            segments:
-              draft?.segments.map((segment) => ({
-                ...segment,
-                context: `Automatic YouTube transcript (${draft.language}) · Review required`,
-              })) ?? [],
-          });
-        }),
+        batch.map((video) =>
+          this.loadReviewTranscript(sourceKey, video.videoId, "sync"),
+        ),
       );
     }
+  }
+
+  private async loadReviewTranscript(
+    sourceKey: string,
+    videoId: string,
+    trigger: "sync" | "manual-review",
+  ): Promise<void> {
+    const stored = await this.store.getTranscriptFetch(videoId, sourceKey);
+    if (!stored || stored.status === "available" || stored.status === "removed")
+      return;
+
+    if (trigger === "manual-review") {
+      if (stored.videoStatus !== "needs-review") return;
+    } else if (
+      stored.status === "unavailable" ||
+      stored.videoStatus === "processed" ||
+      stored.videoStatus === "processing" ||
+      stored.videoStatus === "skipped"
+    ) {
+      return;
+    }
+
+    let transcript: YouTubeTranscriptResult | null;
+    try {
+      transcript = await this.providerRegistry.getTranscript(
+        "youtube",
+        videoId,
+      );
+    } catch {
+      transcript = null;
+    }
+
+    if (transcript?.status === "not-configured") return;
+
+    const parsed =
+      transcript?.status === "available"
+        ? transcriptInputSchema.safeParse(transcript)
+        : null;
+    const draft = parsed?.success ? parsed.data : null;
+    await this.store.saveTranscriptFetch(videoId, sourceKey, {
+      status: draft
+        ? "available"
+        : transcript?.status === "unavailable"
+          ? "unavailable"
+          : "failed",
+      provider: transcript?.provider ?? "youtube-public-captions",
+      language: draft?.language ?? null,
+      segments:
+        draft?.segments.map((segment) => ({
+          ...segment,
+          context: `Automatic YouTube transcript (${draft.language}) · Review required`,
+        })) ?? [],
+    });
   }
 
   private detectChannel(url: URL): {

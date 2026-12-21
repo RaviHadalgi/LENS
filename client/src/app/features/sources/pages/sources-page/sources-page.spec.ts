@@ -778,7 +778,7 @@ describe('SourcesPage', () => {
     expect(apiMock.syncSource).toHaveBeenCalledTimes(3);
   });
 
-  it('moves discovered source video to review', () => {
+  it('moves a discovered video to review and opens its retrieved draft', () => {
     const source = {
       name: 'test',
       perspective: 'YouTube source',
@@ -788,7 +788,7 @@ describe('SourcesPage', () => {
       sourceKey: 'youtube:channel-id:test',
     };
 
-    const video = {
+    const video: SourceVideo = {
       videoId: 'VIDEO-123',
       title: 'Test video',
       url: 'https://youtube.com/watch?v=VIDEO-123',
@@ -810,6 +810,21 @@ describe('SourcesPage', () => {
         sourceKey: source.sourceKey,
         videoId: video.videoId,
         status: 'needs-review',
+        video: {
+          ...video,
+          status: 'needs-review',
+          transcriptFetchStatus: 'available',
+          transcriptLanguage: 'en',
+          claimCount: 1,
+          sourceStatements: [
+            {
+              text: 'Retrieved caption.',
+              context: 'YouTube caption',
+              startSeconds: 3,
+              endSeconds: 8,
+            },
+          ],
+        },
       }),
     );
 
@@ -820,6 +835,12 @@ describe('SourcesPage', () => {
       video.videoId,
       'needs-review',
     );
+    expect(video.status).toBe('needs-review');
+    expect(video.currentVersionId).toBeNull();
+    expect(component.isTranscriptExpanded(video.videoId)).toBe(true);
+    expect(fixture.nativeElement.textContent).toContain('Retrieved caption.');
+    expect(apiMock.processSourceVideo).not.toHaveBeenCalled();
+    expect(apiMock.listSourceVideos).not.toHaveBeenCalled();
   });
 
   it('processes pasted transcript and records the saved result', () => {

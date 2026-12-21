@@ -709,7 +709,10 @@ export class YouTubeSyncStore {
     return row?.publishedAt ?? null;
   }
 
-  async listSourceVideos(sourceKey: string): Promise<SourceVideo[]> {
+  async listSourceVideos(
+    sourceKey: string,
+    videoId?: string,
+  ): Promise<SourceVideo[]> {
     const rows = this.database()
       .prepare(
         `
@@ -731,13 +734,16 @@ export class YouTubeSyncStore {
       FROM youtube_videos yv
       LEFT JOIN content_versions cv ON cv.id = yv.current_version_id
       WHERE yv.video_id IN (SELECT video_id FROM source_video_memberships WHERE source_key = ?)
+      ${videoId === undefined ? "" : "AND yv.video_id = ?"}
       ORDER BY
         yv.published_at DESC,
         yv.discovered_at DESC,
         yv.video_id ASC
       `,
       )
-      .all(sourceKey) as unknown as Array<
+      .all(
+        ...(videoId === undefined ? [sourceKey] : [sourceKey, videoId]),
+      ) as unknown as Array<
       Omit<SourceVideo, "claimCount" | "sourceStatements"> & {
         resultJson: string | null;
         transcriptSegmentsJson: string | null;

@@ -50,7 +50,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 
 | Requirement from the shared documents | Status | Current client behavior | Remaining work |
 | --- | --- | --- | --- |
-| Obtain and process transcripts where permitted | **Partial** | Source sync automatically tries public YouTube captions. Available text is preloaded as a review draft with language and timestamps; unavailable captions retain manual paste as the fallback. The user must approve or edit the draft before it becomes processed knowledge. | Add user-requested transcript refresh, configurable provider/policy controls, retry diagnostics, speech-to-text where permitted, and providers beyond public YouTube captions. |
+| Obtain and process transcripts where permitted | **Partial** | Source sync and Move to review try public YouTube captions. If the manual action retrieves a transcript, the video immediately shows its timestamped draft and remains in `needs-review`. The user can add text manually when retrieval fails. | Add explicit refresh for videos already in review, configurable provider controls, and providers beyond public YouTube captions. |
 | Segment long-form content | **Partial** | Blank-line-separated paragraphs are submitted as individual segments/source statements. | Add automatic topic segmentation, editing/reordering, merge/split controls, and contextual overlap. |
 | Retain source timestamps | **Partial** | Automatic YouTube caption drafts retain start/end timestamps, render readable ranges, and link to the original source moment. Approving an unchanged draft preserves those timestamps; manually pasted or edited text currently sends `null` timestamps. | Add timestamp editing/import so manually changed statements can retain or receive source moments. |
 | Show safe processing results | **Implemented** | The client reports processed versus unchanged content, current version, source-statement count, and every stored statement for the current version. Newly processed text appears immediately and success is announced through a temporary toast instead of a permanent banner. | Add richer provenance, attempt history, prior-version selection, and changed-version comparison. |
@@ -116,7 +116,7 @@ The root route redirects to `/ask`, and unknown routes also redirect to `/ask`.
 7. Choose Older week or Newer week for adjacent pages. Beyond the oldest loaded week, LENS requests older uploads and stops at the end of the keyed uploads playlist or after up to three attempts.
 8. Choose Fetch latest to discover missing recent YouTube videos, refresh the inventory, return to the newest week, and receive an added/already-current message without duplicates.
 9. Use Edit profile to update the display name and saved profile notes. During source sync, LENS tries public YouTube captions and keeps any resulting draft in `needs-review`.
-10. Choose Review transcript to inspect or edit the preloaded automatic text, then approve it. If captions are unavailable, paste transcript text manually; blank lines create separate source statements.
+10. Choose Move to review on a discovered video to check for captions and open any resulting draft. Choose Review transcript to edit or approve it. If no captions can be loaded, use Add transcript to paste text manually.
 11. Approving unchanged automatic text preserves its language and timestamps. Editing or manually pasting text saves the reviewed wording without fabricated timestamps. A temporary toast confirms processing.
 12. Expand Knowledge and use the Transcript tab to inspect automatic review drafts or processed statements separately from future personal notes, with provenance, version where applicable, and timestamp links to the original source moment.
 13. Choose Delete from the overflow menu, review the permanent-deletion warning, and either cancel or remove all transcript versions and processing history while retaining the source and video.
@@ -171,9 +171,9 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 
 At this reconciliation point:
 
-- The client test suite passes: **53 tests**, including jumping beyond the five visible weeks, closing the picker on selection, deletion on the last source page, import modes, and saved profile updates.
+- The client test suite passes: **53 tests**, including displaying a retrieved caption draft on a move to review, navigating loaded weeks, and managing saved sources.
 - The Angular production build passes.
-- The production bundle is approximately **445.65 kB raw** and **110.72 kB estimated transfer** at the latest verification.
+- The production bundle is approximately **446.42 kB raw** and **110.79 kB estimated transfer** at the latest verification.
 - In the local browser, a source with 61 loaded weeks showed exactly five rows in the picker. Scrolling allowed a direct jump to week 7.
 - The Sources page stylesheet is below the configured 12 kB warning threshold; the maximum style error limit remains 16 kB.
 - Tests cover conversation API calls including deletion, Recent loading, active-session restoration, turn saving, Recent reordering, deletion state cleanup, and rejection of stale load/save responses after New chat, plus Sources interactions including inventory loading, automatic transcript preloading, review-state retention, timestamp-preserving approval, manual transcript fallback, compact knowledge-card behavior, timestamp links, latest-content refresh, newest-first weekly grouping, first/latest date boundaries, lazy older-week success after retry, three-attempt failure, navigation among loaded weeks after a later fetch failure, status actions, processing toasts, transcript deletion cleanup, source deletion confirmation/cancellation, and successful removal.
@@ -196,6 +196,7 @@ At this reconciliation point:
 | 21 December 2026 | Connected confirmed channel, playlist and video imports to saved inventories, enabled real recent/history choices and editable saved profiles, and updated deletion copy for shared videos. | Playlist import needs the server key. History imports continue in batches and bulk selection is pending. | All 52 client tests and the Angular production build passed. |
 | 21 December 2026 | Replaced the source carousel with three-card pages and a direct page picker. Moved week controls above the video list and added direct jumps by week date. | The week picker lists loaded weeks. Older week continues archive retrieval. | All 53 client tests and the Angular production build passed. |
 | 21 December 2026 | Replaced the native week dropdown with a picker that shows five dated rows at most, scrolls through the rest, and closes on selection. | The picker shows loaded weeks. Older week continues archive retrieval. | All 53 client tests and the production build passed. The local browser showed five of 61 weeks and jumped to week 7. |
+| 21 December 2026 | Move to review now checks YouTube captions and opens any returned transcript as a timestamped draft for approval. Missing or failed captions leave the manual transcript action available. | Automatic retrieval requires retrievable public captions. | All 53 client tests and the production build passed. |
 
 ## Source documents reconciled
 

@@ -61,7 +61,7 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 
 | Requirement from the shared documents | Status | Current server behavior | Remaining work |
 | --- | --- | --- | --- |
-| Acquire transcripts where permitted | **Partial** | Channel sync checks up to three public YouTube caption tracks within one request timeout, preferring human-created captions. It validates timestamped text against the processing limits before saving a draft in `needs-review`. A late fetch preserves any available or deleted draft and any current version. Manual paste remains available. | Add configurable provider/policy controls, retry timing and availability diagnostics, and providers for sources beyond public YouTube captions. |
+| Acquire transcripts where permitted | **Partial** | Sync and the manual move to `needs-review` check public YouTube captions. Manual review retries a lookup previously marked unavailable. Available text passes the processing limits before it is saved as a timestamped draft. Existing and explicitly deleted drafts are respected. Missing captions or upstream failure leave the video open for manual review and paste. | Add configurable provider/policy controls, retry timing and availability diagnostics, and providers for sources beyond public YouTube captions. |
 | Segment long-form content with timestamps | **Partial** | The API accepts up to 2,000 segments, optional start/end seconds, and validates timestamp order. | Add automatic topic segmentation, segment editing, overlap/context handling, and reliable timestamps. |
 | Extract claims while preserving the original statement | **Partial** | Each submitted transcript segment becomes one verbatim source statement in the processing result. | Add normalized claim extraction, claim boundaries, evidence type, confidence, and human review. |
 | Preserve ambiguous claims and possible interpretations | **Not implemented** | No interpretation layer exists yet. | Add ambiguity flags and separately stored possible interpretations without overwriting the original. |
@@ -111,7 +111,7 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | `POST /api/sources/:sourceKey/sync` | Refreshes a saved source. A body with `older: true` resumes the uploads or playlist continuation, or finds a starting point by date for older channel records. |
 | `GET /api/sources/:sourceKey/videos` | Lists a source's discovered videos, current version, processed time, source-statement count, and the current version's stored verbatim statements with context and optional timestamps. |
 | `DELETE /api/sources/:sourceKey/videos/:videoId/transcript` | Permanently removes all saved transcript versions and processing attempts for an owned video, then returns the retained video to `needs-review`. |
-| `PATCH /api/sources/:sourceKey/videos/:videoId/status` | Applies the allowed manual transitions to `needs-review` or `skipped`. |
+| `PATCH /api/sources/:sourceKey/videos/:videoId/status` | Applies an allowed transition to `needs-review` or `skipped`. A move to review attempts caption retrieval and returns the updated video with any saved draft. |
 | `POST /api/sources/:sourceKey/videos/:videoId/process` | Validates a supplied transcript, runs the processing adapter, and creates or reuses a content version. |
 | `GET /api/conversations` | Lists up to 30 Ask sessions in most-recently-updated order with titles and turn counts. |
 | `GET /api/conversations/:conversationId` | Restores one Ask session with all question/answer turns in chronological order. |
@@ -138,7 +138,7 @@ The architecture documents also call for Creator, ContentItem, Segment, Claim, C
 
 1. Analyze a YouTube URL without writing to the source library.
 2. Confirm the import and save the source profile. Discover a video, a playlist page, or channel uploads, then resume older pages on demand.
-3. For eligible discovered videos, check public YouTube captions. Save available language and timestamped text as a draft and keep the video in `needs-review`; retain manual paste when captions are unavailable.
+3. During sync or on a manual move to review, try public YouTube captions. Save available language and timestamped text as a draft and keep the video in `needs-review`. The manual transition succeeds when captions are unavailable so the user can paste text.
 4. Let the user review or edit the draft, or move a video to review manually.
 5. Submit the approved transcript divided into one or more segments.
 6. Validate text size and optional timestamps.
@@ -155,7 +155,7 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 
 - Playlist inventory requires a working API key. Without a key, channel imports use the public recent feed and individual videos use public metadata. Keyed history imports start in batches of up to three pages and preserve continuation for Older week. Older legacy channel inventories may need a bounded search for the first older page.
 - API statistics are fetched for source analysis. Persisted API-derived inventory metadata still needs an automated refresh or expiry policy for production use.
-- Automatic acquisition depends on YouTube serving usable text for a public caption track. YouTube may list a track and return an empty response. The next channel sync can retry failed fetches, and manual text is available for videos without retrievable captions.
+- Automatic acquisition depends on YouTube serving usable text for a public caption track. YouTube may list a track and return an empty response. Moving a discovered video to review retries the public lookup, and manual text is available for videos without retrievable captions.
 - Paragraphs/segments are preserved as source statements, not normalized semantic claims.
 - No model is used for segmentation, perspective classification, novelty, contradiction detection, synthesis, or verification.
 - Processing runs inside the request instead of a durable background queue.
@@ -185,7 +185,7 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 
 At this reconciliation point:
 
-- The server test suite passes: **44 tests**, including standalone video fallback, durable playlist continuation, profile persistence, shared transcript reuse and deletion, keyed metadata, and caption draft protection. A temporary-database HTTP smoke test verified preview, import, profile updates, shared processing, pagination, and deletion. YouTube responses for these checks used fixtures.
+- The server test suite passes: **46 tests**, including caption retry on manual review, review after a provider failure, and the existing source and processing flows. A temporary-database HTTP smoke test confirmed that the status endpoint returns and saves a timed caption draft while the video remains in review. Caption retrieval for this check used fixtures.
 - After the local server restart, the existing three sources and 688 inventory items were still available. A live YouTube Data API video preview left those counts unchanged.
 - A live public video check reached YouTube and found three listed caption tracks. Each returned HTTP 200 with an empty body, so the check confirmed failure handling. Successful retrieval was verified with test responses.
 - Tests cover conversation creation, multi-turn append, recent-session deduplication, restart persistence, complete conversation deletion with unrelated-session isolation, and rejection of unknown sessions, plus source analysis/sync foundations, latest-content refresh and repeated-refresh deduplication, public-caption discovery, unavailable-caption fallback, timestamped review-draft persistence and deletion, state transitions, ownership, transactional source deletion and isolation, processing success/failure, persisted source-statement retrieval, complete per-video transcript cleanup, idempotent unchanged content, changed-content versioning, retry, concurrent-attempt prevention, stale-attempt recovery, and transcript validation.
@@ -206,6 +206,7 @@ At this reconciliation point:
 | 21 December 2026 | Added fallback across public YouTube caption tracks, validated draft text before saving, and guarded draft writes against later review and deletion decisions. Retrieved drafts remain in `needs-review`. | YouTube can return empty text for listed tracks. Manual paste remains available when retrieval fails. | Server build and all 40 tests passed. The live sample returned empty bodies for all three listed tracks. |
 | 21 December 2026 | Added an optional server-side YouTube Data API key for source metadata, channel resolution, recent uploads, and older upload pages. Public fallback and caption review remain available. | Archive scans are bounded. Playlist and direct-video sources support metadata lookup. | Server build and all 43 tests passed, including keyed metadata, archive paging, and rejected-key fallback. |
 | 21 December 2026 | Completed confirmed imports for channels, playlists and individual videos. Added saved source profile edits, resumable history, and shared video records with transactional source deletion. | Playlist import requires the key. History is loaded in batches. | Server build, all 44 tests, and an isolated Sources HTTP smoke test passed. |
+| 21 December 2026 | Added automatic caption retrieval when a video moves to `needs-review`, including a retry for previously unavailable captions. The status endpoint returns the saved draft without processing it. | Retrieval depends on public YouTube captions. Manual entry remains available. | All 46 server tests and the status endpoint smoke test passed. |
 
 ## Source documents reconciled
 

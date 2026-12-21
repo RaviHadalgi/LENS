@@ -293,7 +293,7 @@ export async function updateSourceVideoStatus(
   const validStatuses = ["skipped", "needs-review"] as const;
 
   if (
-    typeof body.status !== "string" ||
+    typeof body?.status !== "string" ||
     !validStatuses.includes(body.status as (typeof validStatuses)[number])
   ) {
     res.status(400).json({
@@ -315,13 +315,13 @@ export async function updateSourceVideoStatus(
     return;
   }
 
-  const transition = await youtubeSyncStore.transitionVideoStatus(
+  const transition = await youtubeSyncService.changeReviewStatus(
     videoId,
     sourceKey,
     requestedStatus,
   );
 
-  if (transition === "not-found") {
+  if (transition.status === "not-found") {
     res.status(404).json({
       status: "not-found",
       message: "Video not found for this source.",
@@ -329,7 +329,7 @@ export async function updateSourceVideoStatus(
     return;
   }
 
-  if (transition === "conflict") {
+  if (transition.status === "conflict") {
     res.status(409).json({
       status: "conflict",
       message: "This status change is not allowed from the video's current state.",
@@ -340,7 +340,8 @@ export async function updateSourceVideoStatus(
   res.status(200).json({
     sourceKey,
     videoId,
-    status: requestedStatus,
+    status: transition.video.status,
+    video: transition.video,
   });
 }
 

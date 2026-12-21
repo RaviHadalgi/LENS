@@ -19,6 +19,7 @@ import type {
 import type {
   SourceProvider,
   YouTubeSyncResult,
+  YouTubeTranscriptResult,
 } from "./source-providers/source-provider";
 
 class FakeYouTubeProvider implements SourceProvider {
@@ -264,6 +265,111 @@ test("loads an available transcript as a timestamped review draft", async () => 
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test("moving a discovered video to review retries captions that were unavailable on import", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "lens-review-transcript-"));
+  const store = new YouTubeSyncStore(join(directory, "sync.sqlite"));
+  t.after(async () => {
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  const videoId = "TRANSCRIPT";
+  const sourceKey = "youtube:channel-id:uctest";
+  const video = {
+    videoId,
+    title: "Transcript video",
+    url: "https://www.youtube.com/watch?v=TRANSCRIPT",
+    publishedAt: null,
+  };
+  let attempts = 0;
+  const initialProvider = new FakeYouTubeProvider([video]);
+  const captionProvider = new FakeYouTubeTranscriptProvider([]);
+  const provider = Object.assign(initialProvider, {
+    async getTranscript(): Promise<YouTubeTranscriptResult> {
+      attempts++;
+      if (attempts === 1) {
+        return {
+          status: "unavailable",
+          provider: "youtube-public-captions",
+          language: null,
+          segments: [],
+          message: "No captions yet.",
+        };
+      }
+      return captionProvider.getTranscript();
+    },
+  });
+  const service = new YouTubeSyncService(store, [provider]);
+  await service.syncUrl("https://www.youtube.com/channel/UCtest");
+  assert.equal(
+    (await store.listSourceVideos(sourceKey))[0]?.status,
+    "discovered",
+  );
+
+  const result = await service.changeReviewStatus(
+    videoId,
+    sourceKey,
+    "needs-review",
+  );
+
+  assert.equal(attempts, 2);
+  assert.equal(result.status, "updated");
+  assert.equal(result.video.status, "needs-review");
+  assert.equal(result.video.transcriptLanguage, "en");
+  assert.equal(result.video.sourceStatements[0]?.startSeconds, 3);
+  assert.equal(result.video.sourceStatements[0]?.endSeconds, 8);
+  assert.equal(result.video.currentVersionId, null);
+  assert.deepEqual(await store.listProcessingAttempts(videoId, sourceKey), []);
+  assert.equal(
+    (await store.listSourceVideos(sourceKey))[0]?.transcriptFetchStatus,
+    "available",
+  );
+});
+
+test("caption failure still allows review and skipping does not request captions", async (t) => {
+  const directory = await mkdtemp(
+    join(tmpdir(), "lens-review-caption-failure-"),
+  );
+  const store = new YouTubeSyncStore(join(directory, "sync.sqlite"));
+  t.after(async () => {
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  const videoId = "TRANSCRIPT";
+  const sourceKey = "youtube:channel-id:uctest";
+  await store.upsertVideo(sourceKey, {
+    videoId,
+    title: null,
+    url: "https://www.youtube.com/watch?v=TRANSCRIPT",
+    publishedAt: null,
+    status: "discovered",
+  });
+  let attempts = 0;
+  const provider = Object.assign(new FakeYouTubeProvider([]), {
+    async getTranscript() {
+      attempts++;
+      throw new Error("YouTube is unavailable");
+    },
+  });
+  const service = new YouTubeSyncService(store, [provider]);
+
+  assert.equal(
+    (await service.changeReviewStatus(videoId, sourceKey, "skipped")).status,
+    "updated",
+  );
+  assert.equal(attempts, 0);
+  const result = await service.changeReviewStatus(
+    videoId,
+    sourceKey,
+    "needs-review",
+  );
+
+  assert.equal(attempts, 1);
+  assert.equal(result.status, "updated");
+  assert.equal(result.video.status, "needs-review");
+  assert.equal(result.video.transcriptFetchStatus, "failed");
+  assert.deepEqual(result.video.sourceStatements, []);
 });
 
 test("fetches only videos newer than the latest stored YouTube video", async () => {

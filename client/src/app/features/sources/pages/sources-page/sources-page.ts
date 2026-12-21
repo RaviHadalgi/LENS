@@ -162,8 +162,24 @@ export class SourcesPage implements OnInit, OnDestroy {
     this.changeDetector.detectChanges();
 
     this.api.updateSourceVideoStatus(source.sourceKey, video.videoId, status).subscribe({
-      next: () => {
-        video.status = status;
+      next: (result) => {
+        const isCurrentSource = this.selectedSource?.sourceKey === source.sourceKey;
+        const current = isCurrentSource
+          ? (this.sourceVideos.find((item) => item.videoId === video.videoId) ?? video)
+          : video;
+        if (result.video) {
+          Object.assign(current, result.video);
+        } else {
+          current.status = result.status;
+        }
+        if (
+          isCurrentSource &&
+          current.status === 'needs-review' &&
+          current.transcriptFetchStatus === 'available' &&
+          current.sourceStatements.length
+        ) {
+          this.expandedTranscriptVideoIds.add(current.videoId);
+        }
         this.updatingVideoIds.delete(video.videoId);
         this.changeDetector.detectChanges();
       },
