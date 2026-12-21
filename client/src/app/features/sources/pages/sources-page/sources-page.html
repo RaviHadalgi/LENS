@@ -379,6 +379,15 @@
                         }
 
                         @if (video.status === 'processed') {
+                          @if (video.currentVersionId && !updatingVideoIds.has(video.videoId)) {
+                            <a
+                              role="menuitem"
+                              routerLink="/quiz"
+                              [queryParams]="{ source: selectedSource.sourceKey, topic: video.videoId }"
+                            >
+                              Take quiz
+                            </a>
+                          }
                           <button
                             type="button"
                             role="menuitem"

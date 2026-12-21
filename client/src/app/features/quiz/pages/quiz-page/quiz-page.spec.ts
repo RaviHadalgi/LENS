@@ -1,5 +1,6 @@
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { of, Subject, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -86,7 +87,10 @@ describe('QuizPage', () => {
     );
     await TestBed.configureTestingModule({
       imports: [QuizPage],
-      providers: [provideRouter([]), { provide: LensApiService, useValue: api }],
+      providers: [
+        provideRouter([{ path: 'quiz', component: QuizPage }]),
+        { provide: LensApiService, useValue: api },
+      ],
     }).compileComponents();
     fixture = TestBed.createComponent(QuizPage);
     root = fixture.nativeElement as HTMLElement;
@@ -142,6 +146,27 @@ describe('QuizPage', () => {
     expect(root.querySelector('#quiz-title')).toBeNull();
     expect(root.textContent).toContain('This source has no approved transcript yet.');
     expect(root.querySelector<HTMLSelectElement>('#quiz-topic')?.disabled).toBe(true);
+  });
+
+  it('preselects the source and processed video from a quiz link', async () => {
+    api.listQuizTopics.mockReturnValue(of({ topics: [topic] }));
+    api.getSourceQuiz.mockReturnValue(of(quiz));
+    const harness = await RouterTestingHarness.create('/quiz?source=cars&topic=battery');
+    const page = harness.routeNativeElement!;
+
+    expect(page.querySelector<HTMLSelectElement>('#quiz-source')?.value).toBe('cars');
+    expect(page.querySelector<HTMLSelectElement>('#quiz-topic')?.value).toBe('battery');
+    expect(api.getSourceQuiz).not.toHaveBeenCalled();
+    page.querySelector<HTMLButtonElement>('.quiz-setup button')!.click();
+    harness.detectChanges();
+    expect(api.getSourceQuiz).toHaveBeenCalledWith('cars', 'battery');
+    expect(page.querySelector('#quiz-title')?.textContent).toBe('Battery care');
+
+    await harness.navigateByUrl('/quiz?source=cars&topic=skipped', QuizPage);
+    expect(page.querySelector<HTMLSelectElement>('#quiz-topic')?.value).toBe('');
+    expect(page.querySelector('[role="alert"]')?.textContent).toContain('no longer available');
+    expect(page.querySelector<HTMLButtonElement>('.quiz-setup button')?.disabled).toBe(true);
+    expect(api.getSourceQuiz).toHaveBeenCalledTimes(1);
   });
 
   it('shows a source-specific explanation when a transcript is too short', () => {

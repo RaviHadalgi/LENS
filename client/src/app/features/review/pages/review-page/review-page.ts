@@ -41,7 +41,11 @@ export class ReviewPage implements OnInit {
   readonly selectedSourceKey = signal<string | null>(null);
   readonly loading = signal(false);
   readonly queueError = signal('');
-  readonly feedback = signal<{ error: boolean; message: string } | null>(null);
+  readonly feedback = signal<{
+    error: boolean;
+    message: string;
+    quiz?: { source: string; topic: string };
+  } | null>(null);
   readonly pendingIds = signal<ReadonlySet<string>>(new Set());
   readonly editor = signal<{ item: ReviewQueueVideo; sourceKey: string } | null>(null);
   readonly transcriptVideo = signal<SourceVideo | null>(null);
@@ -203,7 +207,11 @@ export class ReviewPage implements OnInit {
           this.editor.set(null);
           this.transcriptVideo.set(null);
           this.reviewText.set('');
-          this.feedback.set({ error: false, message: 'Transcript approved.' });
+          this.feedback.set({
+            error: false,
+            message: 'Transcript approved.',
+            quiz: { source: selection.sourceKey, topic: video.videoId },
+          });
         },
         error: (error) => {
           if (error.status === 422) this.updateQueueVideo(selection.item, 'failed');

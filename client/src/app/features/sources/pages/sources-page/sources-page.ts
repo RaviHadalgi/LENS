@@ -1,6 +1,7 @@
 import { ChangeDetectorRef, Component, inject, OnDestroy, OnInit } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { map, switchMap, timeout } from 'rxjs';
 
 import { LensModal } from '../../../../shared/components/lens-modal/lens-modal';
@@ -68,6 +69,7 @@ interface CreatorProfile extends SourceProfile {
   selector: 'app-sources-page',
   imports: [
     FormsModule,
+    RouterLink,
     LensModal,
     LensButton,
     LensToast,

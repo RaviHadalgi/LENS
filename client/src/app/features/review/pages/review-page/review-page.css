@@ -202,6 +202,7 @@
   margin-top: 5px;
 }
 
+.review-feedback a,
 .review-empty a,
 .review-source-text a {
   color: #3735a8;
@@ -220,6 +221,10 @@
 .review-feedback.error {
   background: #fff3f3;
   color: #8a3636;
+}
+
+.review-feedback a {
+  margin-inline-start: 8px;
 }
 
 .transcript-label {

@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { describe, beforeEach, expect, it, vi } from 'vitest';
 
@@ -59,6 +60,7 @@ describe('SourcesPage', () => {
     await TestBed.configureTestingModule({
       imports: [SourcesPage],
       providers: [
+        provideRouter([]),
         {
           provide: LensApiService,
           useValue: apiMock,
@@ -930,6 +932,9 @@ describe('SourcesPage', () => {
     };
     component.selectedSource = source;
     component.sourceVideos = [video];
+    fixture.detectChanges();
+    const ui = fixture.nativeElement as HTMLElement;
+    expect(ui.querySelector('.video-menu-panel a')).toBeNull();
     component.openVideoProcessing(video);
     const paste = '\n  Plants convert sunlight into energy.\n\n\tLeaves absorb sunlight.  \n';
     component.processingTranscript = paste;
@@ -948,6 +953,12 @@ describe('SourcesPage', () => {
 
     expect(apiMock.processSourceVideo).toHaveBeenCalledWith(source.sourceKey, video.videoId, paste);
     expect(video.status).toBe('processed');
+    const quizLink = ui.querySelector<HTMLAnchorElement>('.video-menu-panel a')!;
+    expect(quizLink.textContent.trim()).toBe('Take quiz');
+    const quizUrl = new URL(quizLink.href);
+    expect(quizUrl.pathname).toBe('/quiz');
+    expect(quizUrl.searchParams.get('source')).toBe(source.sourceKey);
+    expect(quizUrl.searchParams.get('topic')).toBe(video.videoId);
     expect(video.sourceStatements.map((statement) => statement.text)).toEqual([paste]);
     expect(component.processingToast).toEqual({
       videoId: video.videoId,

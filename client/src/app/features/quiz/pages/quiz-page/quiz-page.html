@@ -23,9 +23,11 @@
           class="lens-select"
           (change)="selectSource(sourceSelect.value)"
         >
-          <option value="">Choose a source</option>
+          <option value="" [selected]="!sourceKey()">Choose a source</option>
           @for (source of sources(); track source.sourceKey) {
-            <option [value]="source.sourceKey">{{ sourceName(source) }}</option>
+            <option [value]="source.sourceKey" [selected]="sourceKey() === source.sourceKey">
+              {{ sourceName(source) }}
+            </option>
           }
         </select>
       </div>
@@ -42,7 +44,9 @@
             {{ topicsLoading() ? 'Loading topics…' : 'Choose a topic' }}
           </option>
           @for (topic of topics(); track topic.videoId) {
-            <option [value]="topic.videoId">{{ getVideoTitle(topic.title) }}</option>
+            <option [value]="topic.videoId" [selected]="topicId() === topic.videoId">
+              {{ getVideoTitle(topic.title) }}
+            </option>
           }
         </select>
       </div>
@@ -57,7 +61,7 @@
     @if (topicsError()) {
       <p class="quiz-state quiz-error" role="alert">
         {{ topicsError() }}
-        <button type="button" class="quiz-link" (click)="selectSource(sourceKey())">Retry</button>
+        <button type="button" class="quiz-link" (click)="retryTopics()">Retry</button>
       </p>
     } @else if (sourceKey() && !topicsLoading() && !topics().length) {
       <p class="quiz-state">
@@ -68,6 +72,9 @@
     @if (quizError()) {
       <p class="quiz-state quiz-error" role="alert">{{ quizError() }}</p>
     }
+  }
+  @if (linkError()) {
+    <p class="quiz-state quiz-error" role="alert">{{ linkError() }}</p>
   }
 
   @if (quiz(); as current) {

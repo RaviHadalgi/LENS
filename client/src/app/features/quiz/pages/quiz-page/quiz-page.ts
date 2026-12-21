@@ -11,7 +11,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, type ParamMap, RouterLink } from '@angular/router';
 import { catchError, finalize, map, of, Subject, switchMap, timeout } from 'rxjs';
 
 import {
@@ -35,11 +35,13 @@ import {
 })
 export class QuizPage implements OnInit {
   private readonly api = inject(LensApiService);
+  private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
   private readonly result = viewChild<ElementRef<HTMLElement>>('result');
-  private readonly topicRequests = new Subject<string>();
+  private readonly topicRequests = new Subject<{ sourceKey: string; preferredTopic: string }>();
   private readonly quizRequests = new Subject<{ sourceKey: string; videoId: string } | null>();
+  private preferredTopic = '';
 
   readonly sources = signal<SourceAccount[]>([]);
   readonly sourcesLoading = signal(false);
@@ -49,6 +51,7 @@ export class QuizPage implements OnInit {
   readonly topics = signal<QuizTopic[]>([]);
   readonly topicsLoading = signal(false);
   readonly topicsError = signal('');
+  readonly linkError = signal('');
   readonly quizLoading = signal(false);
   readonly quizError = signal('');
   readonly quiz = signal<SourceQuiz | null>(null);
@@ -70,26 +73,34 @@ export class QuizPage implements OnInit {
   ngOnInit(): void {
     this.topicRequests
       .pipe(
-        switchMap((sourceKey) =>
+        switchMap(({ sourceKey, preferredTopic }) =>
           sourceKey
             ? this.api.listQuizTopics(sourceKey).pipe(
                 timeout(10_000),
-                map(({ topics }) => ({ topics, error: '' })),
+                map(({ topics }) => ({ topics, error: '', preferredTopic })),
                 catchError((error) =>
                   of({
                     topics: [],
                     error: error?.error?.message ?? 'Could not load topics. Try again.',
+                    preferredTopic,
                   }),
                 ),
               )
-            : of({ topics: [], error: '' }),
+            : of({ topics: [], error: '', preferredTopic }),
         ),
         takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe(({ topics, error }) => {
+      .subscribe(({ topics, error, preferredTopic }) => {
         this.topics.set(topics);
         this.topicsError.set(error);
         this.topicsLoading.set(false);
+        if (preferredTopic && !error) {
+          if (topics.some((topic) => topic.videoId === preferredTopic)) {
+            this.selectTopic(preferredTopic);
+          } else {
+            this.linkError.set('This video is no longer available for a quiz. Choose another approved topic.');
+          }
+        }
       });
 
     this.quizRequests
@@ -116,6 +127,11 @@ export class QuizPage implements OnInit {
         this.quizLoading.set(false);
       });
 
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      if (!this.sourcesLoading() && this.sources().length) {
+        this.applyQuizLink(params);
+      }
+    });
     this.loadSources();
   }
 
@@ -131,7 +147,10 @@ export class QuizPage implements OnInit {
         finalize(() => this.sourcesLoading.set(false)),
       )
       .subscribe({
-        next: ({ sources }) => this.sources.set(sources),
+        next: ({ sources }) => {
+          this.sources.set(sources);
+          this.applyQuizLink(this.route.snapshot.queryParamMap);
+        },
         error: () => this.sourcesError.set('Could not load your saved sources.'),
       });
   }
@@ -142,17 +161,23 @@ export class QuizPage implements OnInit {
     );
   }
 
-  selectSource(sourceKey: string): void {
+  selectSource(sourceKey: string, preferredTopic = ''): void {
+    this.preferredTopic = preferredTopic;
     this.sourceKey.set(sourceKey);
     this.selectTopic('');
     this.topics.set([]);
     this.topicsError.set('');
     this.topicsLoading.set(Boolean(sourceKey));
-    this.topicRequests.next(sourceKey);
+    this.topicRequests.next({ sourceKey, preferredTopic });
+  }
+
+  retryTopics(): void {
+    this.selectSource(this.sourceKey(), this.preferredTopic);
   }
 
   selectTopic(videoId: string): void {
     this.topicId.set(videoId);
+    this.linkError.set('');
     this.resetAnswers();
     this.quizRequests.next(null);
   }
@@ -179,6 +204,16 @@ export class QuizPage implements OnInit {
     if (!quiz || this.answeredCount() !== quiz.questions.length || this.submitted()) return;
     this.submitted.set(true);
     afterNextRender(() => this.result()?.nativeElement.focus(), { injector: this.injector });
+  }
+
+  private applyQuizLink(params: ParamMap): void {
+    const sourceKey = params.get('source') ?? '';
+    if (sourceKey && !this.sources().some((source) => source.sourceKey === sourceKey)) {
+      this.selectSource('');
+      this.linkError.set('This saved source is no longer available.');
+      return;
+    }
+    this.selectSource(sourceKey, sourceKey ? params.get('topic') ?? '' : '');
   }
 
   private resetAnswers(): void {

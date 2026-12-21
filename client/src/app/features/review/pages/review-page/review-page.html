@@ -62,6 +62,9 @@
         [attr.role]="notice.error ? 'alert' : 'status'"
       >
         {{ notice.message }}
+        @if (notice.quiz; as quiz) {
+          <a routerLink="/quiz" [queryParams]="quiz">Take quiz</a>
+        }
       </p>
     }
 

@@ -123,6 +123,12 @@ describe('ReviewPage', () => {
     );
     expect(visibleTitles()).toEqual([]);
     expect(root.querySelector('[role="dialog"]')).toBeNull();
+    const quizLink = root.querySelector<HTMLAnchorElement>('.review-feedback a')!;
+    expect(quizLink.textContent.trim()).toBe('Take quiz');
+    const quizUrl = new URL(quizLink.href);
+    expect(quizUrl.pathname).toBe('/quiz');
+    expect(quizUrl.searchParams.get('source')).toBe('second');
+    expect(quizUrl.searchParams.get('topic')).toBe('pending');
     clickButton('Skipped');
     expect(visibleTitles()).toEqual(['Skipped video']);
   });
