@@ -106,22 +106,6 @@ export class YouTubeSyncStore {
     return this.videoOwner(this.database(), videoId, sourceKey) !== null;
   }
 
-  async saveYouTubeSummary(
-    videoId: string,
-    sourceKey: string,
-    summary: string | null,
-  ): Promise<boolean> {
-    const result = this.database()
-      .prepare(
-        `UPDATE youtube_videos SET youtube_summary = ?
-         WHERE video_id = ? AND video_id IN (
-           SELECT video_id FROM source_video_memberships WHERE source_key = ?
-         )`,
-      )
-      .run(summary, videoId, sourceKey);
-    return result.changes > 0;
-  }
-
   async saveSourceVideo(
     sourceKey: string,
     video: YouTubeRecentVideo,
@@ -774,7 +758,6 @@ export class YouTubeSyncStore {
         current_version_id AS currentVersionId,
         cv.created_at AS processedAt,
         cv.result_json AS resultJson,
-        yv.youtube_summary AS youtubeSummary,
         yv.transcript_fetch_status AS transcriptFetchStatus,
         yv.transcript_language AS transcriptLanguage,
         yv.transcript_provider AS transcriptProvider,
@@ -1099,17 +1082,16 @@ export class YouTubeSyncStore {
         "ALTER TABLE youtube_videos ADD COLUMN current_version_id INTEGER",
       );
     }
-    const optionalTextColumns = [
-      "transcript_fetch_status",
-      "transcript_language",
-      "transcript_provider",
-      "transcript_segments_json",
-      "transcript_fetched_at",
-      "youtube_summary",
-    ];
-    for (const name of optionalTextColumns) {
+    const transcriptColumns = [
+      ["transcript_fetch_status", "TEXT"],
+      ["transcript_language", "TEXT"],
+      ["transcript_provider", "TEXT"],
+      ["transcript_segments_json", "TEXT"],
+      ["transcript_fetched_at", "TEXT"],
+    ] as const;
+    for (const [name, type] of transcriptColumns) {
       if (!videoColumns.some((column) => column.name === name)) {
-        this.db.exec(`ALTER TABLE youtube_videos ADD COLUMN ${name} TEXT`);
+        this.db.exec(`ALTER TABLE youtube_videos ADD COLUMN ${name} ${type}`);
       }
     }
     const attemptColumns = this.db

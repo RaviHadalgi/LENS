@@ -560,25 +560,20 @@
   padding-top: 10px;
 }
 
-.knowledge-tabs {
-  display: flex;
-  gap: 12px;
-  border-bottom: 1px solid #edf0f3;
-}
-
-.knowledge-tabs button {
-  padding: 7px 2px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: #3735a8;
-  font: inherit;
-  font-size: 11px;
+.transcript-heading {
+  font-size: 12px;
   font-weight: 700;
 }
 
-.knowledge-tabs button[aria-selected='true'] {
-  border-bottom-color: #4d4bc7;
+.transcript-summary {
+  margin: 6px 0 12px;
+  padding-inline-start: 18px;
+  list-style: disc;
+  overflow-wrap: anywhere;
+}
+
+.transcript-summary li + li {
+  margin-top: 6px;
 }
 
 .transcript-provenance {
@@ -625,11 +620,15 @@
   text-decoration: none;
 }
 
-.source-statement p {
-  margin: 0;
+.source-statement p,
+.transcript-summary {
   color: #303944;
   font-size: 12px;
   line-height: 1.55;
+}
+
+.source-statement p {
+  margin: 0;
   white-space: pre-wrap;
 }
 

@@ -17,7 +17,6 @@ describe('SourcesPage', () => {
     syncYouTubeChannel: vi.fn(),
     syncSource: vi.fn(),
     listSourceVideos: vi.fn(),
-    saveSourceVideoSummary: vi.fn(),
     updateSourceVideoStatus: vi.fn(),
     processSourceVideo: vi.fn(),
     deleteSourceVideoTranscript: vi.fn(),
@@ -28,7 +27,6 @@ describe('SourcesPage', () => {
     apiMock.syncYouTubeChannel.mockReset();
     apiMock.syncSource.mockReset();
     apiMock.listSourceVideos.mockReset();
-    apiMock.saveSourceVideoSummary.mockReset();
     apiMock.processSourceVideo.mockReset();
     apiMock.deleteSourceVideoTranscript.mockReset();
     apiMock.deleteSource.mockReset();
@@ -494,67 +492,6 @@ describe('SourcesPage', () => {
     expect(fixture.nativeElement.textContent).not.toContain('Saved transcript statement.');
   });
 
-  it('opens the summary editor in LENS and keeps the saved summary separate from the transcript', () => {
-    const source = {
-      sourceKey: 'youtube:video:summary',
-      name: 'YouTube video',
-      perspective: 'YouTube source',
-      contentCount: 1,
-      conceptCount: 0,
-      status: 'verified' as const,
-    };
-    const video: SourceVideo = {
-      videoId: 'summary',
-      title: 'Example video',
-      url: 'https://youtube.com/watch?v=summary',
-      publishedAt: '2026-08-30T00:00:00Z',
-      discoveredAt: null,
-      status: 'processed',
-      currentVersionId: 12,
-      processedAt: null,
-      claimCount: 1,
-      sourceStatements: [{
-        text: 'A timestamped statement',
-        context: '',
-        startSeconds: 12,
-        endSeconds: null,
-      }],
-    };
-    const summary = 'Overview\n\n  First point\n  Second point';
-    apiMock.listSourceVideos.mockReturnValue(of({ videos: [video] }));
-    apiMock.saveSourceVideoSummary.mockReturnValueOnce(of({ youtubeSummary: summary }));
-    component.selectSource(source);
-    fixture.detectChanges();
-
-    const ui = fixture.nativeElement as HTMLElement;
-    const menu = ui.querySelector<HTMLDetailsElement>('.video-menu')!;
-    menu.open = true;
-    const action = menu.querySelector<HTMLButtonElement>('[role="menuitem"]')!;
-    expect(action.textContent.trim()).toBe('Add YouTube summary');
-    action.click();
-    fixture.detectChanges();
-    expect(menu.open).toBe(false);
-    const textarea = ui.querySelector<HTMLTextAreaElement>('#youtube-summary-summary')!;
-    textarea.value = summary;
-    textarea.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-    ui.querySelector<HTMLButtonElement>('.transcript-actions app-lens-button:last-child button')!
-      .click();
-    fixture.detectChanges();
-
-    expect(apiMock.saveSourceVideoSummary).toHaveBeenCalledWith(source.sourceKey, video.videoId, summary);
-    expect(ui.querySelector('#summary-panel-summary p')?.textContent).toBe(summary);
-    expect(ui.querySelector<HTMLButtonElement>('#summary-tab-summary')?.getAttribute('aria-selected'))
-      .toBe('true');
-    expect(ui.querySelector<HTMLElement>('#transcript-panel-summary')?.hidden).toBe(true);
-    ui.querySelector<HTMLButtonElement>('#transcript-tab-summary')!.click();
-    fixture.detectChanges();
-    expect(ui.querySelector<HTMLElement>('#transcript-panel-summary')?.hidden).toBe(false);
-    expect(ui.querySelector('#transcript-panel-summary .statement-timestamp')?.textContent).toBe('0:12');
-    expect(video.currentVersionId).toBe(12);
-    expect(video.claimCount).toBe(1);
-  });
-
   it('fetches latest content for a saved source and refreshes its inventory', () => {
     const source = {
       sourceKey: 'youtube:channel-id:uc-test',
@@ -902,11 +839,14 @@ describe('SourcesPage', () => {
     expect(video.currentVersionId).toBeNull();
     expect(component.isTranscriptExpanded(video.videoId)).toBe(true);
     expect(fixture.nativeElement.textContent).toContain('Retrieved caption.');
+    const summary = fixture.nativeElement.querySelector('.transcript-summary');
+    expect(summary.querySelector('li').textContent).toContain('Retrieved caption.');
+    expect(summary.querySelector('a').href).toContain('&t=3s');
     expect(apiMock.processSourceVideo).not.toHaveBeenCalled();
     expect(apiMock.listSourceVideos).not.toHaveBeenCalled();
   });
 
-  it('saves and redisplays a multiline paste as one source statement', () => {
+  it('summarizes the current transcript in its accordion and preserves pasted formatting', () => {
     const source = {
       name: 'test',
       perspective: 'YouTube source',
@@ -930,7 +870,7 @@ describe('SourcesPage', () => {
     component.selectedSource = source;
     component.sourceVideos = [video];
     component.openVideoProcessing(video);
-    const paste = '\n  First line.\n\n\tSecond line.  \n';
+    const paste = '\n  Plants convert sunlight into energy.\n\n\tLeaves absorb sunlight.  \n';
     component.processingTranscript = paste;
     apiMock.processSourceVideo.mockReturnValue(
       of({
@@ -955,8 +895,19 @@ describe('SourcesPage', () => {
     expect(component.processingVideoId).toBeNull();
     component.toggleTranscript(video.videoId);
     expect(fixture.nativeElement.querySelector('.source-statement p').textContent).toBe(paste);
+    const summary = fixture.nativeElement.querySelector('.transcript-summary');
+    expect(summary.querySelectorAll('li')).toHaveLength(1);
+    expect(summary.textContent).toContain('Plants convert sunlight into energy.');
+    expect(summary.textContent).not.toContain('Leaves absorb sunlight.');
     component.openVideoProcessing(video);
     expect(component.processingTranscript).toBe(paste);
+
+    const edited = 'Roots absorb water from the soil.';
+    component.processingTranscript = edited;
+    apiMock.processSourceVideo.mockReturnValueOnce(of({ status: 'processed', versionId: 2, claimCount: 1 }));
+    component.processSourceVideo(video);
+    expect(fixture.nativeElement.querySelector('.transcript-summary').textContent).toContain(edited);
+    expect(fixture.nativeElement.querySelector('.source-statement p').textContent).toBe(edited);
   });
 
   it('preloads an automatic transcript for review and preserves its timestamps on approval', () => {

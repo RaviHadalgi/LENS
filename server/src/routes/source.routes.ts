@@ -8,7 +8,6 @@ import {
   listSources,
   listSourceVideos,
   processSourceVideo,
-  saveSourceVideoSummary,
   syncSavedSource,
   syncYouTubeChannel,
   updateSavedSourceProfile,
@@ -33,7 +32,6 @@ router.patch("/:sourceKey", updateSavedSourceProfile);
 router.delete("/:sourceKey", deleteSource);
 router.post("/:sourceKey/sync", syncSavedSource);
 router.get("/:sourceKey/videos", listSourceVideos);
-router.put("/:sourceKey/videos/:videoId/summary", saveSourceVideoSummary);
 router.delete(
   "/:sourceKey/videos/:videoId/transcript",
   deleteSourceVideoTranscript,

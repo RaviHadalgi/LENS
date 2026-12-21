@@ -10,6 +10,7 @@ import { LensFormField } from '../../../../shared/components/lens-form-field/len
 import { LensButton } from '../../../../shared/components/lens-button/lens-button';
 import { LensToast } from '../../../../shared/components/lens-toast/lens-toast';
 import { LensApiService } from '../../../../core/services/lens-api.service';
+import { TranscriptSummaryPipe } from './transcript-summary.pipe';
 
 import type {
   SourceType,
@@ -63,6 +64,7 @@ interface CreatorProfile extends SourceProfile {
     LensCard,
     DatePipe,
     DecimalPipe,
+    TranscriptSummaryPipe,
   ],
   templateUrl: './sources-page.html',
   styleUrl: './sources-page.css',
@@ -89,9 +91,6 @@ export class SourcesPage implements OnInit, OnDestroy {
   processingToast: { videoId: string; message: string } | null = null;
   private processingToastTimer: ReturnType<typeof setTimeout> | null = null;
   readonly expandedTranscriptVideoIds = new Set<string>();
-  private readonly summaryTabVideoIds = new Set<string>();
-  readonly maxSummaryLength = 12_000;
-  summaryEditor: { videoId: string; text: string; error: string } | null = null;
   videoPendingTranscriptDeletion: SourceVideo | null = null;
   deletingTranscript = false;
   deleteTranscriptError = '';
@@ -398,86 +397,6 @@ export class SourcesPage implements OnInit, OnDestroy {
     return this.expandedTranscriptVideoIds.has(videoId);
   }
 
-  getKnowledgeTab(video: SourceVideo): 'summary' | 'transcript' {
-    return video.youtubeSummary &&
-      (this.summaryTabVideoIds.has(video.videoId) || !video.sourceStatements.length)
-      ? 'summary'
-      : 'transcript';
-  }
-
-  selectKnowledgeTab(videoId: string, tab: 'summary' | 'transcript'): void {
-    if (tab === 'summary') {
-      this.summaryTabVideoIds.add(videoId);
-    } else {
-      this.summaryTabVideoIds.delete(videoId);
-    }
-  }
-
-  navigateKnowledgeTabs(event: KeyboardEvent, video: SourceVideo): void {
-    if (!video.youtubeSummary || !video.sourceStatements.length) return;
-
-    const tabs = (event.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>(
-      '[role="tab"]',
-    );
-    const current = this.getKnowledgeTab(video);
-    let next: 'summary' | 'transcript';
-    switch (event.key) {
-      case 'Home':
-        next = 'summary';
-        break;
-      case 'End':
-        next = 'transcript';
-        break;
-      case 'ArrowLeft':
-      case 'ArrowRight':
-        next = current === 'summary' ? 'transcript' : 'summary';
-        break;
-      default:
-        return;
-    }
-    event.preventDefault();
-    this.selectKnowledgeTab(video.videoId, next);
-    tabs[next === 'summary' ? 0 : 1]?.focus();
-  }
-
-  openYouTubeSummary(video: SourceVideo): void {
-    this.summaryEditor = { videoId: video.videoId, text: video.youtubeSummary ?? '', error: '' };
-  }
-
-  saveYouTubeSummary(video: SourceVideo): void {
-    const sourceKey = this.selectedSource?.sourceKey;
-    const editor = this.summaryEditor;
-    const videoId = video.videoId;
-    if (!sourceKey || editor?.videoId !== videoId || this.updatingVideoIds.has(videoId)) return;
-
-    const summary = editor.text.trim() ? editor.text : null;
-    if (summary === (video.youtubeSummary ?? null) || editor.text.length > this.maxSummaryLength)
-      return;
-
-    editor.error = '';
-    this.updatingVideoIds.add(videoId);
-    this.api.saveSourceVideoSummary(sourceKey, videoId, summary).subscribe({
-      next: ({ youtubeSummary }) => {
-        video.youtubeSummary = youtubeSummary;
-        const current = this.sourceVideos.find((item) => item.videoId === videoId);
-        if (current) current.youtubeSummary = youtubeSummary;
-
-        if (this.summaryEditor === editor) {
-          this.summaryEditor = null;
-          this.selectKnowledgeTab(videoId, youtubeSummary ? 'summary' : 'transcript');
-          if (youtubeSummary) this.expandedTranscriptVideoIds.add(videoId);
-        }
-        this.updatingVideoIds.delete(videoId);
-        this.changeDetector.markForCheck();
-      },
-      error: (error) => {
-        editor.error = error?.error?.message ?? 'LENS could not save this summary. Try again.';
-        this.updatingVideoIds.delete(videoId);
-        this.changeDetector.markForCheck();
-      },
-    });
-  }
-
   openDeleteTranscriptConfirmation(video: SourceVideo): void {
     this.videoPendingTranscriptDeletion = video;
     this.deleteTranscriptError = '';
@@ -620,8 +539,6 @@ export class SourcesPage implements OnInit, OnDestroy {
     this.resetVideoWeekPagination();
     this.dismissProcessingToast();
     this.expandedTranscriptVideoIds.clear();
-    this.summaryTabVideoIds.clear();
-    this.summaryEditor = null;
     this.cancelVideoProcessing();
     this.cancelDeleteTranscript();
 
@@ -957,7 +874,6 @@ export class SourcesPage implements OnInit, OnDestroy {
 
         if (this.selectedSource?.sourceKey === source.sourceKey) {
           this.selectedSource = null;
-          this.summaryEditor = null;
           this.sourceVideos = [];
           this.sourceVideosError = '';
           this.sourceVideosLoading = false;

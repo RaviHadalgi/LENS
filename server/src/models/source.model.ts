@@ -146,7 +146,6 @@ export interface SourceVideo {
   processedAt: string | null;
   claimCount: number;
   sourceStatements: SourceStatement[];
-  youtubeSummary: string | null;
   transcriptFetchStatus?:
     "available" | "unavailable" | "failed" | "removed" | null;
   transcriptLanguage?: string | null;

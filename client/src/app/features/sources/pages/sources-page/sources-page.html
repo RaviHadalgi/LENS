@@ -328,19 +328,9 @@
                   </div>
 
                   @if (video.status !== 'processing') {
-                    <details class="video-menu" #videoMenu>
+                    <details class="video-menu">
                       <summary aria-label="Video actions">•••</summary>
                       <div class="video-menu-panel" role="menu">
-                        <button
-                          type="button"
-                          role="menuitem"
-                          [disabled]="updatingVideoIds.has(video.videoId)"
-                          (click)="openYouTubeSummary(video); videoMenu.open = false"
-                        >
-                          {{
-                            video.youtubeSummary ? 'Edit YouTube summary' : 'Add YouTube summary'
-                          }}
-                        </button>
                         @if (video.status === 'discovered' || video.status === 'skipped') {
                           <button
                             type="button"
@@ -425,70 +415,7 @@
                   }
                 </div>
 
-                @if (summaryEditor; as editor) {
-                  @if (editor.videoId === video.videoId) {
-                    <div class="transcript-panel">
-                      <label [for]="'youtube-summary-' + video.videoId">YouTube summary</label>
-                      <p [id]="'youtube-summary-help-' + video.videoId">
-                        <a [href]="video.url" target="_blank" rel="noopener noreferrer">
-                          Open YouTube ↗
-                        </a>
-                        and choose <strong>Ask → Summarize this video</strong> if available. Copy the
-                        result and paste it here.
-                      </p>
-                      <textarea
-                        class="lens-textarea transcript-input"
-                        [id]="'youtube-summary-' + video.videoId"
-                        [attr.aria-describedby]="'youtube-summary-help-' + video.videoId"
-                        [(ngModel)]="editor.text"
-                        [readOnly]="updatingVideoIds.has(video.videoId)"
-                        rows="6"
-                        placeholder="Paste the YouTube summary here…"
-                      ></textarea>
-                      @if (editor.text.length > maxSummaryLength) {
-                        <p class="transcript-error" role="alert">
-                          Shorten the summary to 12,000 characters before saving.
-                        </p>
-                      } @else if (editor.error) {
-                        <p class="transcript-error" role="alert">{{ editor.error }}</p>
-                      }
-                      <div class="transcript-actions">
-                        <app-lens-button
-                          type="button"
-                          variant="secondary"
-                          size="small"
-                          [disabled]="updatingVideoIds.has(video.videoId)"
-                          (click)="summaryEditor = null"
-                        >
-                          Cancel
-                        </app-lens-button>
-                        <app-lens-button
-                          type="button"
-                          size="small"
-                          [disabled]="
-                            updatingVideoIds.has(video.videoId) ||
-                            editor.text.length > maxSummaryLength ||
-                            (editor.text.trim() ? editor.text : null) ===
-                              (video.youtubeSummary ?? null)
-                          "
-                          (click)="saveYouTubeSummary(video)"
-                        >
-                          @if (updatingVideoIds.has(video.videoId)) {
-                            Saving…
-                          } @else {
-                            {{
-                              video.youtubeSummary && !editor.text.trim()
-                                ? 'Remove summary'
-                                : 'Save summary'
-                            }}
-                          }
-                        </app-lens-button>
-                      </div>
-                    </div>
-                  }
-                }
-
-                @if (video.youtubeSummary || video.sourceStatements.length > 0) {
+                @if (video.sourceStatements.length > 0) {
                   <section class="video-knowledge" aria-label="Saved knowledge">
                     <button
                       type="button"
@@ -500,15 +427,11 @@
                       <span>
                         <strong>Knowledge</strong>
                         <small>
-                          @if (video.sourceStatements.length > 0) {
-                            {{
-                              video.currentVersionId
-                                ? 'Source transcript available'
-                                : 'Automatic transcript ready for review'
-                            }}
-                          } @else {
-                            YouTube summary available
-                          }
+                          {{
+                            video.currentVersionId
+                              ? 'Source transcript available'
+                              : 'Automatic transcript ready for review'
+                          }}
                         </small>
                       </span>
                       <span class="knowledge-chevron" aria-hidden="true">
@@ -517,114 +440,74 @@
                     </button>
 
                     @if (isTranscriptExpanded(video.videoId)) {
-                      @let tab = getKnowledgeTab(video);
                       <div class="knowledge-content" [id]="'video-knowledge-' + video.videoId">
-                        <div
-                          class="knowledge-tabs"
-                          role="tablist"
-                          aria-label="Available knowledge"
-                          (keydown)="navigateKnowledgeTabs($event, video)"
-                        >
-                          @if (video.youtubeSummary) {
-                            <button
-                              type="button"
-                              role="tab"
-                              [id]="'summary-tab-' + video.videoId"
-                              [attr.aria-selected]="tab === 'summary'"
-                              [attr.aria-controls]="'summary-panel-' + video.videoId"
-                              [tabIndex]="tab === 'summary' ? 0 : -1"
-                              (click)="selectKnowledgeTab(video.videoId, 'summary')"
-                            >
-                              Summary
-                            </button>
+                        @let excerpts = video.sourceStatements | transcriptSummary;
+                        @if (excerpts.length) {
+                          <h4 class="transcript-heading">Transcript summary</h4>
+                          <ul class="transcript-summary">
+                            @for (excerpt of excerpts; track $index) {
+                              <li>
+                                {{ excerpt.text }}
+                                @if (formatStatementTimestamp(excerpt); as timestamp) {
+                                  <a
+                                    class="statement-timestamp"
+                                    [href]="getStatementSourceUrl(video, excerpt)"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                  >
+                                    {{ timestamp }}
+                                  </a>
+                                }
+                              </li>
+                            }
+                          </ul>
+                        }
+
+                        <h4 class="transcript-heading">Transcript</h4>
+                        <div class="transcript-provenance">
+                          <span>
+                            {{
+                              video.currentVersionId
+                                ? 'Source transcript'
+                                : 'Automatic YouTube transcript · Review required'
+                            }}
+                          </span>
+                          @if (!video.currentVersionId && video.transcriptLanguage) {
+                            <span>Language {{ video.transcriptLanguage.toUpperCase() }}</span>
                           }
-                          @if (video.sourceStatements.length > 0) {
-                            <button
-                              type="button"
-                              role="tab"
-                              [id]="'transcript-tab-' + video.videoId"
-                              [attr.aria-selected]="tab === 'transcript'"
-                              [attr.aria-controls]="'transcript-panel-' + video.videoId"
-                              [tabIndex]="tab === 'transcript' ? 0 : -1"
-                              (click)="selectKnowledgeTab(video.videoId, 'transcript')"
-                            >
-                              Transcript
-                            </button>
+                          @if (video.currentVersionId) {
+                            <span>Version {{ video.currentVersionId }}</span>
                           }
+                          <a [href]="video.url" target="_blank" rel="noopener noreferrer">
+                            Open source ↗
+                          </a>
                         </div>
 
-                        @if (video.youtubeSummary; as summary) {
-                          <div
-                            role="tabpanel"
-                            [id]="'summary-panel-' + video.videoId"
-                            [attr.aria-labelledby]="'summary-tab-' + video.videoId"
-                            [hidden]="tab !== 'summary'"
-                            tabindex="0"
-                          >
-                            <div class="transcript-provenance">
-                              <span>Ask YouTube · Added by you</span>
-                              <a [href]="video.url" target="_blank" rel="noopener noreferrer">
-                                Open source ↗
-                              </a>
-                            </div>
-                            <div class="source-statement"><p>{{ summary }}</p></div>
-                          </div>
-                        }
+                        <div class="source-statements">
+                          @for (statement of video.sourceStatements; track $index) {
+                            <article class="source-statement">
+                              <div class="statement-meta">
+                                @if (formatStatementTimestamp(statement); as timestamp) {
+                                  <a
+                                    class="statement-timestamp"
+                                    [href]="getStatementSourceUrl(video, statement)"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    >{{ timestamp }}</a
+                                  >
+                                } @else {
+                                  <span>Statement {{ $index + 1 }}</span>
+                                }
 
-                        @if (video.sourceStatements.length > 0) {
-                          <div
-                            role="tabpanel"
-                            [id]="'transcript-panel-' + video.videoId"
-                            [attr.aria-labelledby]="'transcript-tab-' + video.videoId"
-                            [hidden]="tab !== 'transcript'"
-                            tabindex="0"
-                          >
-                            <div class="transcript-provenance">
-                              <span>
-                                {{
-                                  video.currentVersionId
-                                    ? 'Source transcript'
-                                    : 'Automatic YouTube transcript · Review required'
-                                }}
-                              </span>
-                              @if (!video.currentVersionId && video.transcriptLanguage) {
-                                <span>Language {{ video.transcriptLanguage.toUpperCase() }}</span>
-                              }
-                              @if (video.currentVersionId) {
-                                <span>Version {{ video.currentVersionId }}</span>
-                              }
-                              <a [href]="video.url" target="_blank" rel="noopener noreferrer">
-                                Open source ↗
-                              </a>
-                            </div>
+                                @if (formatStatementContext(statement); as context) {
+                                  <span>{{ context }}</span>
+                                }
+                              </div>
 
-                            <div class="source-statements">
-                              @for (statement of video.sourceStatements; track $index) {
-                                <article class="source-statement">
-                                  <div class="statement-meta">
-                                    @if (formatStatementTimestamp(statement); as timestamp) {
-                                      <a
-                                        class="statement-timestamp"
-                                        [href]="getStatementSourceUrl(video, statement)"
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        >{{ timestamp }}</a
-                                      >
-                                    } @else {
-                                      <span>Statement {{ $index + 1 }}</span>
-                                    }
-
-                                    @if (formatStatementContext(statement); as context) {
-                                      <span>{{ context }}</span>
-                                    }
-                                  </div>
-
-                                  <p>{{ statement.text }}</p>
-                                </article>
-                              }
-                            </div>
-                          </div>
-                        }
+                              <p>{{ statement.text }}</p>
+                            </article>
+                          }
+                        </div>
                       </div>
                     }
                   </section>
