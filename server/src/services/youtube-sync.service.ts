@@ -3,9 +3,13 @@ import type {
   YouTubeSyncResponse,
 } from "../models/source.model";
 import { SourceProviderRegistry } from "./source-providers/source-provider-registry";
-import type { SourceProvider } from "./source-providers/source-provider";
-import type { YouTubeChannelLookup } from "./source-providers/source-provider";
+import type {
+  SourceProvider,
+  YouTubeChannelLookup,
+  YouTubeTranscriptResult,
+} from "./source-providers/source-provider";
 import { YouTubeSourceProvider } from "./source-providers/youtube-source.provider";
+import { transcriptInputSchema } from "./video-processing.service";
 import {
   YouTubeSyncStore,
   type SourceAccount,
@@ -393,34 +397,38 @@ export class YouTubeSyncService {
             return;
           }
 
+          let transcript: YouTubeTranscriptResult | null;
           try {
-            const transcript = await this.providerRegistry.getTranscript(
+            transcript = await this.providerRegistry.getTranscript(
               "youtube",
               video.videoId,
             );
-
-            if (transcript.status === "not-configured") return;
-
-            await this.store.saveTranscriptFetch(video.videoId, sourceKey, {
-              status: transcript.status,
-              provider: transcript.provider ?? "youtube-public-captions",
-              language: transcript.language,
-              segments:
-                transcript.status === "available"
-                  ? transcript.segments.map((segment) => ({
-                      ...segment,
-                      context: `Automatic YouTube transcript (${transcript.language}) · Review required`,
-                    }))
-                  : [],
-            });
           } catch {
-            await this.store.saveTranscriptFetch(video.videoId, sourceKey, {
-              status: "failed",
-              provider: "youtube-public-captions",
-              language: null,
-              segments: [],
-            });
+            transcript = null;
           }
+
+          if (transcript?.status === "not-configured") return;
+
+          const parsed =
+            transcript?.status === "available"
+              ? transcriptInputSchema.safeParse(transcript)
+              : null;
+          const draft = parsed?.success ? parsed.data : null;
+
+          await this.store.saveTranscriptFetch(video.videoId, sourceKey, {
+            status: draft
+              ? "available"
+              : transcript?.status === "unavailable"
+                ? "unavailable"
+                : "failed",
+            provider: transcript?.provider ?? "youtube-public-captions",
+            language: draft?.language ?? null,
+            segments:
+              draft?.segments.map((segment) => ({
+                ...segment,
+                context: `Automatic YouTube transcript (${draft.language}) · Review required`,
+              })) ?? [],
+          });
         }),
       );
     }

@@ -1,6 +1,6 @@
 # LENS Server Requirements and Implementation Status
 
-Last reconciled: 1 December 2026
+Last reconciled: 21 December 2026
 
 This document reconciles the LENS product specification, technical architecture, development checkpoint, and implementation trackers with the server code that exists today. The shared Word documents describe product intent and earlier plans; the checked-in code is the authority for current behavior.
 
@@ -61,7 +61,7 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 
 | Requirement from the shared documents | Status | Current server behavior | Remaining work |
 | --- | --- | --- | --- |
-| Acquire transcripts where permitted | **Partial** | Channel sync checks the public YouTube video page for caption tracks. Available captions are fetched without downloading media, grouped into timestamped statements, saved with language/provider metadata, and kept in `needs-review`; unavailable captions leave manual paste as the fallback. | Add configurable provider/policy controls, retry timing and availability diagnostics, and providers for sources beyond public YouTube captions. |
+| Acquire transcripts where permitted | **Partial** | Channel sync checks up to three public YouTube caption tracks within one request timeout, preferring human-created captions. It validates timestamped text against the processing limits before saving a draft in `needs-review`. A late fetch preserves any available or deleted draft and any current version. Manual paste remains available. | Add configurable provider/policy controls, retry timing and availability diagnostics, and providers for sources beyond public YouTube captions. |
 | Segment long-form content with timestamps | **Partial** | The API accepts up to 2,000 segments, optional start/end seconds, and validates timestamp order. | Add automatic topic segmentation, segment editing, overlap/context handling, and reliable timestamps. |
 | Extract claims while preserving the original statement | **Partial** | Each submitted transcript segment becomes one verbatim source statement in the processing result. | Add normalized claim extraction, claim boundaries, evidence type, confidence, and human review. |
 | Preserve ambiguous claims and possible interpretations | **Not implemented** | No interpretation layer exists yet. | Add ambiguity flags and separately stored possible interpretations without overwriting the original. |
@@ -89,7 +89,7 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 
 | Requirement from the shared documents | Status | Current server behavior | Remaining work |
 | --- | --- | --- | --- |
-| Validate untrusted input | **Implemented** | Request and transcript data are validated; transcript segment count, segment size, total size, and timestamp ordering are bounded. | Apply the same approach to all future endpoints. |
+| Validate untrusted input | **Implemented** | Request and transcript data are validated, including automatically fetched drafts. Caption requests require an official YouTube HTTPS caption URL and block redirects. Transcript segment count, segment size, total size, and timestamp ordering are bounded. | Apply the same approach to all future endpoints. |
 | Protect ownership during updates | **Implemented** | Video operations require both source key and video ID, and transactional completion verifies the active processing state. | Add user-level authorization if the app becomes multi-user or remotely accessible. |
 | Secure secrets | **Partial** | Current ingestion uses public endpoints and introduces no provider secret. | Add secure secret storage before any authenticated provider or model integration. |
 | Authentication and remote-access security | **Not implemented** | The local Express service has no authentication and uses permissive CORS defaults. | Keep the service loopback-only by default or add authentication, origin restrictions, and transport security. |
@@ -152,7 +152,7 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 ## Current limitations
 
 - Only recent YouTube channel feed sync is operational; playlist, direct-video, full-history, and selected-backfill workflows are incomplete.
-- Automatic acquisition is limited to caption tracks exposed on the public YouTube video page. Videos without public captions still require manual text; there is no media download or speech-to-text fallback.
+- Automatic acquisition depends on YouTube serving usable text for a public caption track. YouTube may list a track and return an empty response. The next channel sync can retry failed fetches, and manual text is available for videos without retrievable captions.
 - Paragraphs/segments are preserved as source statements, not normalized semantic claims.
 - No model is used for segmentation, perspective classification, novelty, contradiction detection, synthesis, or verification.
 - Processing runs inside the request instead of a durable background queue.
@@ -182,7 +182,8 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 
 At this reconciliation point:
 
-- The server test suite passes: **39 tests**.
+- The server test suite passes: **40 tests**, including fallback to an alternate public track, restrictions on caption URLs and redirects, and protection for available and deleted drafts against late writes.
+- A live public video check reached YouTube and found three listed caption tracks. Each returned HTTP 200 with an empty body, so the check confirmed failure handling. Successful retrieval was verified with test responses.
 - Tests cover conversation creation, multi-turn append, recent-session deduplication, restart persistence, complete conversation deletion with unrelated-session isolation, and rejection of unknown sessions, plus source analysis/sync foundations, latest-content refresh and repeated-refresh deduplication, public-caption discovery, unavailable-caption fallback, timestamped review-draft persistence and deletion, state transitions, ownership, transactional source deletion and isolation, processing success/failure, persisted source-statement retrieval, complete per-video transcript cleanup, idempotent unchanged content, changed-content versioning, retry, concurrent-attempt prevention, stale-attempt recovery, and transcript validation.
 - The default SQLite files are `server/data/youtube-sync.sqlite` and `server/data/lens-conversations.sqlite`; runtime data is excluded from version control.
 
@@ -198,6 +199,7 @@ At this reconciliation point:
 | 24 November 2026 | Extended the per-source video inventory to return the current content version's stored source statements, context, and optional timestamps. Malformed legacy result JSON falls back to an empty statement list without breaking the inventory. | Saved transcripts can now be read when a source is selected. Prior-version browsing, attempt history, transcript editing, and normalized provenance remain future work. | Server build and all 36 server tests passed, including persisted statement and timestamp retrieval. |
 | 24 November 2026 | Added transactional deletion for an individual video's saved transcript. The operation removes all content versions and processing attempts, clears the current version, returns the retained video to `needs-review`, and rejects missing or cross-source data. | Per-video transcript ownership and deletion are implemented. Future normalized statements, claims, provenance, and embeddings must join the same deletion boundary. | Server build and all 36 server tests passed, including complete transcript-history cleanup; all 44 client tests and the Angular production build passed. |
 | 1 December 2026 | Added automatic public YouTube caption retrieval during channel sync. Available captions are grouped into timestamped draft statements with language/provider metadata, remain in `needs-review`, and can be approved, edited, or deleted before processing. | Automatic acquisition is implemented for publicly exposed YouTube caption tracks with manual paste fallback. Provider controls, retries/backoff, speech-to-text, and non-YouTube transcript sources remain future work. | Server build and all 39 server tests passed, including caption parsing, unavailable-caption fallback, review-state persistence, timestamp retention, and draft deletion. All 50 client tests passed. |
+| 21 December 2026 | Added fallback across public YouTube caption tracks, validated draft text before saving, and guarded draft writes against later review and deletion decisions. Retrieved drafts remain in `needs-review`. | YouTube can return empty text for listed tracks. Manual paste remains available when retrieval fails. | Server build and all 40 tests passed. The live sample returned empty bodies for all three listed tracks. |
 
 ## Source documents reconciled
 

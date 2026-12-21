@@ -49,6 +49,12 @@ export interface YouTubeSourceProviderOptions {
 const OEMBED_ENDPOINT = "https://www.youtube.com/oembed";
 const RSS_ENDPOINT = "https://www.youtube.com/feeds/videos.xml";
 const REQUEST_TIMEOUT_MS = 5_000;
+const MAX_CAPTION_TRACK_ATTEMPTS = 3;
+const YOUTUBE_CAPTION_HOSTS = new Set([
+  "www.youtube.com",
+  "youtube.com",
+  "m.youtube.com",
+]);
 
 /**
  * YouTube provider using public oEmbed metadata, the channel Atom feed, and
@@ -293,6 +299,7 @@ export class YouTubeSourceProvider implements SourceProvider {
       watchUrl.searchParams.set("v", videoId);
       const watchResponse = await this.fetchImplementation(watchUrl, {
         signal: controller.signal,
+        redirect: "error",
         headers: {
           Accept: "text/html,application/xhtml+xml",
           "User-Agent":
@@ -314,45 +321,30 @@ export class YouTubeSourceProvider implements SourceProvider {
         );
       }
 
-      const track = [...tracks].sort(
+      tracks.sort(
         (left, right) =>
           Number(left.kind === "asr") - Number(right.kind === "asr"),
-      )[0];
+      );
 
-      if (!track) {
-        return this.unavailableTranscript(
-          "No public transcript is available for this video.",
+      for (const track of tracks.slice(0, MAX_CAPTION_TRACK_ATTEMPTS)) {
+        const segments = await this.readCaptionTrack(
+          track.url,
+          controller.signal,
         );
+        if (segments.length === 0) continue;
+
+        return {
+          status: "available",
+          provider: "youtube-public-captions",
+          language: track.languageCode,
+          segments,
+          message: null,
+        };
       }
 
-      const transcriptUrl = new URL(track.baseUrl);
-      transcriptUrl.searchParams.set("fmt", "json3");
-      const transcriptResponse = await this.fetchImplementation(transcriptUrl, {
-        signal: controller.signal,
-        headers: { Accept: "application/json" },
-      });
-
-      if (!transcriptResponse.ok) {
-        return this.failedTranscript(
-          "The public YouTube transcript could not be retrieved.",
-        );
-      }
-
-      const segments = this.parseCaptionEvents(await transcriptResponse.json());
-
-      if (segments.length === 0) {
-        return this.unavailableTranscript(
-          "The public transcript did not contain readable text.",
-        );
-      }
-
-      return {
-        status: "available",
-        provider: "youtube-public-captions",
-        language: track.languageCode,
-        segments,
-        message: null,
-      };
+      return this.failedTranscript(
+        "YouTube returned no usable text from its public caption tracks.",
+      );
     } catch {
       return this.failedTranscript(
         "LENS could not retrieve the public YouTube transcript.",
@@ -362,8 +354,26 @@ export class YouTubeSourceProvider implements SourceProvider {
     }
   }
 
+  private async readCaptionTrack(
+    url: URL,
+    signal: AbortSignal,
+  ): Promise<YouTubeTranscriptSegment[]> {
+    try {
+      url.searchParams.set("fmt", "json3");
+      const response = await this.fetchImplementation(url, {
+        signal,
+        redirect: "error",
+        headers: { Accept: "application/json" },
+      });
+
+      return response.ok ? this.parseCaptionEvents(await response.json()) : [];
+    } catch {
+      return [];
+    }
+  }
+
   private extractCaptionTracks(html: string): Array<{
-    baseUrl: string;
+    url: URL;
     languageCode: string;
     kind: string | null;
   }> {
@@ -372,16 +382,16 @@ export class YouTubeSourceProvider implements SourceProvider {
 
     if (markerIndex < 0) return [];
 
-    const start = html.indexOf("[", markerIndex + marker.length);
-    if (start < 0) return [];
+    const value = html.slice(markerIndex + marker.length).trimStart();
+    if (!value.startsWith("[")) return [];
 
     let depth = 0;
     let inString = false;
     let escaped = false;
     let end = -1;
 
-    for (let index = start; index < html.length; index += 1) {
-      const character = html[index];
+    for (let index = 0; index < value.length; index += 1) {
+      const character = value[index];
 
       if (inString) {
         if (escaped) escaped = false;
@@ -405,20 +415,35 @@ export class YouTubeSourceProvider implements SourceProvider {
 
     try {
       const parsed = JSON.parse(
-        html.slice(start, end),
-      ) as YouTubeCaptionTrack[];
-      return parsed.flatMap((track) =>
-        typeof track.baseUrl === "string" &&
-        typeof track.languageCode === "string"
-          ? [
-              {
-                baseUrl: track.baseUrl,
-                languageCode: track.languageCode,
-                kind: typeof track.kind === "string" ? track.kind : null,
-              },
-            ]
-          : [],
-      );
+        value.slice(0, end),
+      ) as Array<YouTubeCaptionTrack | null>;
+      return parsed.flatMap((track) => {
+        if (
+          typeof track?.baseUrl !== "string" ||
+          typeof track.languageCode !== "string"
+        )
+          return [];
+
+        const url = URL.parse(track.baseUrl);
+        if (
+          !url ||
+          url.protocol !== "https:" ||
+          !YOUTUBE_CAPTION_HOSTS.has(url.hostname) ||
+          url.port ||
+          url.username ||
+          url.password ||
+          url.pathname !== "/api/timedtext"
+        )
+          return [];
+
+        return [
+          {
+            url,
+            languageCode: track.languageCode,
+            kind: typeof track.kind === "string" ? track.kind : null,
+          },
+        ];
+      });
     } catch {
       return [];
     }
@@ -430,39 +455,48 @@ export class YouTubeSourceProvider implements SourceProvider {
     const events = (payload as { events?: unknown }).events;
     if (!Array.isArray(events)) return [];
 
-    const captions = events.flatMap((value) => {
-      if (!value || typeof value !== "object") return [];
-      const event = value as YouTubeCaptionEvent;
-      if (!Array.isArray(event.segs) || typeof event.tStartMs !== "number")
-        return [];
-
-      const text = event.segs
-        .flatMap((segment) =>
-          segment &&
-          typeof segment === "object" &&
-          typeof (segment as { utf8?: unknown }).utf8 === "string"
-            ? [(segment as { utf8: string }).utf8]
-            : [],
+    const captions = events
+      .flatMap((value) => {
+        if (!value || typeof value !== "object") return [];
+        const event = value as YouTubeCaptionEvent;
+        if (
+          !Array.isArray(event.segs) ||
+          typeof event.tStartMs !== "number" ||
+          !Number.isFinite(event.tStartMs) ||
+          event.tStartMs < 0
         )
-        .join("")
-        .replace(/\s+/g, " ")
-        .trim();
+          return [];
 
-      if (!text) return [];
+        const text = event.segs
+          .flatMap((segment) =>
+            segment &&
+            typeof segment === "object" &&
+            typeof (segment as { utf8?: unknown }).utf8 === "string"
+              ? [(segment as { utf8: string }).utf8]
+              : [],
+          )
+          .join("")
+          .replace(/\s+/g, " ")
+          .trim();
 
-      const startSeconds = event.tStartMs / 1_000;
-      const duration =
-        typeof event.dDurationMs === "number"
-          ? event.dDurationMs / 1_000
-          : null;
-      return [
-        {
-          text,
-          startSeconds,
-          endSeconds: duration === null ? null : startSeconds + duration,
-        },
-      ];
-    });
+        if (!text) return [];
+
+        const startSeconds = event.tStartMs / 1_000;
+        const duration =
+          typeof event.dDurationMs === "number" &&
+          Number.isFinite(event.dDurationMs) &&
+          event.dDurationMs >= 0
+            ? event.dDurationMs / 1_000
+            : null;
+        return [
+          {
+            text,
+            startSeconds,
+            endSeconds: duration === null ? null : startSeconds + duration,
+          },
+        ];
+      })
+      .sort((left, right) => left.startSeconds - right.startSeconds);
 
     const grouped: Array<{
       text: string;
@@ -490,7 +524,7 @@ export class YouTubeSourceProvider implements SourceProvider {
     }
 
     if (current) grouped.push(current);
-    return grouped.slice(0, 2_000);
+    return grouped;
   }
 
   private unavailableTranscript(message: string): YouTubeTranscriptResult {

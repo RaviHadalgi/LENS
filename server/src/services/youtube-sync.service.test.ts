@@ -224,13 +224,37 @@ test("loads an available transcript as a timestamped review draft", async () => 
       startSeconds: 3,
       endSeconds: 8,
     });
+    const lateFailure = await store.saveTranscriptFetch(
+      "TRANSCRIPT",
+      "youtube:channel-id:uctest",
+      {
+        status: "failed",
+        provider: "youtube-public-captions",
+        language: null,
+        segments: [],
+      },
+    );
+    assert.equal(lateFailure, false);
 
     const deleted = await store.deleteVideoTranscript(
       "TRANSCRIPT",
       "youtube:channel-id:uctest",
     );
     assert.ok(deleted);
-    const [afterDelete] = await store.listSourceVideos("youtube:channel-id:uctest");
+    const lateSuccess = await store.saveTranscriptFetch(
+      "TRANSCRIPT",
+      "youtube:channel-id:uctest",
+      {
+        status: "available",
+        provider: "youtube-public-captions",
+        language: "en",
+        segments: video.sourceStatements,
+      },
+    );
+    assert.equal(lateSuccess, false);
+    const [afterDelete] = await store.listSourceVideos(
+      "youtube:channel-id:uctest",
+    );
     assert.equal(afterDelete?.status, "needs-review");
     assert.equal(afterDelete?.transcriptFetchStatus, "removed");
     assert.deepEqual(afterDelete?.sourceStatements, []);

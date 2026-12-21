@@ -264,12 +264,12 @@ test("loads and groups a public YouTube transcript with timestamps", async () =>
       if (url.includes("/watch?")) {
         return response(
           200,
-          `<script>var ytInitialPlayerResponse = {"captions":{"playerCaptionsTracklistRenderer":{"captionTracks":[{"baseUrl":"https://captions.example/transcript?video=AAA","languageCode":"en"}]}}};</script>`,
+          `<script>var ytInitialPlayerResponse = {"captions":{"playerCaptionsTracklistRenderer":{"captionTracks":[{"baseUrl":"https://www.youtube.com/api/timedtext?v=AAA","languageCode":"en"}]}}};</script>`,
           "text/html",
         );
       }
 
-      assert.match(url, /captions\.example\/transcript/);
+      assert.match(url, /youtube\.com\/api\/timedtext/);
       assert.match(url, /fmt=json3/);
       return response(
         200,
@@ -296,6 +296,64 @@ test("loads and groups a public YouTube transcript with timestamps", async () =>
       startSeconds: 1,
       endSeconds: 4.5,
     },
+  ]);
+});
+
+test("tries a second public caption track when the preferred track is empty", async () => {
+  const requests: Array<{ url: string; redirect?: RequestRedirect }> = [];
+  const tracks = [
+    { baseUrl: "https://captions.example/api/timedtext", languageCode: "es" },
+    {
+      baseUrl: "https://www.youtube.com/api/timedtext?lang=en",
+      languageCode: "en",
+    },
+    {
+      baseUrl: "https://www.youtube.com/api/timedtext?lang=fr",
+      languageCode: "fr",
+      kind: "asr",
+    },
+  ];
+  const provider = new YouTubeSourceProvider({
+    fetchImplementation: async (input, init) => {
+      const url = new URL(String(input));
+      requests.push({ url: url.href, redirect: init?.redirect });
+
+      if (url.pathname === "/watch") {
+        return response(
+          200,
+          JSON.stringify({ captionTracks: tracks }),
+          "text/html",
+        );
+      }
+      if (url.searchParams.get("lang") === "en") return new Response("");
+
+      return response(
+        200,
+        {
+          events: [{ tStartMs: 2_000, segs: [{ utf8: "Bonjour." }] }],
+        },
+        "application/json",
+      );
+    },
+  });
+
+  const result = await provider.getTranscript("AAA");
+
+  assert.deepEqual(requests, [
+    { url: "https://www.youtube.com/watch?v=AAA", redirect: "error" },
+    {
+      url: "https://www.youtube.com/api/timedtext?lang=en&fmt=json3",
+      redirect: "error",
+    },
+    {
+      url: "https://www.youtube.com/api/timedtext?lang=fr&fmt=json3",
+      redirect: "error",
+    },
+  ]);
+  assert.equal(result.status, "available");
+  assert.equal(result.language, "fr");
+  assert.deepEqual(result.segments, [
+    { text: "Bonjour.", startSeconds: 2, endSeconds: null },
   ]);
 });
 

@@ -696,7 +696,14 @@ export class YouTubeSyncStore {
              WHEN ? = 1 AND status IN ('discovered', 'failed') THEN 'needs-review'
              ELSE status
            END
-       WHERE video_id = ? AND source_key = ?`,
+       WHERE video_id = ? AND source_key = ?
+         AND current_version_id IS NULL
+         AND status IN ('discovered', 'needs-review', 'failed')
+         AND (
+           transcript_fetch_status IS NULL
+           OR transcript_fetch_status = 'failed'
+           OR (? = 1 AND transcript_fetch_status = 'unavailable')
+         )`,
       )
       .run(
         input.status,
@@ -707,6 +714,7 @@ export class YouTubeSyncStore {
         available ? 1 : 0,
         videoId,
         sourceKey,
+        available ? 1 : 0,
       );
 
     return result.changes === 1;
