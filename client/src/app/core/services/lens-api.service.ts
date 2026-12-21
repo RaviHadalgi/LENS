@@ -349,11 +349,7 @@ export class LensApiService {
           startSeconds,
           endSeconds,
         }))
-      : transcriptText
-          .split(/\n\s*\n/)
-          .map((text) => text.trim())
-          .filter(Boolean)
-          .map((text) => ({ text, startSeconds: null, endSeconds: null }));
+      : [{ text: transcriptText, startSeconds: null, endSeconds: null }];
 
     return this.http.post<ProcessVideoResponse>(
       `${this.baseUrl}/sources/${encodeURIComponent(sourceKey)}/videos/${encodeURIComponent(videoId)}/process`,

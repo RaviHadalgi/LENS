@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { isDeepStrictEqual } from "node:util";
 import type { VideoProcessingResult } from "./video-processing.service";
 
 import type {
@@ -214,12 +215,15 @@ export class YouTubeSyncStore {
         : "failed";
       let versionId: number | null = null;
       if (result) {
-        const existing = db
+        const exact = db
           .prepare(
             "SELECT id FROM content_versions WHERE video_id = ? AND content_hash = ?",
           )
           .get(attempt.video_id, result.contentHash) as
           { id: number } | undefined;
+        const existing =
+          exact ??
+          this.findLegacyTranscriptVersion(db, attempt.video_id, result);
         if (existing) {
           status = "unchanged";
           versionId = existing.id;
@@ -272,6 +276,34 @@ export class YouTubeSyncStore {
     } catch (error) {
       db.exec("ROLLBACK");
       throw error;
+    }
+  }
+
+  private findLegacyTranscriptVersion(
+    db: DatabaseSync,
+    videoId: string,
+    result: VideoProcessingResult,
+  ): { id: number } | undefined {
+    if (result.processorVersion !== "transcript-source-statements-v2") return;
+
+    // Older versions used a whitespace-normalized identity. Reuse them only if the saved text matches exactly.
+    const legacy = db
+      .prepare(
+        `SELECT id, result_json AS resultJson FROM content_versions
+       WHERE video_id = ? AND provider = ? AND processor_version = 'transcript-source-statements-v1'
+       ORDER BY id DESC`,
+      )
+      .iterate(videoId, result.provider) as Iterable<{
+      id: number;
+      resultJson: string;
+    }>;
+    for (const { id, resultJson } of legacy) {
+      try {
+        const saved = JSON.parse(resultJson) as { claims?: unknown } | null;
+        if (isDeepStrictEqual(saved?.claims, result.claims)) return { id };
+      } catch {
+        // Ignore malformed legacy results while looking for an exact match.
+      }
     }
   }
 

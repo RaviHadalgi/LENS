@@ -137,20 +137,58 @@ test("completion rolls back if video state changed and cannot finalize twice", a
   await assert.rejects(store.finishProcessing(attempt.attemptId, result, null));
 });
 
-test("transcript adapter normalizes content hashing and preserves source statements", async () => {
+test("transcript adapter keeps formatting and treats spacing changes as content changes", async () => {
+  const text = "\n  A source statement\n\n\twith a continuation.  \n";
   const first = await new TranscriptProcessingAdapter({
     language: "en",
-    segments: [{ text: "A  source statement", startSeconds: 3, endSeconds: 7 }],
+    segments: [{ text, startSeconds: 3, endSeconds: 7 }],
   }).process();
   const same = await new TranscriptProcessingAdapter({
     language: "EN",
-    segments: [{ text: "A source statement", startSeconds: 3, endSeconds: 7 }],
+    segments: [{ text, startSeconds: 3, endSeconds: 7 }],
+  }).process();
+  const reformatted = await new TranscriptProcessingAdapter({
+    language: "en",
+    segments: [{ text: text.trim(), startSeconds: 3, endSeconds: 7 }],
   }).process();
 
   assert.equal(first.contentHash, same.contentHash);
-  assert.equal(first.claims[0]?.text, "A  source statement");
+  assert.notEqual(first.contentHash, reformatted.contentHash);
+  assert.equal(first.claims[0]?.text, text);
   assert.equal(first.claims[0]?.startSeconds, 3);
   assert.equal(first.provider, "user-supplied-transcript");
+});
+
+test("keeps an exact legacy version and persists a formatting-only edit as one statement", async t => {
+  const { store } = await fixture(t);
+  const original = "First line\n\n\t Second line";
+  const edited = ` \n${original}\n\n${"é ".repeat(25_000)}\n  `;
+  const save = (text: string) => new VideoProcessingService(store, new TranscriptProcessingAdapter({
+    language: "und", segments: [{ text, startSeconds: null, endSeconds: null }],
+  })).process("video-a", "source-a");
+
+  const started = await store.beginProcessing("video-a", "source-a");
+  assert.equal(started.status, "started");
+  const legacy = await store.finishProcessing(started.attemptId, {
+    provider: "user-supplied-transcript",
+    processorVersion: "transcript-source-statements-v1",
+    contentHash: "legacy-normalized-identity",
+    claims: [{ text: original, context: "Transcript language: und", startSeconds: null, endSeconds: null }],
+  }, null);
+  const unchanged = await save(original);
+  assert.equal(unchanged.status, "unchanged");
+  assert.equal(unchanged.versionId, legacy.versionId);
+
+  const formattingOnlyEdit = await save(`\n${original}\n`);
+  assert.equal(formattingOnlyEdit.status, "processed");
+  assert.notEqual(formattingOnlyEdit.versionId, legacy.versionId);
+
+  assert.equal((await save(edited)).status, "processed");
+  assert.equal((await save(edited)).status, "unchanged");
+  await store.close();
+  const [video] = await store.listSourceVideos("source-a");
+  assert.equal(video.claimCount, 1);
+  assert.equal(video.sourceStatements[0]?.text, edited);
 });
 
 test("changed transcript creates a new content version", async t => {

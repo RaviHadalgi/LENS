@@ -8,7 +8,6 @@ const app = express();
 const PORT = 3000;
 
 app.use(cors());
-app.use(express.json());
 
 app.get('/api/health', (_req, res) => {
   res.json({
@@ -19,7 +18,7 @@ app.get('/api/health', (_req, res) => {
 });
 
 app.use('/api/sources', sourceRoutes);
-app.use('/api/conversations', conversationRoutes);
+app.use('/api/conversations', express.json(), conversationRoutes);
 
 app.listen(PORT, () => {
   console.log(

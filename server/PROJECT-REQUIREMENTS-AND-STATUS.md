@@ -54,7 +54,7 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | Record processing attempts and safe errors | **Implemented** | Each attempt stores start/end time, status, content-version link, and a sanitized error. Provider details and transcript content are not leaked in stored errors. | Add operational inspection APIs and structured failure categories. |
 | Recover from interrupted work | **Implemented** | Stale `processing` attempts are recovered after the configured 15-minute threshold. | Make timeout configurable and add worker heartbeat/lease semantics. |
 | Retry failed or reviewed content | **Implemented** | Failed, processed, or needs-review content can enter processing; manual status changes cannot overwrite active or completed processing. | Add explicit retry policies, limits, and operator history. |
-| Detect unchanged content and version changed content | **Implemented** | Canonical transcript input is SHA-256 hashed. An existing hash reuses its version and returns `unchanged`; a changed hash creates a new immutable content version and updates the video's current version. | Add version comparison and rollback APIs, and version metadata for future providers. |
+| Detect unchanged content and version changed content | **Implemented** | Version matching includes exact source text and its timestamps, so edits to spacing or line breaks are saved as changes. An exact resubmission reuses its stored version, including legacy versions with matching statements. | Add version comparison and rollback APIs, and version metadata for future providers. |
 | Keep a content-version history | **Implemented** | `content_versions` records provider, processor version, hash, serialized result, creation time, and status. | Expose history through supported APIs and migrate serialized results into normalized knowledge tables. |
 
 ### Transcript, segmentation, and knowledge extraction
@@ -62,8 +62,8 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | Requirement from the shared documents | Status | Current server behavior | Remaining work |
 | --- | --- | --- | --- |
 | Acquire transcripts where permitted | **Partial** | Sync and the manual move to `needs-review` check public YouTube captions. Manual review retries a lookup previously marked unavailable. Available text passes the processing limits before it is saved as a timestamped draft. Existing and explicitly deleted drafts are respected. Missing captions or upstream failure leave the video open for manual review and paste. | Add configurable provider/policy controls, retry timing and availability diagnostics, and providers for sources beyond public YouTube captions. |
-| Segment long-form content with timestamps | **Partial** | The API accepts up to 2,000 segments, optional start/end seconds, and validates timestamp order. | Add automatic topic segmentation, segment editing, overlap/context handling, and reliable timestamps. |
-| Extract claims while preserving the original statement | **Partial** | Each submitted transcript segment becomes one verbatim source statement in the processing result. | Add normalized claim extraction, claim boundaries, evidence type, confidence, and human review. |
+| Segment long-form content with timestamps | **Partial** | The API accepts one pasted block or up to 2,000 timed segments within 200,000 total text characters and validates timestamp order. | Add optional topic segmentation, segment editing, overlap/context handling, and reliable timestamps. |
+| Extract claims while preserving the original statement | **Partial** | Each submitted transcript segment becomes one verbatim source statement. Validation rejects whitespace-only text and preserves whitespace in valid text. | Add normalized claim extraction, claim boundaries, evidence type, confidence, and human review. |
 | Preserve ambiguous claims and possible interpretations | **Not implemented** | No interpretation layer exists yet. | Add ambiguity flags and separately stored possible interpretations without overwriting the original. |
 | Classify claim/evidence type and perspective | **Not implemented** | No semantic classifier or model call is present. | Add conservative, reviewable classifiers for claim type, evidence type, creator perspective, and context. |
 | Identify concepts and relationships | **Not implemented** | No concept or relationship graph is stored. | Add Concept, SharedTheme, and Relationship entities with provenance. |
@@ -140,7 +140,7 @@ The architecture documents also call for Creator, ContentItem, Segment, Claim, C
 2. Confirm the import and save the source profile. Discover a video, a playlist page, or channel uploads, then resume older pages on demand.
 3. During sync or on a manual move to review, try public YouTube captions. Save available language and timestamped text as a draft and keep the video in `needs-review`. The manual transition succeeds when captions are unavailable so the user can paste text.
 4. Let the user review or edit the draft, or move a video to review manually.
-5. Submit the approved transcript divided into one or more segments.
+5. Submit pasted text as one complete block, or approve existing timestamped caption segments.
 6. Validate text size and optional timestamps.
 7. Acquire transactional processing ownership and record an attempt.
 8. Canonicalize and hash the transcript.
@@ -156,7 +156,7 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 - Playlist inventory requires a working API key. Without a key, channel imports use the public recent feed and individual videos use public metadata. Keyed history imports start in batches of up to three pages and preserve continuation for Older week. Older legacy channel inventories may need a bounded search for the first older page.
 - API statistics are fetched for source analysis. Persisted API-derived inventory metadata still needs an automated refresh or expiry policy for production use.
 - Automatic acquisition depends on YouTube serving usable text for a public caption track. YouTube may list a track and return an empty response. Moving a discovered video to review retries the public lookup, and manual text is available for videos without retrievable captions.
-- Paragraphs/segments are preserved as source statements, not normalized semantic claims.
+- A pasted transcript is preserved as one source statement. Semantic claims and optional segment editing are future work.
 - No model is used for segmentation, perspective classification, novelty, contradiction detection, synthesis, or verification.
 - Processing runs inside the request instead of a durable background queue.
 - The current version's source statements are exposed in the source inventory. Prior content-version and processing-attempt histories remain hidden unless the user deletes the transcript, which removes those records together.
@@ -185,7 +185,7 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 
 At this reconciliation point:
 
-- The server test suite passes: **46 tests**, including caption retry on manual review, review after a provider failure, and the existing source and processing flows. A temporary-database HTTP smoke test confirmed that the status endpoint returns and saves a timed caption draft while the video remains in review. Caption retrieval for this check used fixtures.
+- The server test suite passes: **47 tests**, including exact transcript whitespace, formatting-only versions, reuse of an exact legacy version, and the existing caption review flows. A temporary-database HTTP smoke test saved and read back a 200,000-character Unicode transcript verbatim as one statement.
 - After the local server restart, the existing three sources and 688 inventory items were still available. A live YouTube Data API video preview left those counts unchanged.
 - A live public video check reached YouTube and found three listed caption tracks. Each returned HTTP 200 with an empty body, so the check confirmed failure handling. Successful retrieval was verified with test responses.
 - Tests cover conversation creation, multi-turn append, recent-session deduplication, restart persistence, complete conversation deletion with unrelated-session isolation, and rejection of unknown sessions, plus source analysis/sync foundations, latest-content refresh and repeated-refresh deduplication, public-caption discovery, unavailable-caption fallback, timestamped review-draft persistence and deletion, state transitions, ownership, transactional source deletion and isolation, processing success/failure, persisted source-statement retrieval, complete per-video transcript cleanup, idempotent unchanged content, changed-content versioning, retry, concurrent-attempt prevention, stale-attempt recovery, and transcript validation.
@@ -207,6 +207,7 @@ At this reconciliation point:
 | 21 December 2026 | Added an optional server-side YouTube Data API key for source metadata, channel resolution, recent uploads, and older upload pages. Public fallback and caption review remain available. | Archive scans are bounded. Playlist and direct-video sources support metadata lookup. | Server build and all 43 tests passed, including keyed metadata, archive paging, and rejected-key fallback. |
 | 21 December 2026 | Completed confirmed imports for channels, playlists and individual videos. Added saved source profile edits, resumable history, and shared video records with transactional source deletion. | Playlist import requires the key. History is loaded in batches. | Server build, all 44 tests, and an isolated Sources HTTP smoke test passed. |
 | 21 December 2026 | Added automatic caption retrieval when a video moves to `needs-review`, including a retry for previously unavailable captions. The status endpoint returns the saved draft without processing it. | Retrieval depends on public YouTube captions. Manual entry remains available. | All 46 server tests and the status endpoint smoke test passed. |
+| 21 December 2026 | Preserved transcript whitespace during validation, storage, and version matching. The processing endpoint accepts the full 200,000-character plain-text limit as one statement. | Past versions retain their saved content. | All 47 server tests passed. An HTTP round trip preserved a 200,000-character Unicode transcript. |
 
 ## Source documents reconciled
 

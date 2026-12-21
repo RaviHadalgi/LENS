@@ -5,7 +5,7 @@ import { YouTubeSyncStore } from "./youtube-sync.store";
 export const transcriptInputSchema = z.object({
   language: z.string().trim().min(2).max(20).default("und"),
   segments: z.array(z.object({
-    text: z.string().trim().min(1).max(20_000),
+    text: z.string().max(200_000).refine(text => text.trim().length > 0, "Provide transcript text"),
     startSeconds: z.number().finite().nonnegative().nullable().default(null),
     endSeconds: z.number().finite().nonnegative().nullable().default(null),
   }).refine(segment => segment.endSeconds === null ||
@@ -22,7 +22,7 @@ export const processingResultSchema = z.object({
   processorVersion: z.string().trim().min(1),
   contentHash: z.string().trim().min(1),
   claims: z.array(z.object({
-    text: z.string().trim().min(1),
+    text: z.string().refine(text => text.trim().length > 0, "Provide source statement text"),
     context: z.string(),
     startSeconds: z.number().finite().nonnegative().nullable(),
     endSeconds: z.number().finite().nonnegative().nullable(),
@@ -50,9 +50,10 @@ export class TranscriptProcessingAdapter implements VideoProcessingAdapter {
 
   async process(): Promise<VideoProcessingResult> {
     const canonical = JSON.stringify({
+      format: "transcript-source-statements-v2",
       language: this.transcript.language.toLowerCase(),
       segments: this.transcript.segments.map(segment => ({
-        text: segment.text.replace(/\s+/g, " ").trim(),
+        text: segment.text,
         startSeconds: segment.startSeconds,
         endSeconds: segment.endSeconds,
       })),
@@ -60,7 +61,7 @@ export class TranscriptProcessingAdapter implements VideoProcessingAdapter {
 
     return {
       provider: "user-supplied-transcript",
-      processorVersion: "transcript-source-statements-v1",
+      processorVersion: "transcript-source-statements-v2",
       contentHash: createHash("sha256").update(canonical).digest("hex"),
       claims: this.transcript.segments.map(segment => ({
         text: segment.text,

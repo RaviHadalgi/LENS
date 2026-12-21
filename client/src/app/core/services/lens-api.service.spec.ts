@@ -374,8 +374,9 @@ describe('LensApiService', () => {
     });
   });
 
-  it('processes transcript paragraphs as source segments', () => {
-    service.processSourceVideo('source/a', 'video-1', 'First.\n\nSecond.').subscribe();
+  it('sends pasted transcript text as one segment with the original spacing', () => {
+    const text = '\n  First.\n\n\t Second.  \n';
+    service.processSourceVideo('source/a', 'video-1', text).subscribe();
 
     const request = httpMock.expectOne(
       'http://localhost:3000/api/sources/source%2Fa/videos/video-1/process',
@@ -384,10 +385,7 @@ describe('LensApiService', () => {
     expect(request.request.body).toEqual({
       transcript: {
         language: 'und',
-        segments: [
-          { text: 'First.', startSeconds: null, endSeconds: null },
-          { text: 'Second.', startSeconds: null, endSeconds: null },
-        ],
+        segments: [{ text, startSeconds: null, endSeconds: null }],
       },
     });
     request.flush({
@@ -396,7 +394,7 @@ describe('LensApiService', () => {
       status: 'processed',
       attemptId: 1,
       versionId: 1,
-      claimCount: 2,
+      claimCount: 1,
     });
   });
 

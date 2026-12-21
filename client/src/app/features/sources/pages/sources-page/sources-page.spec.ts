@@ -843,7 +843,7 @@ describe('SourcesPage', () => {
     expect(apiMock.listSourceVideos).not.toHaveBeenCalled();
   });
 
-  it('processes pasted transcript and records the saved result', () => {
+  it('saves and redisplays a multiline paste as one source statement', () => {
     const source = {
       name: 'test',
       perspective: 'YouTube source',
@@ -867,7 +867,8 @@ describe('SourcesPage', () => {
     component.selectedSource = source;
     component.sourceVideos = [video];
     component.openVideoProcessing(video);
-    component.processingTranscript = 'First source statement.\n\nSecond source statement.';
+    const paste = '\n  First line.\n\n\tSecond line.  \n';
+    component.processingTranscript = paste;
     apiMock.processSourceVideo.mockReturnValue(
       of({
         sourceKey: source.sourceKey,
@@ -875,27 +876,24 @@ describe('SourcesPage', () => {
         status: 'processed',
         attemptId: 1,
         versionId: 1,
-        claimCount: 2,
+        claimCount: 1,
       }),
     );
 
     component.processSourceVideo(video);
 
-    expect(apiMock.processSourceVideo).toHaveBeenCalledWith(
-      source.sourceKey,
-      video.videoId,
-      'First source statement.\n\nSecond source statement.',
-    );
+    expect(apiMock.processSourceVideo).toHaveBeenCalledWith(source.sourceKey, video.videoId, paste);
     expect(video.status).toBe('processed');
-    expect(video.sourceStatements.map((statement) => statement.text)).toEqual([
-      'First source statement.',
-      'Second source statement.',
-    ]);
+    expect(video.sourceStatements.map((statement) => statement.text)).toEqual([paste]);
     expect(component.processingToast).toEqual({
       videoId: video.videoId,
-      message: 'Transcript saved · 2 source statements · Version 1',
+      message: 'Transcript saved · 1 source statement · Version 1',
     });
     expect(component.processingVideoId).toBeNull();
+    component.toggleTranscript(video.videoId);
+    expect(fixture.nativeElement.querySelector('.source-statement p').textContent).toBe(paste);
+    component.openVideoProcessing(video);
+    expect(component.processingTranscript).toBe(paste);
   });
 
   it('preloads an automatic transcript for review and preserves its timestamps on approval', () => {

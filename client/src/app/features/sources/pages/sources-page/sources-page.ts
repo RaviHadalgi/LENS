@@ -85,6 +85,7 @@ export class SourcesPage implements OnInit, OnDestroy {
   processingVideoId: string | null = null;
   processingTranscript = '';
   processingError = '';
+  readonly maxTranscriptLength = 200_000;
   processingToast: { videoId: string; message: string } | null = null;
   private processingToastTimer: ReturnType<typeof setTimeout> | null = null;
   readonly expandedTranscriptVideoIds = new Set<string>();
@@ -194,9 +195,7 @@ export class SourcesPage implements OnInit, OnDestroy {
 
   openVideoProcessing(video: SourceVideo): void {
     this.processingVideoId = video.videoId;
-    this.processingTranscript = video.sourceStatements
-      .map((statement) => statement.text)
-      .join('\n\n');
+    this.processingTranscript = this.getEditableTranscript(video);
     this.processingError = '';
   }
 
@@ -209,25 +208,22 @@ export class SourcesPage implements OnInit, OnDestroy {
   processSourceVideo(video: SourceVideo): void {
     const source = this.selectedSource;
 
-    const transcript = this.processingTranscript.trim();
+    const transcript = this.processingTranscript;
 
-    if (!source || !transcript || this.updatingVideoIds.has(video.videoId)) {
-      this.processingError = transcript
+    if (!source || !transcript.trim() || this.updatingVideoIds.has(video.videoId)) {
+      this.processingError = transcript.trim()
         ? ''
         : 'Paste the available transcript or source text first.';
       return;
     }
+    if (transcript.length > this.maxTranscriptLength) return;
 
     this.updatingVideoIds.add(video.videoId);
     this.changeDetector.detectChanges();
 
     this.processingError = '';
-    const automaticTranscript = video.sourceStatements
-      .map((statement) => statement.text)
-      .join('\n\n')
-      .trim();
     const preservedSegments =
-      video.transcriptFetchStatus === 'available' && transcript === automaticTranscript
+      video.sourceStatements.length > 0 && transcript === this.getEditableTranscript(video)
         ? video.sourceStatements
         : undefined;
 
@@ -237,7 +233,7 @@ export class SourcesPage implements OnInit, OnDestroy {
           video.videoId,
           transcript,
           preservedSegments,
-          video.transcriptLanguage ?? 'und',
+          this.getPreservedTranscriptLanguage(video),
         )
       : this.api.processSourceVideo(source.sourceKey, video.videoId, transcript);
 
@@ -1198,16 +1194,26 @@ export class SourcesPage implements OnInit, OnDestroy {
   }
 
   private buildSourceStatements(transcript: string): SourceStatement[] {
-    return transcript
-      .split(/\n\s*\n/)
-      .map((text) => text.trim())
-      .filter(Boolean)
-      .map((text) => ({
-        text,
+    return [
+      {
+        text: transcript,
         context: 'Transcript language: und',
         startSeconds: null,
         endSeconds: null,
-      }));
+      },
+    ];
+  }
+
+  private getEditableTranscript(video: SourceVideo): string {
+    return video.sourceStatements
+      .map((statement) => statement.text.replace(/\r\n?/g, '\n'))
+      .join('\n\n');
+  }
+
+  private getPreservedTranscriptLanguage(video: SourceVideo): string {
+    const context = video.sourceStatements[0]?.context;
+    const savedLanguage = context?.match(/^Transcript language:\s*(\S+)$/)?.[1];
+    return savedLanguage ?? video.transcriptLanguage ?? 'und';
   }
 
   private formatSeconds(seconds: number): string {

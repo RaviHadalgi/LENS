@@ -513,18 +513,21 @@
                       }}
                     </label>
                     <p>
-                      Paste available text. Separate sections with a blank line. LENS saves each
-                      section as a source statement without inventing missing content.
+                      Pasted text is saved as one source statement, with its spacing and line
+                      breaks.
                     </p>
                     <textarea
                       class="lens-textarea transcript-input"
                       [id]="'transcript-' + video.videoId"
                       [(ngModel)]="processingTranscript"
                       rows="8"
-                      maxlength="200000"
                       placeholder="Paste transcript text here…"
                     ></textarea>
-                    @if (processingError) {
+                    @if (processingTranscript.length > maxTranscriptLength) {
+                      <p class="transcript-error" role="alert">
+                        Shorten the transcript to 200,000 characters before saving.
+                      </p>
+                    } @else if (processingError) {
                       <p class="transcript-error" role="alert">{{ processingError }}</p>
                     }
                     <div class="transcript-actions">
@@ -541,7 +544,9 @@
                         type="button"
                         size="small"
                         [disabled]="
-                          updatingVideoIds.has(video.videoId) || !processingTranscript.trim()
+                          updatingVideoIds.has(video.videoId) ||
+                          !processingTranscript.trim() ||
+                          processingTranscript.length > maxTranscriptLength
                         "
                         (click)="processSourceVideo(video)"
                       >

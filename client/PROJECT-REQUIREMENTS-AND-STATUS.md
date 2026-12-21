@@ -52,10 +52,10 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | --- | --- | --- | --- |
 | Obtain and process transcripts where permitted | **Partial** | Source sync and Move to review try public YouTube captions. If the manual action retrieves a transcript, the video immediately shows its timestamped draft and remains in `needs-review`. The user can add text manually when retrieval fails. | Add explicit refresh for videos already in review, configurable provider controls, and providers beyond public YouTube captions. |
 | Access YouTube’s video summary | **Partial** | The video actions menu has a Summarize on YouTube link that opens the video in a new tab. On eligible videos, the viewer chooses Ask and Summarize this video. | In-app retrieval depends on a supported summary API. YouTube documents the feature on its watch page. |
-| Segment long-form content | **Partial** | Blank-line-separated paragraphs are submitted as individual segments/source statements. | Add automatic topic segmentation, editing/reordering, merge/split controls, and contextual overlap. |
+| Segment long-form content | **Partial** | Manually pasted or edited transcript text is submitted as one verbatim statement. Line breaks, blank lines, indentation, and spaces are kept in the viewer and editor. An unchanged timed transcript keeps its existing segments. | Add optional topic segmentation and explicit merge/split controls. |
 | Retain source timestamps | **Partial** | Automatic YouTube caption drafts retain start/end timestamps, render readable ranges, and link to the original source moment. Approving an unchanged draft preserves those timestamps; manually pasted or edited text currently sends `null` timestamps. | Add timestamp editing/import so manually changed statements can retain or receive source moments. |
 | Show safe processing results | **Implemented** | The client reports processed versus unchanged content, current version, source-statement count, and every stored statement for the current version. Newly processed text appears immediately and success is announced through a temporary toast instead of a permanent banner. | Add richer provenance, attempt history, prior-version selection, and changed-version comparison. |
-| Allow transcript correction and new versions | **Implemented** | An automatic draft or processed transcript opens with its text preloaded. Drafts remain `needs-review` until approval; unchanged automatic text preserves caption segments and timestamps. Existing processed content still reuses an unchanged version or creates a new version after editing. | Present diffs, retain timestamps through edited text, and allow version selection/rollback. |
+| Allow transcript correction and new versions | **Implemented** | Drafts and processed transcripts reopen with their saved formatting. Unchanged text keeps existing segments and timestamps. Editing the wording or formatting creates a new version, while an exact resubmission reuses the matching version. | Present diffs, retain timestamps through edited text, and allow version selection/rollback. |
 | Allow users to edit segments and extracted claims | **Not implemented** | Transcript text can be resubmitted, but there is no segment or claim editor after processing. | Add reviewed segment/claim editing with audit history and immutable source text. |
 
 ### Ask and knowledge navigation
@@ -118,7 +118,7 @@ The root route redirects to `/ask`, and unknown routes also redirect to `/ask`.
 8. Choose Fetch latest to discover missing recent YouTube videos, refresh the inventory, return to the newest week, and receive an added/already-current message without duplicates.
 9. Use Edit profile to update the display name and saved profile notes. During source sync, LENS tries public YouTube captions and keeps any resulting draft in `needs-review`.
 10. Choose Move to review on a discovered video to check for captions and open any resulting draft. Choose Review transcript to edit or approve it. If no captions can be loaded, use Add transcript to paste text manually.
-11. Approving unchanged automatic text preserves its language and timestamps. Editing or manually pasting text saves the reviewed wording without fabricated timestamps. A temporary toast confirms processing.
+11. Approving unchanged automatic text preserves its language and timestamps. Pasted or edited text saves as a single statement with the original plain-text formatting. A temporary toast confirms processing.
 12. Expand Knowledge and use the Transcript tab to inspect automatic review drafts or processed statements separately from future personal notes, with provenance, version where applicable, and timestamp links to the original source moment.
 13. Choose Delete from the overflow menu, review the permanent-deletion warning, and either cancel or remove all transcript versions and processing history while retaining the source and video.
 14. Use Summarize on YouTube in the video actions menu, then choose Ask and Summarize this video on the watch page if available.
@@ -146,6 +146,7 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 - History loads in batches. A user continues through Older week. The modal does not list a channel's videos or playlists for bulk selection.
 - The week picker covers saved inventory. Use Older week to load history that is still on YouTube.
 - Automatic retrieval is limited to caption tracks exposed on the public YouTube video page. Videos without public captions require manual text, and edited/manual text does not yet capture timestamps.
+- The transcript editor preserves plain text and accepts up to 200,000 characters. Previously split transcripts can be replaced by pasting the original text.
 - Current saved statements and basic context can be browsed, replaced as a complete transcript, or deleted. Individual statement/timestamp editing, rich provenance, attempt history, prior-version browsing, and version comparisons are not yet available. Summary, My Notes, and Version History controls are hidden because no supported data or API exists for them yet.
 - The [Ask YouTube summary](https://support.google.com/youtube/answer/14110396?hl=en&co=GENIE.Platform%3DDesktop) is available on eligible watch pages. The [YouTube Data API](https://developers.google.com/youtube/data/reference/rest/v3/videos/list) currently provides no documented method to import it into LENS.
 - There is no claim/concept editor, ambiguity review, novelty/contradiction display, or confidence/verification workflow.
@@ -174,9 +175,9 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 
 At this reconciliation point:
 
-- The client test suite passes: **53 tests**, including displaying a retrieved caption draft on a move to review, navigating loaded weeks, and managing saved sources.
+- The client test suite passes: **53 tests**, including saving and reopening a multiline paste verbatim as one statement and approving captions with their timestamps.
 - The Angular production build passes.
-- The production bundle is approximately **446.74 kB raw** and **110.84 kB estimated transfer** at the latest verification.
+- The production bundle is approximately **447.05 kB raw** and **110.96 kB estimated transfer** at the latest verification.
 - The local browser confirmed the summary menu link points to the selected video's YouTube page and opens in a new tab.
 - In the local browser, a source with 61 loaded weeks showed exactly five rows in the picker. Scrolling allowed a direct jump to week 7.
 - The Sources page stylesheet is below the configured 12 kB warning threshold; the maximum style error limit remains 16 kB.
@@ -202,6 +203,7 @@ At this reconciliation point:
 | 21 December 2026 | Replaced the native week dropdown with a picker that shows five dated rows at most, scrolls through the rest, and closes on selection. | The picker shows loaded weeks. Older week continues archive retrieval. | All 53 client tests and the production build passed. The local browser showed five of 61 weeks and jumped to week 7. |
 | 21 December 2026 | Move to review now checks YouTube captions and opens any returned transcript as a timestamped draft for approval. Missing or failed captions leave the manual transcript action available. | Automatic retrieval requires retrievable public captions. | All 53 client tests and the production build passed. |
 | 21 December 2026 | Added a video menu shortcut to YouTube's watch-page summary feature. | Summary availability is controlled by YouTube. The Data API has no documented summary endpoint. | All 53 client tests and the production build passed. The local browser verified the selected video's link. |
+| 21 December 2026 | Saved pasted and edited transcript text as one verbatim statement and retained formatting when reopening it. Unchanged timed segments keep their timestamps. | The editor supports plain text up to 200,000 characters. | All 53 client tests and the production build passed. |
 
 ## Source documents reconciled
 
