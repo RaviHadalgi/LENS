@@ -26,6 +26,11 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/review/pages/review-page/review-page').then((module) => module.ReviewPage),
       },
+      {
+        path: 'quiz',
+        loadComponent: () =>
+          import('./features/quiz/pages/quiz-page/quiz-page').then((module) => module.QuizPage),
+      },
     ],
   },
   {

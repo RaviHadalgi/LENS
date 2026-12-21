@@ -172,3 +172,18 @@ export interface AskSuggestionSource {
   name: string | null;
   titles: string[];
 }
+
+export type QuizTopic = Pick<SourceVideo, "videoId" | "title" | "publishedAt">;
+
+export interface SourceQuiz {
+  sourceKey: string;
+  topic: QuizTopic;
+  url: string;
+  versionId: number;
+  questions: Array<{
+    prompt: string;
+    options: string[];
+    correctAnswer: string;
+    evidence: Pick<SourceStatement, "text" | "startSeconds" | "endSeconds">;
+  }>;
+}

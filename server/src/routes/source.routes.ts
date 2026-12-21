@@ -5,8 +5,10 @@ import {
   deleteSource,
   deleteSourceVideoTranscript,
   getSavedSource,
+  getSourceQuiz,
   getSourceVideo,
   listAskSuggestions,
+  listQuizTopics,
   listReviewQueue,
   listSources,
   listSourceVideos,
@@ -36,8 +38,10 @@ router.get("/:sourceKey", getSavedSource);
 router.patch("/:sourceKey", updateSavedSourceProfile);
 router.delete("/:sourceKey", deleteSource);
 router.post("/:sourceKey/sync", syncSavedSource);
+router.get("/:sourceKey/quiz-topics", listQuizTopics);
 router.get("/:sourceKey/videos", listSourceVideos);
 router.get("/:sourceKey/videos/:videoId", getSourceVideo);
+router.get("/:sourceKey/videos/:videoId/quiz", getSourceQuiz);
 router.delete(
   "/:sourceKey/videos/:videoId/transcript",
   deleteSourceVideoTranscript,

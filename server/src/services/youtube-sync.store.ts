@@ -6,6 +6,7 @@ import type { VideoProcessingResult } from "./video-processing.service";
 
 import type {
   AskSuggestionSource,
+  QuizTopic,
   ReviewQueue,
   ReviewQueueVideo,
   SourceProfile,
@@ -841,6 +842,18 @@ export class YouTubeSyncStore {
         sourceStatements,
       };
     });
+  }
+
+  async listQuizTopics(sourceKey: string): Promise<QuizTopic[]> {
+    return this.database()
+      .prepare(
+        `SELECT video_id AS videoId, title, published_at AS publishedAt
+         FROM youtube_videos
+         WHERE video_id IN (SELECT video_id FROM source_video_memberships WHERE source_key = ?)
+           AND status = 'processed' AND current_version_id IS NOT NULL
+         ORDER BY published_at DESC, discovered_at DESC, video_id`,
+      )
+      .all(sourceKey) as QuizTopic[];
   }
 
   async listReviewQueue(): Promise<ReviewQueue> {

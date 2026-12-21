@@ -25,7 +25,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | Requirement from the shared documents | Status | Current client behavior | Remaining work |
 | --- | --- | --- | --- |
 | Calm, non-technical interface around Listen, Extract, Navigate, and Synthesize | **Partial** | A consistent application shell, sidebar, top bar, cards, badges, buttons, fields, and modal patterns are present. Technical ingestion details are mostly hidden. | Complete the core product pages and replace placeholder content with real knowledge workflows. |
-| Main areas: Ask, Sources, Knowledge, Review, Compare, Life, and Settings | **Partial** | Ask, Sources, and Review have working sidebar routes. The sidebar shows the broader information architecture. | Implement Knowledge, Compare, Life, and Settings. |
+| Main areas: Ask, Sources, Knowledge, Review, Compare, Quiz, Life, and Settings | **Partial** | Ask, Sources, Review, and Quiz have working sidebar routes. The sidebar shows the broader information architecture. | Implement Knowledge, Compare, Life, and Settings. |
 | Responsive desktop-first experience | **Partial** | The shell, source modal, compact video cards, week navigation, overflow actions, and knowledge panels adapt across desktop and mobile layouts. | Test and refine all final workflows at supported desktop/tablet sizes and define accessibility targets. |
 | Shared reusable UI components | **Implemented** | The client uses shared `LensButton`, `LensCard`, `LensBadge`, `LensFormField`, `LensModal`, and temporary `LensToast` components plus reusable Ask components. | Expand the system with tables, empty/error states, evidence displays, review controls, and notifications. |
 | Make source material, LENS synthesis, and user judgment visually distinct | **Partial** | Saved transcript panels explicitly label verbatim source material, while Ask cards and perspective labels demonstrate the intended synthesis presentation. | Bind Ask to real data and add explicit labels for verification and user notes. |
@@ -79,6 +79,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | --- | --- | --- | --- |
 | Review pending and skipped videos by source | **Implemented** | Review shows thumbnail cards on separate To review and Skipped tabs. Choose All sources or one saved source. Approve a transcript to remove its video from the queue, skip it to move it to Skipped, or restore it to To review. | Add review reasons, priority, and decision history. |
 | Central review queue | **Partial** | Review handles source video transcripts and uses their persisted workflow status. | Add creator identity, claims, conflicts, failures, and missing evidence where those workflows exist. |
+| Take a source-grounded quiz by topic | **Implemented** | Choose a saved source and a topic from its approved videos. Answer two to five transcript-based questions for an immediate score. Each answer shows its supporting excerpt and a timestamp link when available. | Add optional quiz history and broader comprehension question formats. |
 | Mark knowledge as already know, know/do, know/not consistently apply, new, irrelevant, disagree, explore, or remember | **Not implemented** | No user knowledge controls exist. | Add clear controls and bind them to a UserKnowledge API. |
 | Keep personal notes, goals, actions, and conclusions separate from source knowledge | **Not implemented** | No personal knowledge workflow exists. | Add separate creation, linking, browsing, and history interfaces. |
 | Allow correction of creator/source classification | **Partial** | The creator profile form is editable during source setup. | Persist changes, show evidence and source of each field, and expose later editing. |
@@ -101,8 +102,9 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | `/ask` | Working persistent multi-turn interface. `?chat=<conversationId>` restores a saved session; answers are still mock and no real retrieval occurs. |
 | `/sources` | Working local-server integration for analysis, channel sync, latest-content refresh, newest-first weekly inventory pages, compact knowledge-first video cards, expandable Transcript knowledge, transcript replacement/deletion, video status, processing, and confirmed source deletion. |
 | `/knowledge` | Not defined; sidebar navigation ultimately falls back to `/ask`. |
-| `/review` | Not defined; sidebar navigation ultimately falls back to `/ask`. |
+| `/review` | Lists pending and skipped videos by source and supports transcript approval, skip, and restore. |
 | `/compare` | Not defined; sidebar navigation ultimately falls back to `/ask`. |
+| `/quiz` | Builds a source-only quiz from an approved video transcript, checks answers, and shows supporting excerpts and source links. |
 | `/life` | Not defined; sidebar navigation ultimately falls back to `/ask`. |
 | `/settings` | Not defined. |
 
@@ -133,6 +135,13 @@ The root route redirects to `/ask`, and unknown routes also redirect to `/ask`.
 3. Select Review transcript to load the current draft or saved text. View saved timestamps, revise the text, or paste a transcript when captions are unavailable. Approve transcript processes the text and removes the video from Review.
 4. Select Skip video to move the card to Skipped. Select Move to review on that tab to restore it. Refresh reloads both queues from the server.
 
+### Working Quiz experience
+
+1. Open Quiz in the sidebar and select a saved source.
+2. Select a topic from the source’s videos with approved transcripts. Skipped videos stay out of the topic list.
+3. Start the quiz and answer each multiple-choice question. Check answers to see the score, correct choices, and transcript excerpts with source links.
+4. Retake the quiz or choose a different source or topic. Scores belong to the current attempt.
+
 ### Working Ask presentation
 
 - Natural-language input and up to four suggestion cards from the current library. Ask reloads them on a new chat, excludes skipped videos, and links users to Sources when suggestions are unavailable for an empty library.
@@ -151,7 +160,7 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 
 - Ask calls the server to persist and restore conversation history, but it does not search source knowledge or generate grounded answers.
 - Suggested questions use local source names and a sample of recent video titles. Titles that lack useful context can yield broader source-based prompts.
-- Ask, Sources, and Review are routable. Knowledge, Compare, Life, and Settings remain navigation placeholders.
+- Ask, Sources, Review, and Quiz are routable. Knowledge, Compare, Life, and Settings remain navigation placeholders.
 - Review currently handles videos in `needs-review` and `skipped`. Newly discovered videos enter the queue when a caption draft is saved or the user chooses Move to review in Sources. Failed processing can be retried from Sources.
 - Playlist import requires a working server API key. Without a usable key, channel history depends on YouTube's recent public feed and standalone video metadata falls back to public oEmbed.
 - History loads in batches. A user continues through Older week. The modal does not list a channel's videos or playlists for bulk selection.
@@ -161,6 +170,7 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 - The transcript editor preserves plain text and accepts up to 200,000 characters. Previously split transcripts can be replaced by pasting the original text.
 - Current saved statements and basic context can be browsed, replaced as a complete transcript, or deleted. Individual statement/timestamp editing, rich provenance, attempt history, prior-version browsing, and version comparisons are not yet available. My Notes and Version History remain hidden.
 - Transcript summaries select excerpts from the available text in the browser. Very short transcripts can produce a single excerpt. The summary depends on caption quality and is available after a transcript has loaded.
+- A quiz covers one approved video transcript at a time. Short or repetitive transcripts may have too few distinct passages. Multiple-choice scores reflect this attempt and are not saved.
 - There is no claim/concept editor, ambiguity review, novelty/contradiction display, or confidence/verification workflow.
 - There is no user knowledge state, personal note, goal, action, conclusion, external research, or Life interface.
 - There are no background progress updates, notification center, offline/reconnect treatment, or scheduled monitoring controls.
@@ -177,7 +187,7 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 5. **Extend Review:** add source identity, failed content, uncertain claims, conflicts, and missing evidence alongside the transcript queues. Add decision reasons and review history.
 6. **Connect Ask to retrieval:** replace mock answers with real local queries, citations, timestamps, and retrieval explanations. Use transcript topics to enrich suggestions and retain the implemented persistent session flow.
 7. **Build Knowledge and Compare:** browse concepts/claims/themes, inspect relationships, compare sources, and show position changes over time.
-8. **Add user judgment:** implement the full knowledge-state vocabulary and separate notes, goals, actions, and conclusions.
+8. **Add user judgment:** implement the full knowledge-state vocabulary and separate notes, goals, actions, and conclusions. Extend Quiz with optional attempt history and more comprehension question formats.
 9. **Build monitoring feedback:** background sync/processing progress, completion/failure notices, new-content summaries, and review counts.
 10. **Add Life carefully:** descriptive timelines and trends with provenance labels, user correction, and no universal score.
 11. **Complete Settings and ownership:** environment/server configuration, export, full-account deletion, backup/restore, optional Drive connection, secret handling, provider choice, and cost controls. Keep source deletion synchronized with future source-owned entities.
@@ -187,9 +197,10 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 
 At this reconciliation point:
 
-- The client test suite passes: **61 tests**, including source-based suggestion loading, refreshing on New chat, filling the question box, and retry or empty states.
+- The client test suite passes: **64 tests**, including source and topic selection, scoring, proof excerpts, retaking, short-transcript feedback, and discarding responses after changing sources.
 - The Angular production build passes.
-- The production bundle is approximately **454.60 kB raw** and **114.16 kB estimated transfer**. Review loads in a separate **19.21 kB raw** route bundle.
+- The production bundle is approximately **456.63 kB raw** and **115.81 kB estimated transfer**. Quiz loads in a separate **12.93 kB raw** route bundle.
+- The local browser opened Quiz from the sidebar, displayed six topics for the selected source, and completed a five-question quiz with a score and five transcript excerpts.
 - The local browser showed four suggestions from the saved library, including a relationships question. Selecting it filled the question box without submitting it.
 - The local browser opened Review from the sidebar, showed two pending thumbnails, filtered by source, opened the transcript dialog, and showed an empty Skipped tab independently.
 - The local browser confirmed that Skip video is available in the menu of a processed video. The hide and restore flow was tested with a fixture.
@@ -223,6 +234,7 @@ At this reconciliation point:
 | 21 December 2026 | Added Skip video to the card menu, hid skipped cards by default, and added Show skipped and Move to review for recovery. | Skipping is manual and is unavailable during active processing. | All 56 client tests and the production build passed. The local browser showed the action on a processed video. |
 | 21 December 2026 | Added Review with separate To review and Skipped tabs, source filters, video thumbnails, transcript approval, skip, and restore. | The queues cover video transcripts. Broader review items and decision history remain future work. | All 59 client tests and the production build passed. The local browser verified source filtering, thumbnails, and the transcript dialog. |
 | 21 December 2026 | Replaced fixed Ask suggestion cards with up to four source-based questions that fill the question box on selection. | Suggestions use source metadata. Ask answers still use mock data. | All 61 client tests and the production build passed. Verified the questions and selection in the local browser. |
+| 21 December 2026 | Added Quiz to the sidebar with source and topic selection, multiple-choice questions, a score, and answer evidence drawn from the approved transcript. | Each attempt covers one video transcript. Scores are local to the current attempt. | All 64 client tests, the production build, and a full local browser quiz passed. |
 
 ## Source documents reconciled
 

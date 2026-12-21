@@ -1,0 +1,162 @@
+<section class="quiz-page">
+  <header class="quiz-header">
+    <h1>Quiz</h1>
+    <p>Test what you understood from an approved transcript in your saved sources.</p>
+  </header>
+
+  @if (sourcesLoading()) {
+    <p class="quiz-state" role="status">Loading sources…</p>
+  } @else if (sourcesError()) {
+    <div class="quiz-state quiz-error" role="alert">
+      {{ sourcesError() }}
+      <button type="button" class="quiz-link" (click)="loadSources()">Retry</button>
+    </div>
+  } @else if (!sources().length) {
+    <p class="quiz-state">Add a source in <a routerLink="/sources">Sources</a> to start a quiz.</p>
+  } @else {
+    <div class="quiz-setup">
+      <div class="quiz-field">
+        <label for="quiz-source">Source</label>
+        <select
+          #sourceSelect
+          id="quiz-source"
+          class="lens-select"
+          (change)="selectSource(sourceSelect.value)"
+        >
+          <option value="">Choose a source</option>
+          @for (source of sources(); track source.sourceKey) {
+            <option [value]="source.sourceKey">{{ sourceName(source) }}</option>
+          }
+        </select>
+      </div>
+      <div class="quiz-field">
+        <label for="quiz-topic">Topic</label>
+        <select
+          #topicSelect
+          id="quiz-topic"
+          class="lens-select"
+          [disabled]="topicsLoading() || topics().length === 0"
+          (change)="selectTopic(topicSelect.value)"
+        >
+          <option value="" [selected]="!topicId()">
+            {{ topicsLoading() ? 'Loading topics…' : 'Choose a topic' }}
+          </option>
+          @for (topic of topics(); track topic.videoId) {
+            <option [value]="topic.videoId">{{ getVideoTitle(topic.title) }}</option>
+          }
+        </select>
+      </div>
+      <app-lens-button
+        [disabled]="!topicId() || !!quiz()"
+        [loading]="quizLoading()"
+        (click)="startQuiz()"
+      >
+        Start quiz
+      </app-lens-button>
+    </div>
+    @if (topicsError()) {
+      <p class="quiz-state quiz-error" role="alert">
+        {{ topicsError() }}
+        <button type="button" class="quiz-link" (click)="selectSource(sourceKey())">Retry</button>
+      </p>
+    } @else if (sourceKey() && !topicsLoading() && !topics().length) {
+      <p class="quiz-state">
+        This source has no approved transcript yet. Approve one in
+        <a routerLink="/review">Review</a> or process one in <a routerLink="/sources">Sources</a>.
+      </p>
+    }
+    @if (quizError()) {
+      <p class="quiz-state quiz-error" role="alert">{{ quizError() }}</p>
+    }
+  }
+
+  @if (quiz(); as current) {
+    <section class="quiz-attempt" aria-labelledby="quiz-title">
+      <div class="attempt-heading">
+        <div>
+          <h2 id="quiz-title">{{ getVideoTitle(current.topic.title) }}</h2>
+          <p>
+            {{ current.questions.length }} questions · Transcript version {{ current.versionId }}
+          </p>
+        </div>
+        @if (!submitted()) {
+          <span class="answered-count" role="status"
+            >{{ answeredCount() }} / {{ current.questions.length }} answered</span
+          >
+        }
+      </div>
+
+      @if (submitted()) {
+        <div #result class="quiz-result" role="status" tabindex="-1">
+          <div>
+            <strong>{{ correctCount() }} of {{ current.questions.length }} correct</strong>
+            <p>Check each answer against the original transcript excerpt below.</p>
+          </div>
+          <app-lens-button variant="secondary" size="small" (click)="startQuiz()"
+            >Retake quiz</app-lens-button
+          >
+        </div>
+      }
+
+      <div class="quiz-questions">
+        @for (question of current.questions; track $index; let index = $index) {
+          <fieldset class="quiz-question" [disabled]="submitted()">
+            <legend>
+              <span class="question-number">{{ index + 1 }}.</span>
+              {{ question.prompt }}
+            </legend>
+            <div class="quiz-options">
+              @for (option of question.options; track option) {
+                <label
+                  class="quiz-option"
+                  [class.correct]="submitted() && option === question.correctAnswer"
+                  [class.incorrect]="
+                    submitted() && answers()[index] === option && option !== question.correctAnswer
+                  "
+                >
+                  <input
+                    type="radio"
+                    [name]="'quiz-question-' + index"
+                    [checked]="answers()[index] === option"
+                    (change)="selectAnswer(index, option)"
+                  />
+                  <span>{{ option }}</span>
+                </label>
+              }
+            </div>
+            @if (submitted()) {
+              <div class="answer-evidence">
+                <p>
+                  <strong>{{
+                    answers()[index] === question.correctAnswer ? 'Correct' : 'Correct answer'
+                  }}</strong>
+                  @if (answers()[index] !== question.correctAnswer) {
+                    <span> {{ question.correctAnswer }}</span>
+                  }
+                </p>
+                <blockquote>{{ question.evidence.text }}</blockquote>
+                <a
+                  [href]="getStatementSourceUrl(current, question.evidence)"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {{ formatStatementTimestamp(question.evidence) ?? 'Open source video' }} ↗
+                </a>
+              </div>
+            }
+          </fieldset>
+        }
+      </div>
+      @if (!submitted()) {
+        <div class="quiz-submit">
+          <app-lens-button
+            [disabled]="answeredCount() !== current.questions.length"
+            (click)="submitQuiz()"
+          >
+            Check answers
+          </app-lens-button>
+        </div>
+      }
+    </section>
+  }
+</section>

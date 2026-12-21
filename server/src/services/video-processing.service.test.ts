@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { YouTubeSyncStore } from "./youtube-sync.store";
+import { buildSourceQuiz } from "./source-quiz.service";
 import {
   TranscriptProcessingAdapter,
   VideoProcessingService,
@@ -250,4 +251,59 @@ test("legacy discovered videos can be skipped and transcript deletion preserves 
   const [video] = await store.listSourceVideos("source-a", "video-a");
   assert.equal(video.status, "skipped");
   assert.deepEqual(video.sourceStatements, []);
+});
+
+test("quiz questions, distractors, and evidence come from the selected transcript", () => {
+  const passages = [
+    "A dead battery means the stored electrical energy is too low to start the engine.",
+    "An alternator refers to the electrical component that charges the battery while the engine is running.",
+    "A parasitic drain is defined as unusual electrical consumption after the ignition is switched off.",
+    "Corroded battery terminals increase electrical resistance and reduce the available starting current.",
+    "A multimeter can measure resting voltage before attempting to crank the engine.",
+    "A load test measures how much battery voltage drops during a controlled discharge.",
+    "Cold temperatures can reduce the rate of the chemical reactions inside a battery.",
+  ];
+  const statements = passages.map((text, index) => ({
+    text,
+    context: "",
+    startSeconds: index * 15,
+    endSeconds: index * 15 + 10,
+  }));
+  const quiz = buildSourceQuiz(statements);
+  assert.equal(quiz.length, 5);
+  assert.ok(quiz.some(({ prompt }) => prompt.startsWith("How does the source define")));
+  assert.ok(quiz.some(({ prompt }) => prompt.includes("___")));
+  assert.deepEqual(buildSourceQuiz([{ ...statements[0], text: "Just a title." }]), []);
+  for (const question of quiz) {
+    assert.equal(new Set(question.options).size, 3);
+    assert.ok(question.options.includes(question.correctAnswer));
+    assert.ok(question.evidence.text.includes(question.correctAnswer));
+    assert.ok(question.options.every((option) => passages.some((passage) => passage.includes(option))));
+    const original = statements.find((statement) => statement.text === question.evidence.text);
+    assert.ok(original);
+    assert.equal(question.evidence.startSeconds, original.startSeconds);
+    assert.equal(question.evidence.endSeconds, original.endSeconds);
+  }
+
+  const formatted = `## Battery care\n${passages.map((text) => `- **${text}**`).join("\n")}`;
+  const formattedQuiz = buildSourceQuiz([{ ...statements[0], text: formatted }]);
+  assert.equal(formattedQuiz.length, 5);
+  assert.ok(formattedQuiz.every(({ evidence }) => passages.includes(evidence.text)));
+});
+
+test("quiz topics are limited to approved and unskipped videos linked to the selected source", async t => {
+  const { store } = await fixture(t);
+  const processor = new VideoProcessingService(store, { async process() { return result; } });
+  assert.deepEqual(await store.listQuizTopics("source-a"), []);
+  assert.equal((await processor.process("video-a", "source-a")).status, "processed");
+  assert.deepEqual((await store.listQuizTopics("source-a")).map((topic) => topic.videoId), ["video-a"]);
+  assert.deepEqual(await store.listQuizTopics("unrelated"), []);
+
+  await store.saveSourceVideo("source-b", {
+    videoId: "video-a", title: "Example", url: "https://youtube.com/watch?v=video-a", publishedAt: null,
+  });
+  assert.deepEqual((await store.listQuizTopics("source-b")).map((topic) => topic.videoId), ["video-a"]);
+  await store.transitionVideoStatus("video-a", "source-b", "skipped");
+  assert.deepEqual(await store.listQuizTopics("source-a"), []);
+  assert.deepEqual(await store.listQuizTopics("source-b"), []);
 });

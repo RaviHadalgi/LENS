@@ -210,6 +210,21 @@ export interface ReviewQueue {
   videos: ReviewQueueVideo[];
 }
 
+export type QuizTopic = Pick<SourceVideo, 'videoId' | 'title' | 'publishedAt'>;
+
+export interface SourceQuiz {
+  sourceKey: string;
+  topic: QuizTopic;
+  url: string;
+  versionId: number;
+  questions: Array<{
+    prompt: string;
+    options: string[];
+    correctAnswer: string;
+    evidence: Pick<SourceStatement, 'text' | 'startSeconds' | 'endSeconds'>;
+  }>;
+}
+
 export interface ListSourceVideosResponse {
   sourceKey: string;
   videos: SourceVideo[];
@@ -344,6 +359,18 @@ export class LensApiService {
   getSourceVideo(sourceKey: string, videoId: string): Observable<{ video: SourceVideo }> {
     return this.http.get<{ video: SourceVideo }>(
       `${this.baseUrl}/sources/${encodeURIComponent(sourceKey)}/videos/${encodeURIComponent(videoId)}`,
+    );
+  }
+
+  listQuizTopics(sourceKey: string): Observable<{ topics: QuizTopic[] }> {
+    return this.http.get<{ topics: QuizTopic[] }>(
+      `${this.baseUrl}/sources/${encodeURIComponent(sourceKey)}/quiz-topics`,
+    );
+  }
+
+  getSourceQuiz(sourceKey: string, videoId: string): Observable<SourceQuiz> {
+    return this.http.get<SourceQuiz>(
+      `${this.baseUrl}/sources/${encodeURIComponent(sourceKey)}/videos/${encodeURIComponent(videoId)}/quiz`,
     );
   }
 

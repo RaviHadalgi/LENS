@@ -84,6 +84,7 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | Video review queue | **Implemented** | A queue query returns only `needs-review` and `skipped` videos, one record per canonical video with its saved source memberships. The client loads transcript detail on demand and uses existing process and status routes to approve, skip, or restore. | Add review reasons, priority, and decision history when required. |
 | Review queue for all knowledge workflows | **Partial** | The persisted video workflow powers transcript review. The normalized ReviewItem entity is future work. | Add review items for creator identity, conflicts, missing evidence, and uncertain claims. |
 | User knowledge states | **Not implemented** | No UserKnowledge entity exists. | Add the specified states: already know, know/do, know/not consistently apply, new, irrelevant, disagree, explore, and remember. |
+| Generate source-grounded quizzes by topic | **Implemented** | The server lists processed video topics for the selected saved source and builds multiple-choice questions from the selected version’s transcript. Correct choices, alternatives, and citations all come from that transcript. | Add more question formats, approved multi-video topics, and optional quiz history when needed. |
 | Personal notes, goals, actions, and conclusions | **Not implemented** | No personal-state entities or APIs exist. | Store these separately from source knowledge with history and provenance. |
 | External research as a separate source class | **Not implemented** | Only YouTube source analysis exists. | Add web/document research with a distinct store and clear labeling. |
 | Life-event and reflective analytics data | **Not implemented** | No LifeEvent or analytics model exists. | Add user-controlled observations with observed/user-reported/estimated/AI provenance and no scoring. |
@@ -116,6 +117,8 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | `GET /api/sources/review-queue` | Lists saved source names and lightweight metadata for videos in `needs-review` or `skipped`. Shared videos are returned once with all saved source keys. |
 | `GET /api/sources/ask-suggestions` | Returns up to four questions with source labels, generated from local source names and recent non-skipped video titles. The endpoint requires no YouTube or model request. |
 | `GET /api/sources/:sourceKey/videos/:videoId` | Reads one video's current transcript, timestamps, and processing metadata after checking saved source membership. |
+| `GET /api/sources/:sourceKey/quiz-topics` | Lists video IDs and titles with approved transcript versions linked to the selected source. |
+| `GET /api/sources/:sourceKey/videos/:videoId/quiz` | Builds two to five questions from the linked video’s approved transcript. The response contains options, key, excerpts, available time ranges, and transcript version. A short or repetitive transcript can return `422`. |
 | `DELETE /api/sources/:sourceKey/videos/:videoId/transcript` | Removes all saved transcript versions and processing attempts for a linked video. A skipped video keeps its status. Other videos return to `needs-review`. |
 | `PATCH /api/sources/:sourceKey/videos/:videoId/status` | Supports skipping discovered, needs-review, failed, and processed videos without deleting saved data. Repeating a skip returns the same state. Moving a skipped video back to review reuses its saved transcript and checks for captions when eligible. |
 | `POST /api/sources/:sourceKey/videos/:videoId/process` | Validates a supplied transcript, runs the processing adapter, and creates or reuses a content version. |
@@ -171,6 +174,7 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 - The SQLite result payload is serialized JSON; normalized Claim, Segment, Provenance, Concept, and Relationship tables are still needed.
 - Ask conversation history is local and persistent, but the stored answers are still client-generated mock content; there is no search index, embedding store, knowledge graph, retrieval service, grounded synthesis, or retrieval trace.
 - Ask suggestion generation uses metadata and title-based rules. It does not use transcript text or conversation history.
+- Quiz generation uses local passage selection and explicit definitions in one approved transcript. It requires distinct passages for plausible choices. Scoring happens in the browser and is not persisted.
 - Conversation rename, search, pagination beyond the 30-item Recent list, export, and configurable retention are not implemented.
 - The review queue covers video transcript workflow states. Priorities and non-video review items are future work.
 - There is no user knowledge state, personal history, external research store, or Life data layer.
@@ -186,7 +190,7 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 5. **Compare new knowledge:** retrieve relevant prior claims and classify repeat, reinforcement, refinement, new perspective, contradiction, and new concept.
 6. **Extend review workflows:** queue uncertain identity, metadata, claims, conflicts, missing evidence, and failed content alongside transcript review. Carry skipped status into future review and retrieval candidates.
 7. **Implement Ask retrieval:** generate answers from local knowledge with intent parsing, query modes, cited synthesis, source-only responses, comparison, timelines, conflict views, and “Why am I seeing this?” traces. Enrich Ask suggestions with reviewed transcript topics and retain the implemented session history.
-8. **Add personal knowledge:** user knowledge states, notes, goals, actions, conclusions, and versioned user history in separate tables.
+8. **Add personal knowledge:** user knowledge states, notes, goals, actions, conclusions, and versioned user history in separate tables. Extend Quiz to approved multi-video topics and optional attempt history.
 9. **Add background operation:** durable queue, worker leases, scheduled source monitoring, notifications, retry policies, and observability.
 10. **Complete data ownership:** extend source deletion to future knowledge entities, then add Markdown/JSON export, full-account deletion, backup/restore, optional Google Drive backup, secure secrets, and production access controls.
 11. **Add external research and Life data:** retain distinct provenance and keep reflective analytics descriptive rather than scored.
@@ -195,9 +199,9 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 
 At this reconciliation point:
 
-- The server test suite passes: **51 tests**, including distinct suggestions for different source topics, removal and skip handling, and deduplication of non-English questions.
+- The server test suite passes: **53 tests**, including transcript-only quiz questions, alternatives, and timestamps, Markdown transcript handling, and topic scoping by source and status.
 - A temporary-database HTTP check verified the queue, source-scoped transcript detail, skip, restore, and approval with timestamp preservation.
-- The restarted local server passed its health check and returned four distinct suggestions from the current local library.
+- An isolated HTTP check verified source isolation, approval and skip eligibility, short-transcript handling, and the original source evidence. The restarted server generated quizzes for six approved topics in the local library.
 - A live public video check reached YouTube and found three listed caption tracks. Each returned HTTP 200 with an empty body, so the check confirmed failure handling. Successful retrieval was verified with test responses.
 - Tests cover conversation creation, multi-turn append, recent-session deduplication, restart persistence, complete conversation deletion with unrelated-session isolation, and rejection of unknown sessions, plus source analysis/sync foundations, latest-content refresh and repeated-refresh deduplication, public-caption discovery, unavailable-caption fallback, timestamped review-draft persistence and deletion, state transitions, ownership, transactional source deletion and isolation, processing success/failure, persisted source-statement retrieval, complete per-video transcript cleanup, idempotent unchanged content, changed-content versioning, retry, concurrent-attempt prevention, stale-attempt recovery, and transcript validation.
 - The default SQLite files are `server/data/youtube-sync.sqlite` and `server/data/lens-conversations.sqlite`; runtime data is excluded from version control.
@@ -224,6 +228,7 @@ At this reconciliation point:
 | 21 December 2026 | Enabled repeatable skips for processed videos and old inventory entries, kept transcript history on skip, and restored skipped videos to review on request. | Skipping is manual, shared across source links, and blocked during active processing. | All 48 server tests and an isolated HTTP skip and restore check passed. |
 | 21 December 2026 | Added a metadata-only query for pending and skipped videos and source-scoped transcript detail for Review. Approval uses existing transcript processing and removes the video from the queue. | Review concerns beyond transcript workflow states need a broader review model. | All 49 server tests and the temporary-database HTTP review flow passed. |
 | 21 December 2026 | Added a local endpoint for distinct Ask suggestions based on saved source names and recent eligible titles. | Transcript-based topic analysis remains future work. | All 51 server tests passed. The live API returned four different questions from the current library. |
+| 21 December 2026 | Added approved quiz topics and a source-scoped quiz generator that uses the selected transcript for questions, choices, and citations. | A topic is one approved video. Question formats require sufficient transcript text and attempts are not stored. | All 53 server tests and isolated HTTP checks passed. Six topics generated quizzes in the current library. |
 
 ## Source documents reconciled
 

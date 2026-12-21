@@ -6,6 +6,7 @@ import type {
   YouTubeRecentVideo,
 } from "../models/source.model";
 import { SourceService } from "../services/source.service";
+import { buildSourceQuiz } from "../services/source-quiz.service";
 import { buildAskSuggestions } from "../services/ask-suggestions.service";
 import { YouTubeSyncService } from "../services/youtube-sync.service";
 import { YouTubeSyncStore } from "../services/youtube-sync.store";
@@ -238,14 +239,60 @@ export async function getSourceVideo(req: Request, res: Response): Promise<void>
     return;
   }
 
-  const source = await youtubeSyncStore.getSourceAccount(sourceKey);
-  const video = source && (await youtubeSyncStore.listSourceVideos(sourceKey, videoId))[0];
+  const video = await findSavedSourceVideo(sourceKey, videoId);
   if (!video) {
     res.status(404).json({ message: "Video not found for this source." });
     return;
   }
 
   res.json({ video });
+}
+
+export async function listQuizTopics(req: Request, res: Response): Promise<void> {
+  const sourceKey = req.params["sourceKey"];
+  if (typeof sourceKey !== "string" || !(await youtubeSyncStore.getSourceAccount(sourceKey))) {
+    res.status(404).json({ message: "Source not found." });
+    return;
+  }
+
+  res.json({ topics: await youtubeSyncStore.listQuizTopics(sourceKey) });
+}
+
+export async function getSourceQuiz(req: Request, res: Response): Promise<void> {
+  const { sourceKey, videoId } = req.params;
+  if (typeof sourceKey !== "string" || typeof videoId !== "string" || !sourceKey || !videoId) {
+    res.status(400).json({ message: "A source key and topic are required." });
+    return;
+  }
+
+  const video = await findSavedSourceVideo(sourceKey, videoId);
+  if (!video) {
+    res.status(404).json({ message: "Topic not found for this source." });
+    return;
+  }
+  if (video.status !== "processed" || video.currentVersionId === null) {
+    res.status(409).json({ message: "Approve the transcript in Sources or Review before starting a quiz." });
+    return;
+  }
+
+  const questions = buildSourceQuiz(video.sourceStatements);
+  if (questions.length < 2) {
+    res.status(422).json({ message: "This transcript needs more distinct passages to make a quiz. Choose another topic." });
+    return;
+  }
+
+  res.json({
+    sourceKey,
+    topic: { videoId, title: video.title, publishedAt: video.publishedAt },
+    url: video.url,
+    versionId: video.currentVersionId,
+    questions,
+  });
+}
+
+async function findSavedSourceVideo(sourceKey: string, videoId: string) {
+  const source = await youtubeSyncStore.getSourceAccount(sourceKey);
+  return source && (await youtubeSyncStore.listSourceVideos(sourceKey, videoId))[0];
 }
 
 export async function deleteSourceVideoTranscript(

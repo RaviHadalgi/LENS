@@ -43,7 +43,9 @@ export function getUnchangedTranscriptSegments(
     : undefined;
 }
 
-export function formatStatementTimestamp(statement: SourceStatement): string | null {
+export function formatStatementTimestamp(
+  statement: Pick<SourceStatement, 'startSeconds' | 'endSeconds'>,
+): string | null {
   if (statement.startSeconds === null) return null;
 
   const start = formatSeconds(statement.startSeconds);
@@ -61,7 +63,10 @@ function formatSeconds(seconds: number): string {
     : `${minutes}:${String(remainder).padStart(2, '0')}`;
 }
 
-export function getStatementSourceUrl(video: SourceVideo, statement: SourceStatement): string {
+export function getStatementSourceUrl(
+  video: Pick<SourceVideo, 'url'>,
+  statement: Pick<SourceStatement, 'startSeconds'>,
+): string {
   if (statement.startSeconds === null) return video.url;
 
   const separator = video.url.includes('?') ? '&' : '?';
