@@ -282,9 +282,16 @@
 }
 
 .video-week-heading {
+  flex-wrap: wrap;
   margin-bottom: 10px;
   color: #687180;
   font-size: 11px;
+}
+
+.show-skipped {
+  display: flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .video-week-heading strong,

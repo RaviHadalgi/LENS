@@ -224,11 +224,30 @@ test("stale processing attempts recover to a retryable failure", async t => {
   assert.match(String(attempts[0]?.error), /interrupted/);
 });
 
-test("manual status transitions cannot overwrite processing or processed states", async t => {
+test("a skipped or actively processing video cannot start another processing attempt", async t => {
   const { store } = await fixture(t);
   assert.equal(await store.transitionVideoStatus("video-a", "source-a", "skipped"), "updated");
+  assert.equal((await store.beginProcessing("video-a", "source-a")).status, "conflict");
   assert.equal(await store.transitionVideoStatus("video-a", "source-a", "needs-review"), "updated");
   const attempt = await store.beginProcessing("video-a", "source-a");
   assert.equal(attempt.status, "started");
   assert.equal(await store.transitionVideoStatus("video-a", "source-a", "skipped"), "conflict");
+});
+
+test("legacy discovered videos can be skipped and transcript deletion preserves skipping", async t => {
+  const { store } = await fixture(t);
+  await store.upsertVideo("source-a", {
+    videoId: "legacy", title: "Legacy video", url: "https://youtube.com/watch?v=legacy",
+    publishedAt: null,
+  });
+  assert.equal(await store.transitionVideoStatus("legacy", "source-a", "skipped"), "updated");
+  assert.equal(await store.transitionVideoStatus("legacy", "source-a", "skipped"), "updated");
+
+  const service = new VideoProcessingService(store, { async process() { return result; } });
+  assert.equal((await service.process("video-a", "source-a")).status, "processed");
+  assert.equal(await store.transitionVideoStatus("video-a", "source-a", "skipped"), "updated");
+  assert.ok(await store.deleteVideoTranscript("video-a", "source-a"));
+  const [video] = await store.listSourceVideos("source-a", "video-a");
+  assert.equal(video.status, "skipped");
+  assert.deepEqual(video.sourceStatements, []);
 });

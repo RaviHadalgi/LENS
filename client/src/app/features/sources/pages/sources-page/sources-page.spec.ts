@@ -27,6 +27,7 @@ describe('SourcesPage', () => {
     apiMock.syncYouTubeChannel.mockReset();
     apiMock.syncSource.mockReset();
     apiMock.listSourceVideos.mockReset();
+    apiMock.updateSourceVideoStatus.mockReset();
     apiMock.processSourceVideo.mockReset();
     apiMock.deleteSourceVideoTranscript.mockReset();
     apiMock.deleteSource.mockReset();
@@ -844,6 +845,66 @@ describe('SourcesPage', () => {
     expect(summary.querySelector('a').href).toContain('&t=3s');
     expect(apiMock.processSourceVideo).not.toHaveBeenCalled();
     expect(apiMock.listSourceVideos).not.toHaveBeenCalled();
+  });
+
+  it('skips a processed video from its menu and restores it to review with its transcript', async () => {
+    const source = {
+      name: 'Test source',
+      perspective: 'YouTube source',
+      status: 'verified' as const,
+      contentCount: 1,
+      conceptCount: 0,
+      sourceKey: 'youtube:channel-id:test',
+    };
+    const video: SourceVideo = {
+      videoId: 'VIDEO-SKIP',
+      title: 'Recorded video',
+      url: 'https://youtube.com/watch?v=VIDEO-SKIP',
+      publishedAt: '2026-08-30T00:00:00.000Z',
+      discoveredAt: null,
+      status: 'processed',
+      currentVersionId: 2,
+      processedAt: null,
+      claimCount: 1,
+      sourceStatements: [{ text: 'Saved transcript.', context: '', startSeconds: 3, endSeconds: 8 }],
+    };
+    apiMock.listSourceVideos.mockReturnValue(of({ videos: [video] }));
+    apiMock.updateSourceVideoStatus
+      .mockReturnValueOnce(throwError(() => ({ error: { message: 'Try again later.' } })))
+      .mockReturnValueOnce(of({ status: 'skipped', video: { ...video, status: 'skipped' } }))
+      .mockReturnValueOnce(of({ status: 'needs-review', video: { ...video, status: 'needs-review' } }));
+    component.selectSource(source);
+    fixture.detectChanges();
+    const ui = fixture.nativeElement as HTMLElement;
+    const selectAction = (text: string) => {
+      const menu = ui.querySelector<HTMLDetailsElement>('.video-menu')!;
+      menu.open = true;
+      const actions = Array.from(menu.querySelectorAll<HTMLButtonElement>('button'));
+      actions.find((action) => action.textContent.trim() === text)!.click();
+      fixture.detectChanges();
+    };
+
+    selectAction('Skip video');
+    expect(ui.querySelector('.source-video [role="alert"]')?.textContent).toContain('Try again later.');
+    expect(video.status).toBe('processed');
+
+    selectAction('Skip video');
+    expect(apiMock.updateSourceVideoStatus).toHaveBeenLastCalledWith(source.sourceKey, video.videoId, 'skipped');
+    expect(ui.querySelector('.source-video')).toBeNull();
+    expect(ui.querySelector('.video-week-heading')?.textContent).toContain('Show skipped (1)');
+    expect(ui.textContent).toContain('All videos this week are skipped.');
+
+    ui.querySelector<HTMLInputElement>('.show-skipped input')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(ui.querySelector('.source-video app-lens-badge')?.textContent).toContain('Skipped');
+    expect(ui.querySelector('.video-knowledge')).toBeNull();
+
+    selectAction('Move to review');
+    expect(apiMock.updateSourceVideoStatus).toHaveBeenLastCalledWith(source.sourceKey, video.videoId, 'needs-review');
+    expect(ui.querySelector('.source-video app-lens-badge')?.textContent).toContain('Needs review');
+    expect(ui.querySelector('.source-statement p')?.textContent).toBe('Saved transcript.');
+    expect(video.currentVersionId).toBe(2);
   });
 
   it('summarizes the current transcript in its accordion and preserves pasted formatting', () => {

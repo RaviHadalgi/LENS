@@ -42,7 +42,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | Fetch latest content from a saved source without duplicates | **Implemented** | Fetch latest refreshes a channel or playlist, reloads the inventory and reports new links. Overlapping sources share video and transcript data. A standalone video has a single-item inventory. | Add scheduled refresh and notification preferences. |
 | Delete a source with explicit confirmation | **Implemented** | Remove source requires confirmation and explains that data saved only for this source is deleted. Items saved under another source stay available. Server errors keep the source and modal available for retry. | Extend the warning text if future source-owned data categories are added. |
 | Show per-source content inventory, saved transcripts, and processing status | **Implemented** | Selecting a source shows its first/latest loaded video dates and newest-first Monday-to-Sunday pages. Choose week shows at most five dated rows at once, scrolls through the rest, and jumps directly to the selected week. Older week requests earlier uploads at the end of the loaded pages and retries up to three times when needed. Automatic captions appear with timestamps and stay in `needs-review` until approval. | Add date lookup across history still on YouTube, sorting choices, richer failure details, processing history, prior-version browsing, personal notes, generated summaries, and individual statement/timestamp editing. |
-| Support discovered, processing, processed, skipped, needs-review, and failed states | **Implemented** | The inventory renders the persisted workflow state and exposes allowed review/skip/process/retry actions. It does not let the user manually mark an item processed. | Add a queued state and background progress/notification experience. |
+| Support discovered, processing, processed, skipped, needs-review, and failed states | **Implemented** | A video's menu offers Skip video outside active processing. Skipped videos are hidden from the week by default. Show skipped reveals them, and Move to review restores one with its saved transcript. | Add a queued state and background progress/notification experience. |
 | Retry failed processing | **Implemented** | Failed items can be retried through the transcript-processing flow. | Add retry explanation, attempt history, and policy/limit feedback. |
 | Notify users when new content or review work arrives | **Not implemented** | No notification center or background update exists. | Add scheduled-sync results, review counts, completion/failure notices, and user preferences. |
 
@@ -121,7 +121,8 @@ The root route redirects to `/ask`, and unknown routes also redirect to `/ask`.
 11. Approving unchanged automatic text preserves its language and timestamps. Pasted or edited text saves as a single statement with the original plain-text formatting. A temporary toast confirms processing.
 12. Expand Knowledge to see a summary of the current transcript above the full text. The transcript viewer shows caption review status, version where applicable, and links to the original source moments. Edit or approve the transcript through the existing transcript actions.
 13. Choose Delete transcript from the overflow menu, review the permanent-deletion warning, and either cancel or remove all transcript versions and processing history while retaining the source and video. The summary disappears with the transcript.
-14. Choose Remove source and confirm to delete the source and data saved only there. Content linked from another source stays available.
+14. Choose Skip video in the video actions menu to hide an irrelevant or repeated video. Select Show skipped in that week and choose Move to review to restore it. The video and transcript stay saved.
+15. Choose Remove source and confirm to delete the source and data saved only there. Content linked from another source stays available.
 
 ### Working Ask presentation
 
@@ -144,6 +145,7 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 - Playlist import requires a working server API key. Without a usable key, channel history depends on YouTube's recent public feed and standalone video metadata falls back to public oEmbed.
 - History loads in batches. A user continues through Older week. The modal does not list a channel's videos or playlists for bulk selection.
 - The week picker covers saved inventory. Use Older week to load history that is still on YouTube.
+- Skipping is manual per video. Show skipped applies to the current source view, and the same video shares its status across linked sources.
 - Automatic retrieval is limited to caption tracks exposed on the public YouTube video page. Videos without public captions require manual text, and edited/manual text does not yet capture timestamps.
 - The transcript editor preserves plain text and accepts up to 200,000 characters. Previously split transcripts can be replaced by pasting the original text.
 - Current saved statements and basic context can be browsed, replaced as a complete transcript, or deleted. Individual statement/timestamp editing, rich provenance, attempt history, prior-version browsing, and version comparisons are not yet available. My Notes and Version History remain hidden.
@@ -161,7 +163,7 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 2. **Extend YouTube archive imports:** add a background full-history option and more specific quota and history-limit feedback.
 3. **Improve transcript work:** add configurable caption-provider policy, user-requested refresh, availability/retry diagnostics, timestamp-aware editing, individual segment controls, better excerpt selection for repetitive captions, and personal notes stored separately from source statements.
 4. **Expose processing evidence:** add views for statements, normalized claims, provenance, attempts, versions, failures, changed-content diffs, and supported version-history actions.
-5. **Build the Review page:** combine source identity, failed content, uncertain claims, conflicts, and missing evidence into one actionable queue.
+5. **Build the Review page:** combine source identity, failed content, uncertain claims, conflicts, and missing evidence into one actionable queue that respects saved skipped status.
 6. **Connect Ask to retrieval:** replace mock answers with real local queries, citations, timestamps, and retrieval explanations while retaining the implemented persistent session flow.
 7. **Build Knowledge and Compare:** browse concepts/claims/themes, inspect relationships, compare sources, and show position changes over time.
 8. **Add user judgment:** implement the full knowledge-state vocabulary and separate notes, goals, actions, and conclusions.
@@ -174,10 +176,10 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 
 At this reconciliation point:
 
-- The client test suite passes: **55 tests**, including excerpt selection, timestamp links, and updating the summary after editing a transcript while retaining its original formatting.
+- The client test suite passes: **56 tests**, including hiding and restoring a skipped video with its saved transcript, handling a failed skip request, and retaining transcript formatting when updating a summary.
 - The Angular production build passes.
-- The production bundle is approximately **448.83 kB raw** and **111.68 kB estimated transfer** at the latest verification.
-- The local browser displayed three excerpts and the full saved transcript in the same accordion. The video menu showed only the applicable transcript actions.
+- The production bundle is approximately **451.31 kB raw** and **112.07 kB estimated transfer** at the latest verification.
+- The local browser confirmed that Skip video is available in the menu of a processed video. The hide and restore flow was tested with a fixture.
 - In the local browser, a source with 61 loaded weeks showed exactly five rows in the picker. Scrolling allowed a direct jump to week 7.
 - The Sources page stylesheet is below the configured 12 kB warning threshold; the maximum style error limit remains 16 kB.
 - Tests cover conversation API calls including deletion, Recent loading, active-session restoration, turn saving, Recent reordering, deletion state cleanup, and rejection of stale load/save responses after New chat, plus Sources interactions including inventory loading, automatic transcript preloading, review-state retention, timestamp-preserving approval, manual transcript fallback, compact knowledge-card behavior, timestamp links, latest-content refresh, newest-first weekly grouping, first/latest date boundaries, lazy older-week success after retry, three-attempt failure, navigation among loaded weeks after a later fetch failure, status actions, processing toasts, transcript deletion cleanup, source deletion confirmation/cancellation, and successful removal.
@@ -205,6 +207,7 @@ At this reconciliation point:
 | 21 December 2026 | Saved pasted and edited transcript text as one verbatim statement and retained formatting when reopening it. Unchanged timed segments keep their timestamps. | The editor supports plain text up to 200,000 characters. | All 53 client tests and the production build passed. |
 | 21 December 2026 | Replaced the YouTube shortcut with an in-card editor for pasted summaries. Users can save, edit, or remove the text and read it in the Summary tab. | Automatic import requires a supported YouTube endpoint. | All 54 client tests and the production build passed. Verified the editor in the local browser. |
 | 21 December 2026 | Replaced the pasted-summary editor and tab with up to three excerpts generated automatically in the transcript accordion. Transcript edits refresh the summary. | Summaries use excerpts and rely on available transcript text. | All 55 client tests and the production build passed. Verified summary and full transcript together in the local browser. |
+| 21 December 2026 | Added Skip video to the card menu, hid skipped cards by default, and added Show skipped and Move to review for recovery. | Skipping is manual and is unavailable during active processing. | All 56 client tests and the production build passed. The local browser showed the action on a processed video. |
 
 ## Source documents reconciled
 

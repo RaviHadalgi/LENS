@@ -40,6 +40,7 @@ interface VideoWeek {
   weekStart: string | null;
   weekEnd: string | null;
   videos: SourceVideo[];
+  skippedCount: number;
 }
 
 interface CreatorProfile extends SourceProfile {
@@ -84,6 +85,7 @@ export class SourcesPage implements OnInit, OnDestroy {
   private readonly api = inject(LensApiService);
   private readonly changeDetector = inject(ChangeDetectorRef);
   readonly updatingVideoIds = new Set<string>();
+  readonly videoStatusErrors = new Map<string, string>();
   processingVideoId: string | null = null;
   processingTranscript = '';
   processingError = '';
@@ -120,6 +122,7 @@ export class SourcesPage implements OnInit, OnDestroy {
   sourceVideos: SourceVideo[] = [];
   sourceVideosLoading = false;
   sourceVideosError = '';
+  showSkippedVideos = false;
   currentVideoWeekIndex = 0;
   loadingOlderVideoWeek = false;
   videoWeekLoadAttempt = 0;
@@ -162,23 +165,28 @@ export class SourcesPage implements OnInit, OnDestroy {
     }
 
     this.updatingVideoIds.add(video.videoId);
+    this.videoStatusErrors.delete(video.videoId);
     this.changeDetector.detectChanges();
 
     this.api.updateSourceVideoStatus(source.sourceKey, video.videoId, status).subscribe({
       next: (result) => {
-        const isCurrentSource = this.selectedSource?.sourceKey === source.sourceKey;
-        const current = isCurrentSource
-          ? (this.sourceVideos.find((item) => item.videoId === video.videoId) ?? video)
-          : video;
+        const current = this.sourceVideos.find((item) => item.videoId === video.videoId) ?? video;
         if (result.video) {
           Object.assign(current, result.video);
         } else {
           current.status = result.status;
         }
-        if (
-          isCurrentSource &&
+        if (current.status === 'skipped') {
+          this.expandedTranscriptVideoIds.delete(current.videoId);
+          if (this.processingVideoId === current.videoId) {
+            this.cancelVideoProcessing();
+          }
+          if (this.processingToast?.videoId === current.videoId) {
+            this.dismissProcessingToast();
+          }
+        } else if (
+          this.selectedSource?.sourceKey === source.sourceKey &&
           current.status === 'needs-review' &&
-          current.transcriptFetchStatus === 'available' &&
           current.sourceStatements.length
         ) {
           this.expandedTranscriptVideoIds.add(current.videoId);
@@ -188,7 +196,15 @@ export class SourcesPage implements OnInit, OnDestroy {
       },
 
       error: (error) => {
-        console.error('Failed to update source video status:', error);
+        if (this.selectedSource?.sourceKey === source.sourceKey) {
+          this.videoStatusErrors.set(
+            video.videoId,
+            error?.error?.message ??
+              (status === 'skipped'
+                ? 'Could not skip this video. Try again.'
+                : 'Could not move this video to review. Try again.'),
+          );
+        }
         this.updatingVideoIds.delete(video.videoId);
         this.changeDetector.detectChanges();
       },
@@ -424,7 +440,9 @@ export class SourcesPage implements OnInit, OnDestroy {
 
     this.api.deleteSourceVideoTranscript(source.sourceKey, video.videoId).subscribe({
       next: () => {
-        video.status = 'needs-review';
+        if (video.status !== 'skipped') {
+          video.status = 'needs-review';
+        }
         video.currentVersionId = null;
         video.processedAt = null;
         video.claimCount = 0;
@@ -534,6 +552,8 @@ export class SourcesPage implements OnInit, OnDestroy {
     this.sourceVideos = [];
     this.sourceVideosLoading = true;
     this.sourceVideosError = '';
+    this.showSkippedVideos = false;
+    this.videoStatusErrors.clear();
     this.fetchLatestMessage = '';
     this.fetchLatestError = '';
     this.resetVideoWeekPagination();
@@ -589,11 +609,15 @@ export class SourcesPage implements OnInit, OnDestroy {
           weekStart: weekStart?.toISOString() ?? null,
           weekEnd: weekEnd?.toISOString() ?? null,
           videos: [],
+          skippedCount: 0,
         };
         groups.set(key, group);
       }
 
       group.videos.push(video);
+      if (video.status === 'skipped') {
+        group.skippedCount++;
+      }
     }
 
     return [...groups.values()]
@@ -612,6 +636,12 @@ export class SourcesPage implements OnInit, OnDestroy {
 
   get currentVideoWeek(): VideoWeek | null {
     return this.videoWeeks[this.currentVideoWeekIndex] ?? null;
+  }
+
+  visibleWeekVideos(week: VideoWeek): SourceVideo[] {
+    return this.showSkippedVideos
+      ? week.videos
+      : week.videos.filter((video) => video.status !== 'skipped');
   }
 
   get firstVideoDate(): string | null {

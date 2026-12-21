@@ -68,6 +68,7 @@ export interface DeletedVideoTranscriptData {
 export interface StoredTranscriptFetch {
   status: "available" | "unavailable" | "failed" | "removed" | null;
   videoStatus: SourceVideo["status"];
+  currentVersionId: number | null;
 }
 
 export interface SaveTranscriptFetchInput {
@@ -518,7 +519,7 @@ export class YouTubeSyncStore {
         .prepare(
           `UPDATE youtube_videos
            SET current_version_id = NULL,
-               status = 'needs-review',
+               status = CASE WHEN status = 'skipped' THEN status ELSE 'needs-review' END,
                transcript_fetch_status = 'removed',
                transcript_language = NULL,
                transcript_provider = NULL,
@@ -577,18 +578,20 @@ export class YouTubeSyncStore {
       .prepare(
         "SELECT status FROM youtube_videos WHERE video_id = ? AND source_key = ?",
       )
-      .get(videoId, owner) as { status: string | null } | undefined;
+      .get(videoId, owner) as
+      { status: NonNullable<SourceVideo["status"]> | null } | undefined;
     if (!video) return "not-found";
 
+    if (status === "skipped" && video.status === "skipped") return "updated";
     const allowed =
       status === "needs-review"
         ? ["discovered", "failed", "skipped"]
-        : ["discovered", "needs-review", "failed"];
-    if (!allowed.includes(video.status ?? "")) return "conflict";
+        : ["discovered", "needs-review", "failed", "processed"];
+    if (!allowed.includes(video.status ?? "discovered")) return "conflict";
 
     const result = db
       .prepare(
-        "UPDATE youtube_videos SET status = ? WHERE video_id = ? AND source_key = ? AND status = ?",
+        "UPDATE youtube_videos SET status = ? WHERE video_id = ? AND source_key = ? AND status IS ?",
       )
       .run(status, videoId, owner, video.status);
     return result.changes === 1 ? "updated" : "conflict";
@@ -845,7 +848,8 @@ export class YouTubeSyncStore {
     const owner = this.videoOwner(db, videoId, sourceKey);
     const row = db
       .prepare(
-        `SELECT transcript_fetch_status AS status, status AS videoStatus
+        `SELECT transcript_fetch_status AS status, status AS videoStatus,
+         current_version_id AS currentVersionId
        FROM youtube_videos WHERE video_id = ? AND source_key = ?`,
       )
       .get(videoId, owner) as StoredTranscriptFetch | undefined;

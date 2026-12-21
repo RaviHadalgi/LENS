@@ -273,15 +273,23 @@
                 {{ videoWeek.videos.length === 1 ? 'video' : 'videos' }} this week
               </span>
             </div>
-            @if (selectedSource.sourceType !== 'video') {
-              <span role="status"
-                >Week {{ currentVideoWeekIndex + 1 }} of {{ weeks.length }} loaded</span
-              >
-            }
+            <div>
+              @if (selectedSource.sourceType !== 'video') {
+                <span role="status">
+                  Week {{ currentVideoWeekIndex + 1 }} of {{ weeks.length }} loaded
+                </span>
+              }
+              @if (videoWeek.skippedCount > 0) {
+                <label class="show-skipped">
+                  <input type="checkbox" [(ngModel)]="showSkippedVideos" />
+                  Show skipped ({{ videoWeek.skippedCount }})
+                </label>
+              }
+            </div>
           </div>
 
           <div class="source-video-list">
-            @for (video of videoWeek.videos; track video.videoId) {
+            @for (video of visibleWeekVideos(videoWeek); track video.videoId) {
               <article class="source-video">
                 <header class="source-video-header">
                   <a
@@ -328,7 +336,7 @@
                   </div>
 
                   @if (video.status !== 'processing') {
-                    <details class="video-menu">
+                    <details class="video-menu" #videoMenu>
                       <summary aria-label="Video actions">•••</summary>
                       <div class="video-menu-panel" role="menu">
                         @if (video.status === 'discovered' || video.status === 'skipped') {
@@ -353,7 +361,7 @@
                             (click)="openVideoProcessing(video)"
                           >
                             {{
-                              video.transcriptFetchStatus === 'available'
+                              video.sourceStatements.length
                                 ? 'Review transcript'
                                 : 'Add transcript'
                             }}
@@ -380,7 +388,18 @@
                           </button>
                         }
 
-                        @if (video.sourceStatements.length > 0) {
+                        @if (video.status !== 'skipped') {
+                          <button
+                            type="button"
+                            role="menuitem"
+                            [disabled]="updatingVideoIds.has(video.videoId)"
+                            (click)="videoMenu.open = false; updateSourceVideoStatus(video, 'skipped')"
+                          >
+                            Skip video
+                          </button>
+                        }
+
+                        @if (video.status !== 'skipped' && video.sourceStatements.length > 0) {
                           <button
                             type="button"
                             role="menuitem"
@@ -415,7 +434,11 @@
                   }
                 </div>
 
-                @if (video.sourceStatements.length > 0) {
+                @if (videoStatusErrors.get(video.videoId); as statusError) {
+                  <p class="video-week-error" role="alert">{{ statusError }}</p>
+                }
+
+                @if (video.status !== 'skipped' && video.sourceStatements.length > 0) {
                   <section class="video-knowledge" aria-label="Saved knowledge">
                     <button
                       type="button"
@@ -574,6 +597,8 @@
                   </div>
                 }
               </article>
+            } @empty {
+              <p class="source-inventory-state" role="status">All videos this week are skipped.</p>
             }
           </div>
         }

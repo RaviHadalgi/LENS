@@ -625,7 +625,12 @@ export class YouTubeSyncService {
     trigger: "sync" | "manual-review",
   ): Promise<void> {
     const stored = await this.store.getTranscriptFetch(videoId, sourceKey);
-    if (!stored || stored.status === "available" || stored.status === "removed")
+    if (
+      !stored ||
+      stored.currentVersionId !== null ||
+      stored.status === "available" ||
+      stored.status === "removed"
+    )
       return;
 
     if (trigger === "manual-review") {

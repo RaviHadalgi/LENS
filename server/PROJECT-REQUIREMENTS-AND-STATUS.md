@@ -42,18 +42,18 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | Stable external identity and duplicate prevention | **Implemented** | YouTube video ID is the stable content key across channel, playlist and video sources. Overlapping sources link to a single video and reuse its review state, transcript and processing history. | Add automatic refresh of changed metadata. |
 | Source library and per-source content inventory | **Implemented** | SQLite stores source accounts, editable profiles, history continuation, canonical video records and source links. Inventory returns counts, processing information and the current draft or processed transcript for each linked video. | Add filtering, source health data and version-history browsing. |
 | Delete a source and all associated data | **Implemented** | Source deletion removes its profile, links and any videos and transcript history saved only for that source. Shared video data moves to a remaining source when needed. The operation is transactional. | Extend the transaction when future source-owned knowledge tables are introduced. |
-| Delete a saved transcript and its associated processing data | **Implemented** | `DELETE /api/sources/:sourceKey/videos/:videoId/transcript` transactionally removes every processing attempt and content version plus any automatic caption draft for the owned video, records the draft as removed, and returns the retained video to `needs-review`. | Extend transcript deletion when normalized statement, claim, provenance, or embedding tables are added. |
+| Delete a saved transcript and its associated processing data | **Implemented** | `DELETE /api/sources/:sourceKey/videos/:videoId/transcript` removes every processing attempt, content version, and caption draft in a transaction. The video returns to `needs-review` unless it was skipped, in which case it stays skipped. | Extend transcript deletion when normalized statement, claim, provenance, or embedding tables are added. |
 | Lightweight recurring monitoring | **Partial** | A saved YouTube channel can be refreshed manually through its source key. Each refresh stores last-check and last-success timestamps and returns only newly discovered videos. | Add a scheduler, configurable cadence, background execution, notifications, and failure recovery. |
 
 ### Processing lifecycle and versioning
 
 | Requirement from the shared documents | Status | Current server behavior | Remaining work |
 | --- | --- | --- | --- |
-| Track discovered, queued, processing, processed, skipped, needs-review, and failed states | **Partial** | The persisted lifecycle supports `discovered`, `processing`, `processed`, `skipped`, `needs-review`, and `failed`. State changes enforce ownership and valid transitions. | Add a real queued state and background worker. |
+| Track discovered, queued, processing, processed, skipped, needs-review, and failed states | **Partial** | The persisted lifecycle supports `discovered`, `processing`, `processed`, `skipped`, `needs-review`, and `failed`. A manual skip keeps the video's transcripts and versions and survives refreshes. A skipped item can return to review. | Add a real queued state and background worker. |
 | Prevent concurrent processing of the same item | **Implemented** | Processing begins inside a SQLite immediate transaction and rejects an active attempt or invalid source state. | Move the same guarantee into a future job queue. |
 | Record processing attempts and safe errors | **Implemented** | Each attempt stores start/end time, status, content-version link, and a sanitized error. Provider details and transcript content are not leaked in stored errors. | Add operational inspection APIs and structured failure categories. |
 | Recover from interrupted work | **Implemented** | Stale `processing` attempts are recovered after the configured 15-minute threshold. | Make timeout configurable and add worker heartbeat/lease semantics. |
-| Retry failed or reviewed content | **Implemented** | Failed, processed, or needs-review content can enter processing; manual status changes cannot overwrite active or completed processing. | Add explicit retry policies, limits, and operator history. |
+| Retry failed or reviewed content | **Implemented** | Failed, processed, or needs-review content can enter processing. A manual skip cannot interrupt an active attempt. Start processing a skipped video by first moving it back to review. | Add explicit retry policies, limits, and operator history. |
 | Detect unchanged content and version changed content | **Implemented** | Version matching includes exact source text and its timestamps, so edits to spacing or line breaks are saved as changes. An exact resubmission reuses its stored version, including legacy versions with matching statements. | Add version comparison and rollback APIs, and version metadata for future providers. |
 | Keep a content-version history | **Implemented** | `content_versions` records provider, processor version, hash, serialized result, creation time, and status. | Expose history through supported APIs and migrate serialized results into normalized knowledge tables. |
 
@@ -111,8 +111,8 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | `GET /api/sources/:sourceKey` and `PATCH /api/sources/:sourceKey` | Reads and updates the saved source profile and display name without importing videos again. |
 | `POST /api/sources/:sourceKey/sync` | Refreshes a saved source. A body with `older: true` resumes the uploads or playlist continuation, or finds a starting point by date for older channel records. |
 | `GET /api/sources/:sourceKey/videos` | Lists a source's discovered videos, current version, processed time, source-statement count, and verbatim transcript statements with context and optional timestamps. The client uses the same statements for the transcript and summary views. |
-| `DELETE /api/sources/:sourceKey/videos/:videoId/transcript` | Permanently removes all saved transcript versions and processing attempts for an owned video, then returns the retained video to `needs-review`. |
-| `PATCH /api/sources/:sourceKey/videos/:videoId/status` | Applies an allowed transition to `needs-review` or `skipped`. A move to review attempts caption retrieval and returns the updated video with any saved draft. |
+| `DELETE /api/sources/:sourceKey/videos/:videoId/transcript` | Removes all saved transcript versions and processing attempts for a linked video. A skipped video keeps its status. Other videos return to `needs-review`. |
+| `PATCH /api/sources/:sourceKey/videos/:videoId/status` | Supports skipping discovered, needs-review, failed, and processed videos without deleting saved data. Repeating a skip returns the same state. Moving a skipped video back to review reuses its saved transcript and checks for captions when eligible. |
 | `POST /api/sources/:sourceKey/videos/:videoId/process` | Validates a supplied transcript, runs the processing adapter, and creates or reuses a content version. |
 | `GET /api/conversations` | Lists up to 30 Ask sessions in most-recently-updated order with titles and turn counts. |
 | `GET /api/conversations/:conversationId` | Restores one Ask session with all question/answer turns in chronological order. |
@@ -161,6 +161,7 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 - A pasted transcript is preserved as one source statement. Semantic claims and optional segment editing are future work.
 - No model is used for segmentation, perspective classification, novelty, contradiction detection, synthesis, or verification.
 - Processing runs inside the request instead of a durable background queue.
+- Skip is stored on the canonical video and applies to all its source links. It is a manual decision without an automated relevance score.
 - The current version's source statements are exposed in the source inventory. Prior content-version and processing-attempt histories remain hidden unless the user deletes the transcript, which removes those records together.
 - The SQLite result payload is serialized JSON; normalized Claim, Segment, Provenance, Concept, and Relationship tables are still needed.
 - Ask conversation history is local and persistent, but the stored answers are still client-generated mock content; there is no search index, embedding store, knowledge graph, retrieval service, grounded synthesis, or retrieval trace.
@@ -176,7 +177,7 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 3. **Normalize the knowledge model:** persist Segment, Claim, Provenance, Creator, Concept, Relationship, ProcessingLog, and ReviewItem records instead of relying on result JSON.
 4. **Implement semantic processing:** topic segmentation, original/normalized claim pairs, context, evidence type, perspective, confidence, ambiguity, and conservative verification.
 5. **Compare new knowledge:** retrieve relevant prior claims and classify repeat, reinforcement, refinement, new perspective, contradiction, and new concept.
-6. **Build review workflows:** queue uncertain identity, metadata, claims, conflicts, missing evidence, and failed content for explicit user decisions.
+6. **Build review workflows:** queue uncertain identity, metadata, claims, conflicts, missing evidence, and failed content for explicit user decisions. Honor skipped status when constructing review and retrieval candidates.
 7. **Implement Ask retrieval:** generate answers from local knowledge with intent parsing, query modes, cited synthesis, source-only responses, comparison, timelines, conflict views, and “Why am I seeing this?” traces while retaining the implemented session history.
 8. **Add personal knowledge:** user knowledge states, notes, goals, actions, conclusions, and versioned user history in separate tables.
 9. **Add background operation:** durable queue, worker leases, scheduled source monitoring, notifications, retry policies, and observability.
@@ -187,8 +188,9 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 
 At this reconciliation point:
 
-- The server test suite passes: **47 tests**, including exact transcript whitespace, version reuse, and caption review.
-- After the latest local server restart, the health check passed and the library returned three sources and 738 inventory entries with existing transcripts available. An HTTP check confirmed the copied-summary field and write route are absent.
+- The server test suite passes: **48 tests**, including skip persistence across linked sources and refresh, restore with its saved version, and guards against processing skipped videos.
+- A temporary-database HTTP check verified skip, repeated skip, inventory persistence, rejection of processing a skipped video, source isolation, and restore with the saved transcript.
+- The restarted local server passed its health check and returned three saved sources and 738 inventory items.
 - A live public video check reached YouTube and found three listed caption tracks. Each returned HTTP 200 with an empty body, so the check confirmed failure handling. Successful retrieval was verified with test responses.
 - Tests cover conversation creation, multi-turn append, recent-session deduplication, restart persistence, complete conversation deletion with unrelated-session isolation, and rejection of unknown sessions, plus source analysis/sync foundations, latest-content refresh and repeated-refresh deduplication, public-caption discovery, unavailable-caption fallback, timestamped review-draft persistence and deletion, state transitions, ownership, transactional source deletion and isolation, processing success/failure, persisted source-statement retrieval, complete per-video transcript cleanup, idempotent unchanged content, changed-content versioning, retry, concurrent-attempt prevention, stale-attempt recovery, and transcript validation.
 - The default SQLite files are `server/data/youtube-sync.sqlite` and `server/data/lens-conversations.sqlite`; runtime data is excluded from version control.
@@ -212,6 +214,7 @@ At this reconciliation point:
 | 21 December 2026 | Preserved transcript whitespace during validation, storage, and version matching. The processing endpoint accepts the full 200,000-character plain-text limit as one statement. | Past versions retain their saved content. | All 47 server tests passed. An HTTP round trip preserved a 200,000-character Unicode transcript. |
 | 21 December 2026 | Added source-scoped save, read, edit, and removal of pasted summaries on canonical YouTube video records. | A video stores one plain-text summary, and YouTube controls availability of its watch-page feature. | All 48 server tests passed. A temporary-database HTTP check verified save, edit, removal, validation, ownership, and review-state preservation. |
 | 21 December 2026 | Retired the separate pasted-summary API and restored inventory to canonical transcript data used by the client for summaries. | Earlier databases can retain an unused summary column for compatibility. | All 47 server tests passed. Local HTTP checks verified inventory, transcript availability, and removal of the copied-summary API. |
+| 21 December 2026 | Enabled repeatable skips for processed videos and old inventory entries, kept transcript history on skip, and restored skipped videos to review on request. | Skipping is manual, shared across source links, and blocked during active processing. | All 48 server tests and an isolated HTTP skip and restore check passed. |
 
 ## Source documents reconciled
 

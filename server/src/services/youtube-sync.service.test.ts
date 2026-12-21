@@ -514,7 +514,7 @@ test("uses keyed uploads pages to extend an existing channel beyond its public f
   );
 });
 
-test("imports public video links and resumes a saved playlist without duplicating transcripts", async (t) => {
+test("shares transcript and skip state across a standalone video and a resumed playlist", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "lens-youtube-media-import-"));
   const database = join(directory, "sync.sqlite");
   const store = new YouTubeSyncStore(database);
@@ -523,6 +523,7 @@ test("imports public video links and resumes a saved playlist without duplicatin
     await rm(directory, { recursive: true, force: true });
   });
   const pageTokens: Array<string | null> = [];
+  let sharedCaptionRequests = 0;
   const provider = new YouTubeSourceProvider({
     apiKey: "fixture-key",
     fetchImplementation: async (input) => {
@@ -535,8 +536,10 @@ test("imports public video links and resumes a saved playlist without duplicatin
           provider_name: "YouTube",
         });
       }
-      if (url.pathname === "/watch")
+      if (url.pathname === "/watch") {
+        if (url.searchParams.get("v") === "shared00001") sharedCaptionRequests++;
         return new Response("<html>No captions</html>");
+      }
       if (url.pathname.endsWith("/videos"))
         return new Response(null, { status: 403 });
       if (url.pathname.endsWith("/playlists")) {
@@ -638,6 +641,12 @@ test("imports public video links and resumes a saved playlist without duplicatin
     (await store.listSourceVideos(videoKey))[0]?.sourceStatements[0]?.text,
     "A shared transcript.",
   );
+  const [processedVideo] = await store.listSourceVideos(videoKey);
+  const captionRequestsBeforeSkip = sharedCaptionRequests;
+  const skipped = await service.changeReviewStatus("shared00001", playlistKey, "skipped");
+  assert.equal(skipped.status, "updated");
+  assert.deepEqual(skipped.video, { ...processedVideo, status: "skipped" });
+  assert.equal(sharedCaptionRequests, captionRequestsBeforeSkip);
 
   await store.close();
   const older = await service.syncUrl(playlistUrl, { older: true });
@@ -660,6 +669,12 @@ test("imports public video links and resumes a saved playlist without duplicatin
     0,
   );
   assert.deepEqual(pageTokens, [null, "NEXT"]);
+
+  assert.deepEqual((await store.listSourceVideos(videoKey))[0], { ...processedVideo, status: "skipped" });
+  const restored = await service.changeReviewStatus("shared00001", videoKey, "needs-review");
+  assert.equal(restored.status, "updated");
+  assert.deepEqual(restored.video, { ...processedVideo, status: "needs-review" });
+  assert.equal(sharedCaptionRequests, captionRequestsBeforeSkip);
 
   assert.equal((await store.deleteSource(videoKey))?.deletedVideos, 0);
   assert.equal(
