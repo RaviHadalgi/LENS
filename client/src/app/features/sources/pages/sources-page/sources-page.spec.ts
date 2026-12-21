@@ -598,71 +598,48 @@ describe('SourcesPage', () => {
     expect(apiMock.listSourceVideos).not.toHaveBeenCalled();
   });
 
-  it('groups videos into weekly pages and jumps directly to a loaded week', async () => {
+  it('keeps older weeks in the picker and jumps beyond the first five', () => {
     component.selectedSource = {
       sourceKey: 'youtube:channel-id:test',
       name: 'Test channel',
       perspective: 'YouTube channel',
-      contentCount: 3,
+      contentCount: 7,
       conceptCount: 0,
       status: 'verified',
     };
-    component.sourceVideos = [
-      {
-        videoId: 'LATEST',
-        title: 'Latest',
-        url: 'https://youtube.com/watch?v=LATEST',
-        publishedAt: '2026-11-24T12:00:00.000Z',
-        discoveredAt: null,
-        status: 'discovered',
-        currentVersionId: null,
-        processedAt: null,
-        claimCount: 0,
-        sourceStatements: [],
-      },
-      {
-        videoId: 'MIDDLE',
-        title: 'Middle',
-        url: 'https://youtube.com/watch?v=MIDDLE',
-        publishedAt: '2026-11-18T12:00:00.000Z',
-        discoveredAt: null,
-        status: 'discovered',
-        currentVersionId: null,
-        processedAt: null,
-        claimCount: 0,
-        sourceStatements: [],
-      },
-      {
-        videoId: 'FIRST',
-        title: 'First',
-        url: 'https://youtube.com/watch?v=FIRST',
-        publishedAt: '2026-11-10T12:00:00.000Z',
-        discoveredAt: null,
-        status: 'discovered',
-        currentVersionId: null,
-        processedAt: null,
-        claimCount: 0,
-        sourceStatements: [],
-      },
-    ];
+    component.sourceVideos = Array.from({ length: 7 }, (_, index) => ({
+      videoId: `VIDEO-${index}`,
+      title: `Video ${index + 1}`,
+      url: `https://youtube.com/watch?v=VIDEO-${index}`,
+      publishedAt: new Date(Date.UTC(2026, 10, 24 - index * 7, 12)).toISOString(),
+      discoveredAt: null,
+      status: 'discovered',
+      currentVersionId: null,
+      processedAt: null,
+      claimCount: 0,
+      sourceStatements: [],
+    }));
 
-    expect(component.videoWeeks).toHaveLength(3);
-    expect(component.currentVideoWeek?.videos.map((video) => video.videoId)).toEqual(['LATEST']);
-    expect(component.firstVideoDate).toBe('2026-11-10T12:00:00.000Z');
+    expect(component.videoWeeks).toHaveLength(7);
+    expect(component.currentVideoWeek?.videos[0]?.videoId).toBe('VIDEO-0');
+    expect(component.firstVideoDate).toBe('2026-10-13T12:00:00.000Z');
     expect(component.latestVideoDate).toBe('2026-11-24T12:00:00.000Z');
 
     fixture.detectChanges();
-    await fixture.whenStable();
-    const picker = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>(
-      '[aria-label="Jump to loaded video week"]',
+    const picker = (fixture.nativeElement as HTMLElement).querySelector<HTMLDetailsElement>(
+      '.week-picker',
     )!;
-    picker.selectedIndex = 2;
-    picker.dispatchEvent(new Event('change'));
+    picker.open = true;
+    const options = picker.querySelectorAll<HTMLButtonElement>('.week-options button');
+    expect(options).toHaveLength(7);
+    expect(options[0].getAttribute('aria-current')).toBe('true');
+    options[6].click();
     fixture.detectChanges();
 
-    expect(component.currentVideoWeek?.videos.map((video) => video.videoId)).toEqual(['FIRST']);
+    expect(picker.open).toBe(false);
+    expect(component.currentVideoWeek?.videos[0]?.videoId).toBe('VIDEO-6');
     expect(fixture.nativeElement.querySelector('.source-video-title').textContent.trim()).toBe(
-      'First',
+      'Video 7',
     );
     expect(apiMock.syncSource).not.toHaveBeenCalled();
   });

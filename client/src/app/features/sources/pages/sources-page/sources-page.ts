@@ -626,6 +626,25 @@ export class SourcesPage implements OnInit, OnDestroy {
     this.videoWeekError = '';
   }
 
+  positionWeekPicker(picker: HTMLDetailsElement, options: HTMLElement): void {
+    if (!picker.open) return;
+    const current = options.querySelector<HTMLElement>('[aria-current="true"]');
+    if (!current) return;
+    options.scrollTop = current.offsetTop - (options.clientHeight - current.offsetHeight) / 2;
+  }
+
+  dismissWeekPickerOnBlur(picker: HTMLDetailsElement, event: FocusEvent): void {
+    if (event.relatedTarget instanceof Node && !picker.contains(event.relatedTarget)) {
+      picker.open = false;
+    }
+  }
+
+  closeWeekPicker(picker: HTMLDetailsElement): void {
+    if (!picker.open) return;
+    picker.open = false;
+    picker.querySelector('summary')?.focus();
+  }
+
   showOlderVideoWeek(): void {
     if (this.loadingOlderVideoWeek || this.fetchingLatestSourceKey !== null) {
       return;

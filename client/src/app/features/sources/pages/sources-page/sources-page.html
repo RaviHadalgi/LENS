@@ -208,23 +208,33 @@
                 ‹ Newer week
               </app-lens-button>
               @if (weeks.length > 1) {
-                <select
-                  class="lens-select"
-                  aria-label="Jump to loaded video week"
-                  [ngModel]="currentVideoWeekIndex"
-                  (ngModelChange)="showVideoWeek($event)"
-                  [disabled]="loadingOlderVideoWeek"
+                <details
+                  #weekPicker
+                  class="week-picker"
+                  (toggle)="positionWeekPicker(weekPicker, weekOptions)"
+                  (focusout)="dismissWeekPickerOnBlur(weekPicker, $event)"
+                  (keydown.escape)="closeWeekPicker(weekPicker)"
                 >
-                  @for (week of weeks; track week.key; let index = $index) {
-                    <option [ngValue]="index">
-                      @if (week.weekStart) {
-                        Week {{ index + 1 }} · {{ week.weekStart | date: 'mediumDate' : 'UTC' }}
-                      } @else {
-                        Week {{ index + 1 }} · Date unavailable
-                      }
-                    </option>
-                  }
-                </select>
+                  <summary class="lens-select" aria-label="Jump to loaded video week">
+                    Choose week
+                    <span aria-hidden="true">⌄</span>
+                  </summary>
+                  <div #weekOptions class="week-options" role="group" aria-label="Loaded weeks">
+                    @for (week of weeks; track week.key; let index = $index) {
+                      <button
+                        type="button"
+                        [attr.aria-current]="index === currentVideoWeekIndex ? 'true' : null"
+                        [disabled]="loadingOlderVideoWeek"
+                        (click)="showVideoWeek(index); closeWeekPicker(weekPicker)"
+                      >
+                        <span>Week {{ index + 1 }}</span>
+                        <span>{{
+                          (week.weekStart | date: 'mediumDate' : 'UTC') ?? 'Date unavailable'
+                        }}</span>
+                      </button>
+                    }
+                  </div>
+                </details>
               }
               <app-lens-button
                 variant="secondary"
@@ -635,7 +645,7 @@
       <div class="source-types">
         <button
           type="button"
-          class="type-button"
+          class="source-option"
           [class.active]="selectedType === 'channel'"
           (click)="selectType('channel')"
         >
@@ -645,7 +655,7 @@
 
         <button
           type="button"
-          class="type-button"
+          class="source-option"
           [class.active]="selectedType === 'playlist'"
           (click)="selectType('playlist')"
         >
@@ -655,7 +665,7 @@
 
         <button
           type="button"
-          class="type-button"
+          class="source-option"
           [class.active]="selectedType === 'video'"
           (click)="selectType('video')"
         >
@@ -993,7 +1003,7 @@
       <div class="backfill-options">
         <button
           type="button"
-          class="backfill-option"
+          class="source-option"
           [class.active]="selectedBackfill === 'recent'"
           (click)="selectBackfill('recent')"
         >
@@ -1007,7 +1017,7 @@
 
         <button
           type="button"
-          class="backfill-option"
+          class="source-option"
           [class.active]="selectedBackfill === 'all'"
           (click)="selectBackfill('all')"
         >
