@@ -177,6 +177,7 @@ export interface SourceVideo {
   processedAt: string | null;
   claimCount: number;
   sourceStatements: SourceStatement[];
+  youtubeSummary?: string | null;
   transcriptFetchStatus?: 'available' | 'unavailable' | 'failed' | 'removed' | null;
   transcriptLanguage?: string | null;
   transcriptProvider?: string | null;
@@ -310,6 +311,13 @@ export class LensApiService {
   listSourceVideos(sourceKey: string): Observable<ListSourceVideosResponse> {
     return this.http.get<ListSourceVideosResponse>(
       `${this.baseUrl}/sources/${encodeURIComponent(sourceKey)}/videos`,
+    );
+  }
+
+  saveSourceVideoSummary(sourceKey: string, videoId: string, summary: string | null) {
+    return this.http.put<{ youtubeSummary: string | null }>(
+      `${this.baseUrl}/sources/${encodeURIComponent(sourceKey)}/videos/${encodeURIComponent(videoId)}/summary`,
+      { summary },
     );
   }
 

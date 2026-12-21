@@ -17,6 +17,7 @@ describe('SourcesPage', () => {
     syncYouTubeChannel: vi.fn(),
     syncSource: vi.fn(),
     listSourceVideos: vi.fn(),
+    saveSourceVideoSummary: vi.fn(),
     updateSourceVideoStatus: vi.fn(),
     processSourceVideo: vi.fn(),
     deleteSourceVideoTranscript: vi.fn(),
@@ -27,6 +28,7 @@ describe('SourcesPage', () => {
     apiMock.syncYouTubeChannel.mockReset();
     apiMock.syncSource.mockReset();
     apiMock.listSourceVideos.mockReset();
+    apiMock.saveSourceVideoSummary.mockReset();
     apiMock.processSourceVideo.mockReset();
     apiMock.deleteSourceVideoTranscript.mockReset();
     apiMock.deleteSource.mockReset();
@@ -490,6 +492,67 @@ describe('SourcesPage', () => {
     component.toggleTranscript('VIDEO-1');
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).not.toContain('Saved transcript statement.');
+  });
+
+  it('opens the summary editor in LENS and keeps the saved summary separate from the transcript', () => {
+    const source = {
+      sourceKey: 'youtube:video:summary',
+      name: 'YouTube video',
+      perspective: 'YouTube source',
+      contentCount: 1,
+      conceptCount: 0,
+      status: 'verified' as const,
+    };
+    const video: SourceVideo = {
+      videoId: 'summary',
+      title: 'Example video',
+      url: 'https://youtube.com/watch?v=summary',
+      publishedAt: '2026-08-30T00:00:00Z',
+      discoveredAt: null,
+      status: 'processed',
+      currentVersionId: 12,
+      processedAt: null,
+      claimCount: 1,
+      sourceStatements: [{
+        text: 'A timestamped statement',
+        context: '',
+        startSeconds: 12,
+        endSeconds: null,
+      }],
+    };
+    const summary = 'Overview\n\n  First point\n  Second point';
+    apiMock.listSourceVideos.mockReturnValue(of({ videos: [video] }));
+    apiMock.saveSourceVideoSummary.mockReturnValueOnce(of({ youtubeSummary: summary }));
+    component.selectSource(source);
+    fixture.detectChanges();
+
+    const ui = fixture.nativeElement as HTMLElement;
+    const menu = ui.querySelector<HTMLDetailsElement>('.video-menu')!;
+    menu.open = true;
+    const action = menu.querySelector<HTMLButtonElement>('[role="menuitem"]')!;
+    expect(action.textContent.trim()).toBe('Add YouTube summary');
+    action.click();
+    fixture.detectChanges();
+    expect(menu.open).toBe(false);
+    const textarea = ui.querySelector<HTMLTextAreaElement>('#youtube-summary-summary')!;
+    textarea.value = summary;
+    textarea.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    ui.querySelector<HTMLButtonElement>('.transcript-actions app-lens-button:last-child button')!
+      .click();
+    fixture.detectChanges();
+
+    expect(apiMock.saveSourceVideoSummary).toHaveBeenCalledWith(source.sourceKey, video.videoId, summary);
+    expect(ui.querySelector('#summary-panel-summary p')?.textContent).toBe(summary);
+    expect(ui.querySelector<HTMLButtonElement>('#summary-tab-summary')?.getAttribute('aria-selected'))
+      .toBe('true');
+    expect(ui.querySelector<HTMLElement>('#transcript-panel-summary')?.hidden).toBe(true);
+    ui.querySelector<HTMLButtonElement>('#transcript-tab-summary')!.click();
+    fixture.detectChanges();
+    expect(ui.querySelector<HTMLElement>('#transcript-panel-summary')?.hidden).toBe(false);
+    expect(ui.querySelector('#transcript-panel-summary .statement-timestamp')?.textContent).toBe('0:12');
+    expect(video.currentVersionId).toBe(12);
+    expect(video.claimCount).toBe(1);
   });
 
   it('fetches latest content for a saved source and refreshes its inventory', () => {

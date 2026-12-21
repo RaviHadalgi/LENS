@@ -482,7 +482,7 @@
   padding: 5px;
 }
 
-.video-menu-panel :is(button, a),
+.video-menu-panel button,
 .week-options button {
   width: 100%;
   color: #3d4652;
@@ -490,13 +490,11 @@
   cursor: pointer;
 }
 
-.video-menu-panel :is(button, a) {
-  display: block;
+.video-menu-panel button {
   padding: 9px 10px;
   border: 0;
   border-radius: 7px;
   text-align: left;
-  text-decoration: none;
 }
 
 .video-menu-panel button.danger {
@@ -563,18 +561,24 @@
 }
 
 .knowledge-tabs {
+  display: flex;
+  gap: 12px;
   border-bottom: 1px solid #edf0f3;
 }
 
 .knowledge-tabs button {
   padding: 7px 2px;
   border: 0;
-  border-bottom: 2px solid #4d4bc7;
+  border-bottom: 2px solid transparent;
   background: transparent;
   color: #3735a8;
   font: inherit;
   font-size: 11px;
   font-weight: 700;
+}
+
+.knowledge-tabs button[aria-selected='true'] {
+  border-bottom-color: #4d4bc7;
 }
 
 .transcript-provenance {

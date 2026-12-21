@@ -81,6 +81,29 @@ test("failure is persisted safely and a retry retains both attempts", async t =>
   assert.doesNotMatch(String(history[0].error), /secret-provider-token/);
 });
 
+test("stores copied summaries verbatim with the video, separately from transcript versions", async t => {
+  const { store } = await fixture(t);
+  const service = new VideoProcessingService(store, { async process() { return result; } });
+  await service.process("video-a", "source-a");
+  const [original] = await store.listSourceVideos("source-a");
+  assert.equal(original.youtubeSummary, null);
+
+  const summary = "Overview\n\n  Two points\n  – With Unicode  ";
+  assert.equal(await store.saveYouTubeSummary("video-a", "source-b", summary), false);
+  assert.equal(await store.saveYouTubeSummary("video-a", "source-a", summary), true);
+  await store.close();
+  const [withSummary] = await store.listSourceVideos("source-a");
+  assert.deepEqual(withSummary, { ...original, youtubeSummary: summary });
+
+  await store.deleteVideoTranscript("video-a", "source-a");
+  const [withoutTranscript] = await store.listSourceVideos("source-a");
+  assert.equal(withoutTranscript.youtubeSummary, summary);
+  assert.deepEqual(withoutTranscript.sourceStatements, []);
+
+  assert.equal(await store.saveYouTubeSummary("video-a", "source-a", null), true);
+  assert.equal((await store.listSourceVideos("source-a"))[0].youtubeSummary, null);
+});
+
 test("wrong ownership and missing videos never invoke the adapter or create attempts", async t => {
   const { store } = await fixture(t);
   const service = new VideoProcessingService(store, { async process() { assert.fail("Adapter must not run"); } });

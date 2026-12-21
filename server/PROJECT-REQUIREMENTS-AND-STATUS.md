@@ -41,7 +41,7 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | Backfill full channel, selected playlists, recent content, or specific videos | **Partial** | Recent import loads one page. Import history loads up to three pages and persists a continuation for later requests through Older week. A user can select a specific playlist or video by supplying its URL. Channel recent imports fall back to the Atom feed. | Add background full-history import and multi-select from a channel's playlists or uploads. |
 | Stable external identity and duplicate prevention | **Implemented** | YouTube video ID is the stable content key across channel, playlist and video sources. Overlapping sources link to a single video and reuse its review state, transcript and processing history. | Add automatic refresh of changed metadata. |
 | Source library and per-source content inventory | **Implemented** | SQLite stores source accounts, editable profiles, history continuation, canonical video records and source links. Inventory returns counts, processing information and the current draft or processed transcript for each linked video. | Add filtering, source health data and version-history browsing. |
-| Delete a source and all associated data | **Implemented** | Source deletion removes its profile, links and any videos and transcript history saved only for that source. Shared videos and their history move to a remaining source when needed. The operation is transactional. | Extend the transaction when future source-owned knowledge tables are introduced. |
+| Delete a source and all associated data | **Implemented** | Source deletion removes its profile, links and any videos, summaries, and transcript history saved only for that source. Shared video data moves to a remaining source when needed. The operation is transactional. | Extend the transaction when future source-owned knowledge tables are introduced. |
 | Delete a saved transcript and its associated processing data | **Implemented** | `DELETE /api/sources/:sourceKey/videos/:videoId/transcript` transactionally removes every processing attempt and content version plus any automatic caption draft for the owned video, records the draft as removed, and returns the retained video to `needs-review`. | Extend transcript deletion when normalized statement, claim, provenance, or embedding tables are added. |
 | Lightweight recurring monitoring | **Partial** | A saved YouTube channel can be refreshed manually through its source key. Each refresh stores last-check and last-success timestamps and returns only newly discovered videos. | Add a scheduler, configurable cadence, background execution, notifications, and failure recovery. |
 
@@ -62,6 +62,7 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | Requirement from the shared documents | Status | Current server behavior | Remaining work |
 | --- | --- | --- | --- |
 | Acquire transcripts where permitted | **Partial** | Sync and the manual move to `needs-review` check public YouTube captions. Manual review retries a lookup previously marked unavailable. Available text passes the processing limits before it is saved as a timestamped draft. Existing and explicitly deleted drafts are respected. Missing captions or upstream failure leave the video open for manual review and paste. | Add configurable provider/policy controls, retry timing and availability diagnostics, and providers for sources beyond public YouTube captions. |
+| Capture YouTube’s video summary | **Partial** | A source can save, replace, or remove one user-pasted plain-text summary per linked YouTube video. The summary shares the video's stable ID and stays separate from transcripts, processing versions, and review state. | Automatic acquisition requires a supported Ask YouTube API. |
 | Segment long-form content with timestamps | **Partial** | The API accepts one pasted block or up to 2,000 timed segments within 200,000 total text characters and validates timestamp order. | Add optional topic segmentation, segment editing, overlap/context handling, and reliable timestamps. |
 | Extract claims while preserving the original statement | **Partial** | Each submitted transcript segment becomes one verbatim source statement. Validation rejects whitespace-only text and preserves whitespace in valid text. | Add normalized claim extraction, claim boundaries, evidence type, confidence, and human review. |
 | Preserve ambiguous claims and possible interpretations | **Not implemented** | No interpretation layer exists yet. | Add ambiguity flags and separately stored possible interpretations without overwriting the original. |
@@ -109,7 +110,8 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | `POST /api/sources/youtube/sync` | Imports a channel, playlist or video after confirmation. Accepts a profile and a recent or history import mode. |
 | `GET /api/sources/:sourceKey` and `PATCH /api/sources/:sourceKey` | Reads and updates the saved source profile and display name without importing videos again. |
 | `POST /api/sources/:sourceKey/sync` | Refreshes a saved source. A body with `older: true` resumes the uploads or playlist continuation, or finds a starting point by date for older channel records. |
-| `GET /api/sources/:sourceKey/videos` | Lists a source's discovered videos, current version, processed time, source-statement count, and the current version's stored verbatim statements with context and optional timestamps. |
+| `GET /api/sources/:sourceKey/videos` | Lists a source's discovered videos, current version, processed time, source-statement count, stored verbatim statements with context and optional timestamps, and the optional user-pasted YouTube summary. |
+| `PUT /api/sources/:sourceKey/videos/:videoId/summary` | Saves or replaces the pasted summary for a linked video. Accepts `{ summary }` with nonblank text up to 12,000 characters or `null` for removal, and returns `{ youtubeSummary }`. |
 | `DELETE /api/sources/:sourceKey/videos/:videoId/transcript` | Permanently removes all saved transcript versions and processing attempts for an owned video, then returns the retained video to `needs-review`. |
 | `PATCH /api/sources/:sourceKey/videos/:videoId/status` | Applies an allowed transition to `needs-review` or `skipped`. A move to review attempts caption retrieval and returns the updated video with any saved draft. |
 | `POST /api/sources/:sourceKey/videos/:videoId/process` | Validates a supplied transcript, runs the processing adapter, and creates or reuses a content version. |
@@ -126,7 +128,7 @@ The process request is synchronous. Conversation endpoints persist the current c
 | --- | --- |
 | `source_accounts` | Platform/source identity, URL, saved profile and display name, history continuation, and sync timestamps. |
 | `source_video_links` | Additional source memberships for a video that already has a canonical record. |
-| `youtube_videos` | Stable YouTube ID, source ownership, metadata, workflow status, current content-version reference, and automatic transcript fetch state/draft metadata. |
+| `youtube_videos` | Stable YouTube ID, source ownership, metadata, workflow status, current content-version reference, automatic transcript fetch state/draft metadata, and nullable user-pasted summary text. |
 | `video_processing_attempts` | Processing ownership, state, timing, safe error, and content-version reference. |
 | `content_versions` | Immutable content hash, adapter/provider, processor version, serialized source statements, and creation state. |
 | `conversations` | Local Ask session identity, first-question title, and created/updated timestamps. |
@@ -156,6 +158,7 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 - Playlist inventory requires a working API key. Without a key, channel imports use the public recent feed and individual videos use public metadata. Keyed history imports start in batches of up to three pages and preserve continuation for Older week. Older legacy channel inventories may need a bounded search for the first older page.
 - API statistics are fetched for source analysis. Persisted API-derived inventory metadata still needs an automated refresh or expiry policy for production use.
 - Automatic acquisition depends on YouTube serving usable text for a public caption track. YouTube may list a track and return an empty response. Moving a discovered video to review retries the public lookup, and manual text is available for videos without retrievable captions.
+- The [YouTube Data API](https://developers.google.com/youtube/data/reference/rest) has no documented Ask YouTube summary endpoint. Summary capture accepts up to 12,000 characters of user-supplied plain text, with a single saved copy per video.
 - A pasted transcript is preserved as one source statement. Semantic claims and optional segment editing are future work.
 - No model is used for segmentation, perspective classification, novelty, contradiction detection, synthesis, or verification.
 - Processing runs inside the request instead of a durable background queue.
@@ -170,7 +173,7 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 ## Future enhancement order
 
 1. **Improve source management:** add a background full-history import, multi-select playlists and videos from a channel, and scheduled metadata refresh or expiry.
-2. **Harden transcript acquisition:** add configurable provider/policy controls, availability diagnostics, retry/backoff, user-requested refresh, and providers beyond public YouTube captions while retaining manual paste.
+2. **Harden transcript acquisition:** add configurable provider/policy controls, availability diagnostics, retry/backoff, user-requested refresh, and providers beyond public YouTube captions while retaining manual paste. Revisit summary acquisition when YouTube documents a supported API.
 3. **Normalize the knowledge model:** persist Segment, Claim, Provenance, Creator, Concept, Relationship, ProcessingLog, and ReviewItem records instead of relying on result JSON.
 4. **Implement semantic processing:** topic segmentation, original/normalized claim pairs, context, evidence type, perspective, confidence, ambiguity, and conservative verification.
 5. **Compare new knowledge:** retrieve relevant prior claims and classify repeat, reinforcement, refinement, new perspective, contradiction, and new concept.
@@ -185,8 +188,8 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 
 At this reconciliation point:
 
-- The server test suite passes: **47 tests**, including exact transcript whitespace, formatting-only versions, reuse of an exact legacy version, and the existing caption review flows. A temporary-database HTTP smoke test saved and read back a 200,000-character Unicode transcript verbatim as one statement.
-- After the local server restart, the existing three sources and 688 inventory items were still available. A live YouTube Data API video preview left those counts unchanged.
+- The server test suite passes: **48 tests**, including exact transcript whitespace, version reuse, caption review, and summary persistence independently of transcript versions. Temporary-database HTTP checks covered summary save, edit, removal, format and length validation, ownership, and review-state preservation.
+- After the latest local server restart, the health check passed and the library returned three sources and 738 inventory items. An earlier live YouTube Data API video preview left the inventory unchanged.
 - A live public video check reached YouTube and found three listed caption tracks. Each returned HTTP 200 with an empty body, so the check confirmed failure handling. Successful retrieval was verified with test responses.
 - Tests cover conversation creation, multi-turn append, recent-session deduplication, restart persistence, complete conversation deletion with unrelated-session isolation, and rejection of unknown sessions, plus source analysis/sync foundations, latest-content refresh and repeated-refresh deduplication, public-caption discovery, unavailable-caption fallback, timestamped review-draft persistence and deletion, state transitions, ownership, transactional source deletion and isolation, processing success/failure, persisted source-statement retrieval, complete per-video transcript cleanup, idempotent unchanged content, changed-content versioning, retry, concurrent-attempt prevention, stale-attempt recovery, and transcript validation.
 - The default SQLite files are `server/data/youtube-sync.sqlite` and `server/data/lens-conversations.sqlite`; runtime data is excluded from version control.
@@ -208,6 +211,7 @@ At this reconciliation point:
 | 21 December 2026 | Completed confirmed imports for channels, playlists and individual videos. Added saved source profile edits, resumable history, and shared video records with transactional source deletion. | Playlist import requires the key. History is loaded in batches. | Server build, all 44 tests, and an isolated Sources HTTP smoke test passed. |
 | 21 December 2026 | Added automatic caption retrieval when a video moves to `needs-review`, including a retry for previously unavailable captions. The status endpoint returns the saved draft without processing it. | Retrieval depends on public YouTube captions. Manual entry remains available. | All 46 server tests and the status endpoint smoke test passed. |
 | 21 December 2026 | Preserved transcript whitespace during validation, storage, and version matching. The processing endpoint accepts the full 200,000-character plain-text limit as one statement. | Past versions retain their saved content. | All 47 server tests passed. An HTTP round trip preserved a 200,000-character Unicode transcript. |
+| 21 December 2026 | Added source-scoped save, read, edit, and removal of pasted summaries on canonical YouTube video records. | A video stores one plain-text summary, and YouTube controls availability of its watch-page feature. | All 48 server tests passed. A temporary-database HTTP check verified save, edit, removal, validation, ownership, and review-state preservation. |
 
 ## Source documents reconciled
 

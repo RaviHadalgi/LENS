@@ -221,6 +221,40 @@ export async function listSourceVideos(
   });
 }
 
+const videoSummarySchema = z.object({
+  summary: z.string().max(12_000).refine((text) => text.trim().length > 0).nullable(),
+});
+
+export async function saveSourceVideoSummary(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  const sourceKey = req.params["sourceKey"];
+  const videoId = req.params["videoId"];
+
+  if (typeof sourceKey !== "string" || !sourceKey || typeof videoId !== "string" || !videoId) {
+    res.status(400).json({ message: "A source key and video ID are required." });
+    return;
+  }
+
+  const parsed = videoSummarySchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      message: "Provide a nonblank summary of up to 12,000 characters, or null to remove it.",
+    });
+    return;
+  }
+
+  const { summary } = parsed.data;
+  const source = await youtubeSyncStore.getSourceAccount(sourceKey);
+  if (!source || !(await youtubeSyncStore.saveYouTubeSummary(videoId, sourceKey, summary))) {
+    res.status(404).json({ message: "Video not found in this source." });
+    return;
+  }
+
+  res.status(200).json({ youtubeSummary: summary });
+}
+
 export async function deleteSourceVideoTranscript(
   req: Request,
   res: Response,
