@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import type { VideoProcessingResult } from "./video-processing.service";
 
 import type {
+  SourceProfile,
   SourceType,
   SourceStatement,
   SourceVideo,
@@ -29,6 +30,9 @@ export interface SourceAccount {
   lastSuccessfulSyncAt: string | null;
   createdAt: string;
   updatedAt: string;
+  displayName?: string | null;
+  profile?: SourceProfile | null;
+  historyCursor?: string | null;
 }
 
 export interface UpsertSourceAccountInput {
@@ -41,6 +45,9 @@ export interface UpsertSourceAccountInput {
   status: SourceAccount["status"];
   lastCheckedAt: string | null;
   lastSuccessfulSyncAt: string | null;
+  displayName?: string | null;
+  profile?: SourceProfile;
+  historyCursor?: string | null;
 }
 
 export interface DeletedSourceData {
@@ -77,6 +84,65 @@ export class YouTubeSyncStore {
     this.filePath = filePath;
   }
 
+  private videoOwner(
+    db: DatabaseSync,
+    videoId: string,
+    sourceKey: string,
+  ): string | null {
+    const row = db
+      .prepare(
+        `SELECT yv.source_key AS owner FROM youtube_videos yv
+       WHERE yv.video_id = ? AND (yv.source_key = ? OR EXISTS (
+         SELECT 1 FROM source_video_links l WHERE l.video_id = yv.video_id AND l.source_key = ?
+       ))`,
+      )
+      .get(videoId, sourceKey, sourceKey) as
+      { owner: string | null } | undefined;
+    return row?.owner ?? null;
+  }
+
+  async hasSourceVideo(videoId: string, sourceKey: string): Promise<boolean> {
+    return this.videoOwner(this.database(), videoId, sourceKey) !== null;
+  }
+
+  async saveSourceVideo(
+    sourceKey: string,
+    video: YouTubeRecentVideo,
+  ): Promise<boolean> {
+    const db = this.database();
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const alreadySaved =
+        this.videoOwner(db, video.videoId, sourceKey) !== null;
+      db.prepare(
+        `INSERT INTO youtube_videos (source_key, video_id, title, url, published_at, discovered_at, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(video_id) DO UPDATE SET
+           source_key = COALESCE(youtube_videos.source_key, excluded.source_key),
+           title = COALESCE(youtube_videos.title, excluded.title),
+           published_at = COALESCE(youtube_videos.published_at, excluded.published_at)`,
+      ).run(
+        sourceKey,
+        video.videoId,
+        video.title,
+        video.url,
+        video.publishedAt,
+        video.discoveredAt ?? null,
+        video.status ?? "discovered",
+      );
+      if (!this.videoOwner(db, video.videoId, sourceKey)) {
+        db.prepare(
+          "INSERT INTO source_video_links (source_key, video_id) VALUES (?, ?)",
+        ).run(sourceKey, video.videoId);
+      }
+      db.exec("COMMIT");
+      return !alreadySaved;
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
   async beginProcessing(
     videoId: string,
     sourceKey: string,
@@ -87,12 +153,13 @@ export class YouTubeSyncStore {
     const db = this.database();
     db.exec("BEGIN IMMEDIATE");
     try {
+      const owner = this.videoOwner(db, videoId, sourceKey);
       const video = db
         .prepare(
           "SELECT status FROM youtube_videos WHERE video_id = ? AND source_key = ?",
         )
-        .get(videoId, sourceKey) as { status: string | null } | undefined;
-      if (!video) {
+        .get(videoId, owner) as { status: string | null } | undefined;
+      if (!owner || !video) {
         db.exec("COMMIT");
         return { status: "not-found" };
       }
@@ -113,10 +180,10 @@ export class YouTubeSyncStore {
           `INSERT INTO video_processing_attempts
         (video_id, source_key, status, started_at) VALUES (?, ?, 'processing', ?)`,
         )
-        .run(videoId, sourceKey, new Date().toISOString());
+        .run(videoId, owner, new Date().toISOString());
       db.prepare(
         "UPDATE youtube_videos SET status = 'processing' WHERE video_id = ? AND source_key = ?",
-      ).run(videoId, sourceKey);
+      ).run(videoId, owner);
       db.exec("COMMIT");
       return { status: "started", attemptId: Number(inserted.lastInsertRowid) };
     } catch (error) {
@@ -258,6 +325,9 @@ export class YouTubeSyncStore {
           external_id AS externalId,
           url,
           handle,
+          display_name AS displayName,
+          profile_json AS profileJson,
+          history_cursor AS historyCursor,
           status,
           last_checked_at AS lastCheckedAt,
           last_successful_sync_at AS lastSuccessfulSyncAt,
@@ -267,9 +337,15 @@ export class YouTubeSyncStore {
         WHERE source_key = ?
       `,
       )
-      .get(sourceKey) as unknown as SourceAccount | undefined;
+      .get(sourceKey) as unknown as
+      (SourceAccount & { profileJson: string | null }) | undefined;
 
-    return row ?? null;
+    if (!row) return null;
+    const { profileJson, ...account } = row;
+    return {
+      ...account,
+      profile: profileJson ? (JSON.parse(profileJson) as SourceProfile) : null,
+    };
   }
 
   async listSourceAccounts(): Promise<Array<SourceAccount & SourceInventory>> {
@@ -283,27 +359,14 @@ export class YouTubeSyncStore {
         sa.external_id AS externalId,
         sa.url,
         sa.handle,
+        sa.display_name AS displayName,
         sa.status,
         sa.last_checked_at AS lastCheckedAt,
         sa.last_successful_sync_at AS lastSuccessfulSyncAt,
         sa.created_at AS createdAt,
         sa.updated_at AS updatedAt,
-        COUNT(yv.video_id) AS contentCount
+        (SELECT COUNT(*) FROM source_video_memberships m WHERE m.source_key = sa.source_key) AS contentCount
       FROM source_accounts sa
-      LEFT JOIN youtube_videos yv
-        ON yv.source_key = sa.source_key
-      GROUP BY
-        sa.source_key,
-        sa.platform,
-        sa.source_type,
-        sa.external_id,
-        sa.url,
-        sa.handle,
-        sa.status,
-        sa.last_checked_at,
-        sa.last_successful_sync_at,
-        sa.created_at,
-        sa.updated_at
       ORDER BY sa.updated_at DESC
       `,
       )
@@ -325,6 +388,36 @@ export class YouTubeSyncStore {
         db.exec("COMMIT");
         return null;
       }
+
+      const shared = db
+        .prepare(
+          `SELECT v.video_id AS videoId, MIN(l.source_key) AS nextOwner
+         FROM youtube_videos v JOIN source_video_links l ON l.video_id = v.video_id
+         JOIN source_accounts sa ON sa.source_key = l.source_key
+         WHERE v.source_key = ? AND l.source_key <> ?
+         GROUP BY v.video_id`,
+        )
+        .all(sourceKey, sourceKey) as unknown as Array<{
+        videoId: string;
+        nextOwner: string;
+      }>;
+      for (const { videoId, nextOwner } of shared) {
+        db.prepare(
+          "UPDATE youtube_videos SET source_key = ? WHERE video_id = ?",
+        ).run(nextOwner, videoId);
+        db.prepare(
+          "UPDATE video_processing_attempts SET source_key = ? WHERE video_id = ?",
+        ).run(nextOwner, videoId);
+        db.prepare(
+          "UPDATE content_versions SET source_key = ? WHERE video_id = ?",
+        ).run(nextOwner, videoId);
+        db.prepare(
+          "DELETE FROM source_video_links WHERE source_key = ? AND video_id = ?",
+        ).run(nextOwner, videoId);
+      }
+      db.prepare("DELETE FROM source_video_links WHERE source_key = ?").run(
+        sourceKey,
+      );
 
       const processingAttempts = db
         .prepare("DELETE FROM video_processing_attempts WHERE source_key = ?")
@@ -365,13 +458,14 @@ export class YouTubeSyncStore {
     db.exec("BEGIN IMMEDIATE");
 
     try {
+      const owner = this.videoOwner(db, videoId, sourceKey);
       const video = db
         .prepare(
           `SELECT 1 FROM youtube_videos
            WHERE video_id = ? AND source_key = ?
              AND (current_version_id IS NOT NULL OR transcript_segments_json IS NOT NULL)`,
         )
-        .get(videoId, sourceKey);
+        .get(videoId, owner);
 
       if (!video) {
         db.exec("COMMIT");
@@ -382,12 +476,12 @@ export class YouTubeSyncStore {
         .prepare(
           "DELETE FROM video_processing_attempts WHERE video_id = ? AND source_key = ?",
         )
-        .run(videoId, sourceKey);
+        .run(videoId, owner);
       const contentVersions = db
         .prepare(
           "DELETE FROM content_versions WHERE video_id = ? AND source_key = ?",
         )
-        .run(videoId, sourceKey);
+        .run(videoId, owner);
       const updatedVideo = db
         .prepare(
           `UPDATE youtube_videos
@@ -400,7 +494,7 @@ export class YouTubeSyncStore {
                transcript_fetched_at = NULL
            WHERE video_id = ? AND source_key = ?`,
         )
-        .run(videoId, sourceKey);
+        .run(videoId, owner);
 
       if (updatedVideo.changes !== 1) {
         throw new Error("Video ownership changed during transcript deletion.");
@@ -444,11 +538,14 @@ export class YouTubeSyncStore {
     sourceKey: string,
     status: "needs-review" | "skipped",
   ): Promise<"updated" | "not-found" | "conflict"> {
-    const video = this.database()
+    const db = this.database();
+    const owner = this.videoOwner(db, videoId, sourceKey);
+    if (!owner) return "not-found";
+    const video = db
       .prepare(
         "SELECT status FROM youtube_videos WHERE video_id = ? AND source_key = ?",
       )
-      .get(videoId, sourceKey) as { status: string | null } | undefined;
+      .get(videoId, owner) as { status: string | null } | undefined;
     if (!video) return "not-found";
 
     const allowed =
@@ -457,11 +554,11 @@ export class YouTubeSyncStore {
         : ["discovered", "needs-review", "failed"];
     if (!allowed.includes(video.status ?? "")) return "conflict";
 
-    const result = this.database()
+    const result = db
       .prepare(
         "UPDATE youtube_videos SET status = ? WHERE video_id = ? AND source_key = ? AND status = ?",
       )
-      .run(status, videoId, sourceKey, video.status);
+      .run(status, videoId, owner, video.status);
     return result.changes === 1 ? "updated" : "conflict";
   }
 
@@ -479,12 +576,15 @@ export class YouTubeSyncStore {
           url,
           handle,
           status,
+          display_name,
+          profile_json,
+          history_cursor,
           last_checked_at,
           last_successful_sync_at,
           created_at,
           updated_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(source_key) DO UPDATE SET
           platform = excluded.platform,
           source_type = excluded.source_type,
@@ -492,6 +592,9 @@ export class YouTubeSyncStore {
           url = excluded.url,
           handle = excluded.handle,
           status = excluded.status,
+          display_name = COALESCE(excluded.display_name, source_accounts.display_name),
+          profile_json = COALESCE(excluded.profile_json, source_accounts.profile_json),
+          history_cursor = COALESCE(excluded.history_cursor, source_accounts.history_cursor),
           last_checked_at = excluded.last_checked_at,
           last_successful_sync_at =
             excluded.last_successful_sync_at,
@@ -506,11 +609,32 @@ export class YouTubeSyncStore {
         source.url,
         source.handle,
         source.status,
+        source.displayName ?? null,
+        source.profile ? JSON.stringify(source.profile) : null,
+        source.historyCursor ?? null,
         source.lastCheckedAt,
         source.lastSuccessfulSyncAt,
         now,
         now,
       );
+  }
+
+  async updateSourceProfile(
+    sourceKey: string,
+    profile: SourceProfile,
+  ): Promise<boolean> {
+    return (
+      this.database()
+        .prepare(
+          "UPDATE source_accounts SET profile_json = ?, display_name = ?, updated_at = ? WHERE source_key = ?",
+        )
+        .run(
+          JSON.stringify(profile),
+          profile.name,
+          new Date().toISOString(),
+          sourceKey,
+        ).changes === 1
+    );
   }
 
   /*
@@ -574,11 +698,14 @@ export class YouTubeSyncStore {
   }
 
   async getOldestVideoDate(sourceKey: string): Promise<string | null> {
-    const row = this.database().prepare(
-      `SELECT published_at AS publishedAt
-       FROM youtube_videos WHERE source_key = ? AND julianday(published_at) IS NOT NULL
+    const row = this.database()
+      .prepare(
+        `SELECT published_at AS publishedAt
+       FROM youtube_videos WHERE video_id IN (SELECT video_id FROM source_video_memberships WHERE source_key = ?)
+         AND julianday(published_at) IS NOT NULL
        ORDER BY julianday(published_at) LIMIT 1`,
-    ).get(sourceKey) as { publishedAt: string } | undefined;
+      )
+      .get(sourceKey) as { publishedAt: string } | undefined;
     return row?.publishedAt ?? null;
   }
 
@@ -603,7 +730,7 @@ export class YouTubeSyncStore {
         yv.transcript_fetched_at AS transcriptFetchedAt
       FROM youtube_videos yv
       LEFT JOIN content_versions cv ON cv.id = yv.current_version_id
-      WHERE yv.source_key = ?
+      WHERE yv.video_id IN (SELECT video_id FROM source_video_memberships WHERE source_key = ?)
       ORDER BY
         yv.published_at DESC,
         yv.discovered_at DESC,
@@ -676,12 +803,14 @@ export class YouTubeSyncStore {
     videoId: string,
     sourceKey: string,
   ): Promise<StoredTranscriptFetch | null> {
-    const row = this.database()
+    const db = this.database();
+    const owner = this.videoOwner(db, videoId, sourceKey);
+    const row = db
       .prepare(
         `SELECT transcript_fetch_status AS status, status AS videoStatus
        FROM youtube_videos WHERE video_id = ? AND source_key = ?`,
       )
-      .get(videoId, sourceKey) as StoredTranscriptFetch | undefined;
+      .get(videoId, owner) as StoredTranscriptFetch | undefined;
 
     return row ?? null;
   }
@@ -693,7 +822,9 @@ export class YouTubeSyncStore {
   ): Promise<boolean> {
     const fetchedAt = new Date().toISOString();
     const available = input.status === "available" && input.segments.length > 0;
-    const result = this.database()
+    const db = this.database();
+    const owner = this.videoOwner(db, videoId, sourceKey);
+    const result = db
       .prepare(
         `UPDATE youtube_videos
        SET transcript_fetch_status = ?,
@@ -722,7 +853,7 @@ export class YouTubeSyncStore {
         fetchedAt,
         available ? 1 : 0,
         videoId,
-        sourceKey,
+        owner,
         available ? 1 : 0,
       );
 
@@ -841,6 +972,17 @@ export class YouTubeSyncStore {
     this.migrateYouTubeVideos();
 
     this.db.exec(`
+      CREATE TABLE IF NOT EXISTS source_video_links (
+        source_key TEXT NOT NULL,
+        video_id TEXT NOT NULL REFERENCES youtube_videos(video_id) ON DELETE CASCADE,
+        PRIMARY KEY (source_key, video_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_source_video_links_video ON source_video_links(video_id);
+      CREATE VIEW IF NOT EXISTS source_video_memberships AS
+        SELECT source_key, video_id FROM youtube_videos WHERE source_key IS NOT NULL
+        UNION ALL
+        SELECT source_key, video_id FROM source_video_links;
+
       CREATE TABLE IF NOT EXISTS video_processing_attempts (
         id INTEGER PRIMARY KEY,
         video_id TEXT NOT NULL,
@@ -870,6 +1012,14 @@ export class YouTubeSyncStore {
         ON video_processing_attempts(video_id, source_key, id);
     `);
 
+    const sourceColumns = this.db
+      .prepare("PRAGMA table_info(source_accounts)")
+      .all();
+    for (const name of ["display_name", "profile_json", "history_cursor"]) {
+      if (!sourceColumns.some((column) => column.name === name)) {
+        this.db.exec(`ALTER TABLE source_accounts ADD COLUMN ${name} TEXT`);
+      }
+    }
     this.migrateProcessingSchema();
     this.recoverInterruptedProcessing();
 

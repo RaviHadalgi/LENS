@@ -8,6 +8,7 @@ import type {
 import { SourceProviderRegistry } from './source-providers/source-provider-registry';
 import type { YouTubeChannelLookup } from './source-providers/source-provider';
 import { YouTubeSourceProvider } from './source-providers/youtube-source.provider';
+import { detectYouTubeMedia, isYouTubeUrl } from './source-providers/youtube-url';
 export class SourceService {
     private readonly providerRegistry: SourceProviderRegistry;
 
@@ -55,15 +56,7 @@ export class SourceService {
       };
     }
 
-    const hostname = parsedUrl.hostname.toLowerCase();
-
-    const isYouTube =
-      hostname === 'youtube.com' ||
-      hostname === 'www.youtube.com' ||
-      hostname === 'm.youtube.com' ||
-      hostname === 'youtu.be';
-
-    if (!isYouTube) {
+    if (!isYouTubeUrl(parsedUrl)) {
       return {
         platform: 'unknown',
         type: 'unknown',
@@ -169,37 +162,9 @@ export class SourceService {
     externalId: string | null;
     channelLookup: YouTubeChannelLookup;
   } {
-    const hostname = url.hostname.toLowerCase();
-
-    if (hostname === 'youtu.be') {
-      const videoId = url.pathname.replace('/', '').trim();
-
-      return {
-        type: videoId ? 'video' : 'unknown',
-        externalId: videoId || null,
-        channelLookup: null,
-      };
-    }
-
-    const playlistId = url.searchParams.get('list');
-
-    if (playlistId) {
-      return {
-        type: 'playlist',
-        externalId: playlistId,
-        channelLookup: null,
-      };
-    }
-
-    const videoId = url.searchParams.get('v');
-
-    if (videoId) {
-      return {
-        type: 'video',
-        externalId: videoId,
-        channelLookup: null,
-      };
-    }
+    const media = detectYouTubeMedia(url);
+    if (media) return media;
+    if (url.hostname === 'youtu.be') return { type: 'unknown', externalId: null, channelLookup: null };
 
     const handleMatch = url.pathname.match(
       /^\/(@[^/]+)(?:\/)?$/,

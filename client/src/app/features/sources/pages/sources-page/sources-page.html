@@ -62,12 +62,11 @@
 
                   <div class="source-stats">
                     <span>{{ source.contentCount }} items</span>
-                    <span>{{ source.conceptCount }} concepts</span>
                   </div>
 
                   <div class="source-card-footer">
                     @if (source.status === 'verified') {
-                      <app-lens-badge tone="success"> Profile verified </app-lens-badge>
+                      <app-lens-badge tone="success"> Source connected </app-lens-badge>
                     } @else {
                       <app-lens-badge tone="warning"> Profile review available </app-lens-badge>
                     }
@@ -101,7 +100,7 @@
             <p>
               {{ selectedSource.contentCount }}
               {{ selectedSource.contentCount === 1 ? 'item' : 'items' }}
-              owned by this source
+              in this source
             </p>
             @if (firstVideoDate && latestVideoDate) {
               <div class="source-date-range" aria-label="Source video date range">
@@ -116,21 +115,34 @@
               variant="secondary"
               size="small"
               type="button"
-              [loading]="fetchingLatestSourceKey === selectedSource.sourceKey"
-              [disabled]="
-                fetchingLatestSourceKey !== null &&
-                fetchingLatestSourceKey !== selectedSource.sourceKey
-              "
-              (click)="fetchLatestContent(selectedSource)"
+              (click)="editSavedSource(selectedSource)"
             >
-              Fetch latest
+              Edit profile
             </app-lens-button>
+            @if (selectedSource.sourceType !== 'video') {
+              <app-lens-button
+                variant="secondary"
+                size="small"
+                type="button"
+                [loading]="fetchingLatestSourceKey === selectedSource.sourceKey"
+                [disabled]="
+                  loadingOlderVideoWeek ||
+                  (fetchingLatestSourceKey !== null &&
+                    fetchingLatestSourceKey !== selectedSource.sourceKey)
+                "
+                (click)="fetchLatestContent(selectedSource)"
+              >
+                Fetch latest
+              </app-lens-button>
+            }
 
             <app-lens-button
               variant="danger"
               size="small"
               type="button"
-              [disabled]="fetchingLatestSourceKey === selectedSource.sourceKey"
+              [disabled]="
+                loadingOlderVideoWeek || fetchingLatestSourceKey === selectedSource.sourceKey
+              "
               (click)="openDeleteSourceConfirmation(selectedSource)"
             >
               Remove source
@@ -158,6 +170,17 @@
         } @else if (sourceVideos.length === 0) {
           <div class="source-inventory-state">
             No content has been discovered for this source yet.
+            @if (selectedSource.sourceType === 'playlist' && !olderVideoWeeksExhausted) {
+              <app-lens-button
+                variant="secondary"
+                size="small"
+                type="button"
+                [loading]="loadingOlderVideoWeek"
+                (click)="showOlderVideoWeek()"
+              >
+                Load more
+              </app-lens-button>
+            }
           </div>
         } @else if (currentVideoWeek; as videoWeek) {
           <div class="video-week-heading">
@@ -441,36 +464,37 @@
             }
           </div>
 
-          <nav class="video-week-pagination" aria-label="Video weeks">
-            <app-lens-button
-              variant="secondary"
-              size="small"
-              type="button"
-              [disabled]="currentVideoWeekIndex === 0 || loadingOlderVideoWeek"
-              (click)="showNewerVideoWeek()"
-            >
-              ‹ Newer week
-            </app-lens-button>
-            <app-lens-button
-              variant="secondary"
-              size="small"
-              type="button"
-              [disabled]="loadingOlderVideoWeek || isOlderWeekUnavailable"
-              (click)="showOlderVideoWeek()"
-            >
-              @if (loadingOlderVideoWeek) {
-                Loading from YouTube ({{ videoWeekLoadAttempt }}/3)…
-              } @else if (isOlderWeekUnavailable) {
-                No older week available
-              } @else {
-                Older week ›
-              }
-            </app-lens-button>
-          </nav>
-
-          @if (videoWeekError) {
-            <p class="video-week-error" role="alert">{{ videoWeekError }}</p>
+          @if (selectedSource.sourceType !== 'video') {
+            <nav class="video-week-pagination" aria-label="Video weeks">
+              <app-lens-button
+                variant="secondary"
+                size="small"
+                type="button"
+                [disabled]="currentVideoWeekIndex === 0 || loadingOlderVideoWeek"
+                (click)="showNewerVideoWeek()"
+              >
+                ‹ Newer week
+              </app-lens-button>
+              <app-lens-button
+                variant="secondary"
+                size="small"
+                type="button"
+                [disabled]="loadingOlderVideoWeek || isOlderWeekUnavailable"
+                (click)="showOlderVideoWeek()"
+              >
+                @if (loadingOlderVideoWeek) {
+                  Loading from YouTube ({{ videoWeekLoadAttempt }}/3)…
+                } @else if (isOlderWeekUnavailable) {
+                  No older week available
+                } @else {
+                  Older week ›
+                }
+              </app-lens-button>
+            </nav>
           }
+        }
+        @if (videoWeekError) {
+          <p class="video-week-error" role="alert">{{ videoWeekError }}</p>
         }
       </section>
     }
@@ -483,7 +507,7 @@
   <app-lens-modal
     [open]="showDeleteSource"
     title="Remove this source?"
-    description="This action permanently removes the source and everything LENS stored for it."
+    description="This permanently removes the source and data saved only for it."
     [closeOnBackdrop]="!deletingSource"
     (closed)="cancelDeleteSource()"
   >
@@ -491,8 +515,8 @@
       <div class="delete-source-warning">
         <strong>{{ sourcePendingDeletion.name }}</strong>
         <p>
-          All associated videos, transcripts, source statements, content versions, and processing
-          history will be deleted. This cannot be undone.
+          Videos and transcripts also saved in another source stay in your library. Data saved only
+          here is deleted permanently.
         </p>
       </div>
 
@@ -565,6 +589,7 @@
     [open]="showAddSource"
     [title]="modalTitle"
     [description]="modalDescription"
+    [closeOnBackdrop]="!savingSource"
     (closed)="closeAddSource()"
   >
     @if (addSourceStep === 'input') {
@@ -793,11 +818,12 @@
         <div class="edit-section-title">Source information</div>
 
         <div class="edit-grid">
-          <app-lens-form-field label="Creator name" forId="creator-name" [required]="true">
+          <app-lens-form-field label="Display name" forId="creator-name" [required]="true">
             <input
               id="creator-name"
               class="lens-input"
               type="text"
+              maxlength="160"
               [(ngModel)]="creatorProfile.name"
             />
           </app-lens-form-field>
@@ -924,7 +950,7 @@
       </div>
     }
 
-    @if (addSourceStep === 'processing') {
+    @if (addSourceStep === 'processing' && selectedType !== 'video') {
       <div class="backfill-options">
         <button
           type="button"
@@ -933,27 +959,11 @@
           (click)="selectBackfill('recent')"
         >
           <strong>Recent content</strong>
-          <span>Start with recent uploads.</span>
-        </button>
-
-        <button
-          type="button"
-          class="backfill-option"
-          [class.active]="selectedBackfill === 'playlists'"
-          (click)="selectBackfill('playlists')"
-        >
-          <strong>Selected playlists</strong>
-          <span>Choose the series you care about.</span>
-        </button>
-
-        <button
-          type="button"
-          class="backfill-option"
-          [class.active]="selectedBackfill === 'selected'"
-          (click)="selectBackfill('selected')"
-        >
-          <strong>Selected content</strong>
-          <span>Choose specific videos or episodes.</span>
+          <span>{{
+            selectedType === 'playlist'
+              ? 'Start with the first playlist page.'
+              : 'Start with recent channel uploads.'
+          }}</span>
         </button>
 
         <button
@@ -962,8 +972,8 @@
           [class.active]="selectedBackfill === 'all'"
           (click)="selectBackfill('all')"
         >
-          <strong>Entire available history</strong>
-          <span>Build the broadest source knowledge base.</span>
+          <strong>Import history</strong>
+          <span>Load a larger batch with the YouTube API. Use Older week to continue.</span>
         </button>
       </div>
 
@@ -971,6 +981,10 @@
         <strong>No media downloads.</strong>
         LENS stores source links, metadata and extracted knowledge.
       </div>
+    }
+
+    @if (analysisError && (addSourceStep === 'processing' || addSourceStep === 'editing')) {
+      <p class="transcript-error" role="alert">{{ analysisError }}</p>
     }
 
     <div lens-modal-footer>
@@ -1016,22 +1030,43 @@
       }
 
       @if (addSourceStep === 'editing' && creatorProfile) {
-        <app-lens-button variant="secondary" type="button" (click)="cancelProfileEdits()">
+        <app-lens-button
+          variant="secondary"
+          type="button"
+          [disabled]="savingSource"
+          (click)="cancelProfileEdits()"
+        >
           Cancel
         </app-lens-button>
 
-        <app-lens-button variant="primary" type="button" (click)="saveProfileEdits()">
+        <app-lens-button
+          variant="primary"
+          type="button"
+          [disabled]="!creatorProfile.name.trim()"
+          [loading]="savingSource"
+          (click)="saveProfileEdits()"
+        >
           Save changes
         </app-lens-button>
       }
 
       @if (addSourceStep === 'processing') {
-        <app-lens-button variant="secondary" type="button" (click)="addSourceStep = 'profile'">
+        <app-lens-button
+          variant="secondary"
+          type="button"
+          [disabled]="savingSource"
+          (click)="addSourceStep = 'profile'"
+        >
           Back
         </app-lens-button>
 
-        <app-lens-button variant="primary" type="button" (click)="startProcessing()">
-          Start learning
+        <app-lens-button
+          variant="primary"
+          type="button"
+          [loading]="savingSource"
+          (click)="startProcessing()"
+        >
+          Save source
         </app-lens-button>
       }
     </div>

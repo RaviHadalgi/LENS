@@ -70,6 +70,15 @@ export class SourceProviderRegistry {
     return provider.resolveChannel(source);
   }
 
+  getPlaylistVideos(
+    playlistId: string,
+    options: YouTubeSyncOptions,
+  ): Promise<YouTubeSyncResult> | undefined {
+    return this.providers
+      .find((provider) => provider.platform === "youtube")
+      ?.getPlaylistVideos?.(playlistId, options);
+  }
+
   getTranscript(
     platform: DetectedSource["platform"],
     videoId: string,

@@ -230,7 +230,7 @@ export class YouTubeSourceProvider implements SourceProvider {
           ? supplied
           : await this.dataApi.getChannel(source);
       const uploads =
-        channel && (await this.dataApi.getUploads(channel, options?.olderThan));
+        channel && (await this.dataApi.getUploads(channel, options));
       if (uploads) {
         return {
           status: "completed",
@@ -240,7 +240,8 @@ export class YouTubeSourceProvider implements SourceProvider {
           feedUrl,
           videos: uploads.videos,
           discoveryMethod: "data-api",
-          historyExhausted: options?.olderThan ? uploads.exhausted : undefined,
+          nextPageToken: uploads.nextPageToken,
+          historyExhausted: uploads.nextPageToken === "",
           message: uploads.videos.length
             ? null
             : "YouTube returned no matching uploads.",
@@ -257,7 +258,7 @@ export class YouTubeSourceProvider implements SourceProvider {
       );
     }
 
-    const olderThan = options?.olderThan;
+    const olderThan = options?.fallbackOlderThan ?? options?.olderThan;
     const videos = entries
       .filter(
         (entry) =>
@@ -274,9 +275,38 @@ export class YouTubeSourceProvider implements SourceProvider {
       channelUrl: source.url,
       feedUrl,
       videos,
-      message: videos.length
-        ? null
-        : "The channel feed returned no video entries.",
+      message:
+        options?.backfill === "all"
+          ? "Only recent uploads were available through the public feed. A working YouTube API key is needed for older history."
+          : videos.length
+            ? null
+            : "The channel feed returned no video entries.",
+    };
+  }
+
+  async getPlaylistVideos(
+    playlistId: string,
+    options: YouTubeSyncOptions,
+  ): Promise<YouTubeSyncResult> {
+    const url = `https://www.youtube.com/playlist?list=${encodeURIComponent(playlistId)}`;
+    const uploads = await this.dataApi?.getPlaylistItems(playlistId, options);
+    if (!uploads) {
+      return this.failedSync(
+        url,
+        "YouTube did not provide playlist items. Check the server API key and use an accessible playlist.",
+      );
+    }
+    return {
+      status: "completed",
+      channelId: null,
+      handle: null,
+      channelUrl: url,
+      feedUrl: null,
+      videos: uploads.videos,
+      discoveryMethod: "data-api",
+      nextPageToken: uploads.nextPageToken,
+      historyExhausted: uploads.nextPageToken === "",
+      message: null,
     };
   }
 

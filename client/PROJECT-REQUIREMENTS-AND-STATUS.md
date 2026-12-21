@@ -34,13 +34,13 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 
 | Requirement from the shared documents | Status | Current client behavior | Remaining work |
 | --- | --- | --- | --- |
-| Add a YouTube channel, playlist, or video by URL | **Partial** | The add-source modal accepts a URL and calls the analysis API. The UI recognizes channel, playlist, and video types. | Implement saved inventory/sync flows for playlist and direct-video sources; current processing start is channel-oriented. |
+| Add a YouTube channel, playlist, or video by URL | **Implemented** | The modal previews supported YouTube URLs. Save source imports a channel, a playlist, or one video and opens its inventory. Playlists require a working server API key. | Add additional source platforms. |
 | Show source metadata before processing | **Implemented** | The analysis step shows a conservative creator draft and the available source metadata. With a server API key, it also shows YouTube's channel statistics or public video and playlist details when provided. | Add source identity corrections and display more of the available metadata where useful. |
-| Review and edit creator identity without fabricated credentials | **Partial** | The profile step uses public metadata, marks identity for review, and avoids inventing biography or credentials. Editable profile controls exist. | Persist edits to the server, store evidence, distinguish self-claims from independent evidence, and support later correction. |
-| Choose full channel, playlists, recent videos, or selected videos | **Partial** | Backfill choices are represented in the add-source interface. Saved channels support older upload requests through the Data API when configured. | Connect each choice in the add-source modal to a distinct ingestion request. |
+| Review and edit creator identity without fabricated credentials | **Partial** | The profile step uses public metadata and marks identity for review. Profile changes and personal notes save with the source and can be reopened and changed with Edit profile. | Store evidence for individual profile fields and verify credentials independently. |
+| Choose full channel, playlists, recent videos, or selected videos | **Partial** | Add a specific playlist or video by its URL. A channel or playlist can start with one page or import a larger history batch. Older week continues from the saved position. | Add multi-select from a channel and a background import for its full history. |
 | Save a source library | **Implemented** | The Sources page loads persisted source accounts from the server and displays source type, state, inventory size, and sync details. | Add search/filter, optional archive, health indicators, and source settings. |
-| Fetch latest content from a saved source without duplicates | **Implemented** | A selected source has a Fetch latest action. It refreshes the saved source through its source key, reloads the inventory, updates the item count, prevents overlapping refreshes, returns to the newest week, and reports whether new content was added or the source was already current. Server-side stable-ID handling prevents duplicates. | Add scheduled refresh, notification preferences, and refresh support for future playlist/direct-video sources. |
-| Delete a source with explicit confirmation | **Implemented** | A selected source has a Remove source action. A modal explains that associated content and history will be deleted; Cancel/close leaves the source unchanged, while Remove calls the deletion API and clears the deleted source from the interface. Server errors keep the source and modal available for retry. | Extend the warning text if future source-owned data categories are added. |
+| Fetch latest content from a saved source without duplicates | **Implemented** | Fetch latest refreshes a channel or playlist, reloads the inventory and reports new links. Overlapping sources share video and transcript data. A standalone video has a single-item inventory. | Add scheduled refresh and notification preferences. |
+| Delete a source with explicit confirmation | **Implemented** | Remove source requires confirmation and explains that data saved only for this source is deleted. Items saved under another source stay available. Server errors keep the source and modal available for retry. | Extend the warning text if future source-owned data categories are added. |
 | Show per-source content inventory, saved transcripts, and processing status | **Implemented** | Selecting a source shows its first/latest loaded video dates and newest-first Monday-to-Sunday pages. Older week requests earlier uploads and retries up to three times when needed. It stops when the Data API confirms the end. Loaded weeks stay accessible. Automatic captions appear with timestamps and stay in `needs-review` until approval. | Add durable continuation for large channels, sorting choices, richer failure details, processing history, prior-version browsing, personal notes, generated summaries, and individual statement/timestamp editing. |
 | Support discovered, processing, processed, skipped, needs-review, and failed states | **Implemented** | The inventory renders the persisted workflow state and exposes allowed review/skip/process/retry actions. It does not let the user manually mark an item processed. | Add a queued state and background progress/notification experience. |
 | Retry failed processing | **Implemented** | Failed items can be retried through the transcript-processing flow. | Add retry explanation, attempt history, and policy/limit feedback. |
@@ -110,17 +110,17 @@ The root route redirects to `/ask`, and unknown routes also redirect to `/ask`.
 1. Open the add-source modal and enter a YouTube URL.
 2. Analyze the URL through the local server and display available metadata.
 3. Review the conservative creator/source identity draft.
-4. For a supported channel, start sync and display discovered/reused content.
+4. Save a standalone video, or choose recent content or a larger history import for a channel or playlist. The saved source opens with its loaded inventory.
 5. Load persisted sources and select one to view its video inventory.
 6. Read the first/latest loaded video dates and browse Monday-to-Sunday pages, with the newest week first and videos ordered newest first inside each week.
 7. Choose Older week or Newer week. Loaded weeks switch immediately. Beyond the oldest loaded week, LENS requests older uploads and stops at the end of the keyed uploads playlist or after up to three attempts.
 8. Choose Fetch latest to discover missing recent YouTube videos, refresh the inventory, return to the newest week, and receive an added/already-current message without duplicates.
-9. During source sync, let LENS try public YouTube captions. When captions exist, show timestamped draft statements, label them for review, and keep the video in `needs-review`.
+9. Use Edit profile to update the display name and saved profile notes. During source sync, LENS tries public YouTube captions and keeps any resulting draft in `needs-review`.
 10. Choose Review transcript to inspect or edit the preloaded automatic text, then approve it. If captions are unavailable, paste transcript text manually; blank lines create separate source statements.
 11. Approving unchanged automatic text preserves its language and timestamps. Editing or manually pasting text saves the reviewed wording without fabricated timestamps. A temporary toast confirms processing.
 12. Expand Knowledge and use the Transcript tab to inspect automatic review drafts or processed statements separately from future personal notes, with provenance, version where applicable, and timestamp links to the original source moment.
 13. Choose Delete from the overflow menu, review the permanent-deletion warning, and either cancel or remove all transcript versions and processing history while retaining the source and video.
-14. Choose Remove source, review the separate permanent-deletion warning, and either cancel without changes or confirm removal of the source and all associated data.
+14. Choose Remove source and confirm to delete the source and data saved only there. Content linked from another source stays available.
 
 ### Working Ask presentation
 
@@ -140,10 +140,8 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 
 - Ask calls the server to persist and restore conversation history, but it does not search source knowledge or generate grounded answers.
 - Only Ask and Sources are routable. Knowledge, Review, Compare, Life, and Settings remain navigation placeholders.
-- Playlist and video URLs can be analyzed, but the end-to-end save/process flow is currently built around channel sync.
-- Backfill selection is visual only; it does not yet change the server ingestion strategy.
-- Without a usable server key, weekly paging beyond saved videos depends on YouTube's recent public feed. With a key, the server scans a bounded number of older uploads pages per request.
-- Creator profile edits are not persisted.
+- Playlist import requires a working server API key. Without a usable key, channel history depends on YouTube's recent public feed and standalone video metadata falls back to public oEmbed.
+- History loads in batches. A user continues through Older week. The modal does not list a channel's videos or playlists for bulk selection.
 - Automatic retrieval is limited to caption tracks exposed on the public YouTube video page. Videos without public captions require manual text, and edited/manual text does not yet capture timestamps.
 - Current saved statements and basic context can be browsed, replaced as a complete transcript, or deleted. Individual statement/timestamp editing, rich provenance, attempt history, prior-version browsing, and version comparisons are not yet available. Summary, My Notes, and Version History controls are hidden because no supported data or API exists for them yet.
 - There is no claim/concept editor, ambiguity review, novelty/contradiction display, or confidence/verification workflow.
@@ -155,8 +153,8 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 
 ## Future enhancement order
 
-1. **Complete source setup:** persist creator edits, make backfill choices functional, and add playlist/direct-video flows with clear unsupported/error states.
-2. **Extend YouTube archive paging:** persist the uploads continuation for large channels and expose more specific quota and history-limit feedback.
+1. **Improve source setup:** add multi-select for channel playlists or videos, a searchable source list, and provenance for reviewed profile fields.
+2. **Extend YouTube archive imports:** add a background full-history option and more specific quota and history-limit feedback.
 3. **Improve transcript work:** add configurable caption-provider policy, user-requested refresh, availability/retry diagnostics, timestamp-aware editing, individual segment controls, generated summaries, and personal notes stored separately from source statements.
 4. **Expose processing evidence:** add views for statements, normalized claims, provenance, attempts, versions, failures, changed-content diffs, and supported version-history actions.
 5. **Build the Review page:** combine source identity, failed content, uncertain claims, conflicts, and missing evidence into one actionable queue.
@@ -172,9 +170,9 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 
 At this reconciliation point:
 
-- The client test suite passes: **50 tests**.
+- The client test suite passes: **52 tests**, including import mode selection, standalone video import, saved profile updates, and weekly navigation.
 - The Angular production build passes.
-- The production bundle is approximately **431.08 kB raw** and **107.86 kB estimated transfer** at the latest verification.
+- The production bundle is approximately **434.83 kB raw** and **108.47 kB estimated transfer** at the latest verification.
 - The Sources page stylesheet is below the configured 12 kB warning threshold; the maximum style error limit remains 16 kB.
 - Tests cover conversation API calls including deletion, Recent loading, active-session restoration, turn saving, Recent reordering, deletion state cleanup, and rejection of stale load/save responses after New chat, plus Sources interactions including inventory loading, automatic transcript preloading, review-state retention, timestamp-preserving approval, manual transcript fallback, compact knowledge-card behavior, timestamp links, latest-content refresh, newest-first weekly grouping, first/latest date boundaries, lazy older-week success after retry, three-attempt failure, navigation among loaded weeks after a later fetch failure, status actions, processing toasts, transcript deletion cleanup, source deletion confirmation/cancellation, and successful removal.
 
@@ -193,6 +191,7 @@ At this reconciliation point:
 | 24 November 2026 | Fixed weekly navigation after an unavailable third week: a failed next-page fetch now disables remote loading only at the oldest loaded page, while the first and second loaded weeks remain navigable in both directions. | Loaded page access is reliable after the three-attempt error. The public-feed archive limitation remains unchanged. | All 48 client tests passed, including the two-loaded-weeks regression; the Angular production build passed at 423.68 kB raw without warnings. |
 | 1 December 2026 | Added the automatic transcript review flow. Public YouTube captions are displayed as timestamped draft statements, preload into Review transcript, and keep the video in `needs-review` until approval; unchanged approval preserves language/timestamps, while edits and manual fallback save reviewed text. | Automatic acquisition is limited to public caption tracks. Provider controls, explicit refresh/retry diagnostics, speech-to-text, and timestamp-aware editing remain future work. | All 50 client tests and all 39 server tests passed; the Angular production build passed at 424.87 kB raw without warnings. |
 | 21 December 2026 | Displayed richer YouTube source details when available and connected Older week to earlier channel uploads. Loaded weeks remain available when the archive ends. | Unkeyed history depends on the public Atom feed, and very large archives can exceed the keyed scan limit. | All 50 client tests and the Angular production build passed. |
+| 21 December 2026 | Connected confirmed channel, playlist and video imports to saved inventories, enabled real recent/history choices and editable saved profiles, and updated deletion copy for shared videos. | Playlist import needs the server key. History imports continue in batches and bulk selection is pending. | All 52 client tests and the Angular production build passed. |
 
 ## Source documents reconciled
 

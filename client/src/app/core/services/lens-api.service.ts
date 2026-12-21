@@ -3,6 +3,20 @@ import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
 export type SourceType = 'channel' | 'playlist' | 'video';
+export type SourceBackfill = 'recent' | 'all';
+
+export interface SourceProfile {
+  name: string;
+  selfDescription: string;
+  education: string;
+  professionalExperience: string;
+  relevantExpertise: string;
+  perspective: string;
+  evidenceStyle: string;
+  userPerspective: string;
+  userRelevantFor: string;
+  userNotes: string;
+}
 
 export type ConversationMode = 'all' | 'related' | 'deep';
 
@@ -94,7 +108,8 @@ export interface AnalyzeSourceResponse {
 
 export interface YouTubeSyncResponse {
   platform: 'youtube';
-  type: 'channel';
+  type: SourceType;
+  sourceKey?: string;
   url: string;
   channelId: string | null;
   handle: string | null;
@@ -138,6 +153,8 @@ export interface SourceAccount {
   sourceKey: string;
   platform: 'youtube';
   sourceType: SourceType;
+  displayName?: string | null;
+  profile?: SourceProfile | null;
   externalId: string;
   url: string;
   handle: string | null;
@@ -247,8 +264,30 @@ export class LensApiService {
     return this.http.post<AnalyzeSourceResponse>(`${this.baseUrl}/sources/analyze`, { url });
   }
 
-  syncYouTubeChannel(url: string): Observable<YouTubeSyncResponse> {
-    return this.http.post<YouTubeSyncResponse>(`${this.baseUrl}/sources/youtube/sync`, { url });
+  syncYouTubeChannel(
+    url: string,
+    options?: { backfill?: SourceBackfill; profile?: SourceProfile },
+  ): Observable<YouTubeSyncResponse> {
+    return this.http.post<YouTubeSyncResponse>(`${this.baseUrl}/sources/youtube/sync`, {
+      url,
+      ...options,
+    });
+  }
+
+  getSource(sourceKey: string): Observable<{ source: SourceAccount }> {
+    return this.http.get<{ source: SourceAccount }>(
+      `${this.baseUrl}/sources/${encodeURIComponent(sourceKey)}`,
+    );
+  }
+
+  updateSourceProfile(
+    sourceKey: string,
+    profile: SourceProfile,
+  ): Observable<{ sourceKey: string; profile: SourceProfile }> {
+    return this.http.patch<{ sourceKey: string; profile: SourceProfile }>(
+      `${this.baseUrl}/sources/${encodeURIComponent(sourceKey)}`,
+      { profile },
+    );
   }
 
   syncSource(sourceKey: string, older = false): Observable<YouTubeSyncResponse> {

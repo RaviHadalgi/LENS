@@ -2,6 +2,7 @@ import type {
   ChannelMetadata,
   SourceMetadata,
   SourceMetadataStatus,
+  SourceBackfill,
   SourceType,
   YouTubeRecentVideo,
 } from "../../models/source.model";
@@ -37,12 +38,16 @@ export interface YouTubeSyncResult {
   videos: YouTubeRecentVideo[];
   discoveryMethod?: "data-api";
   historyExhausted?: boolean;
+  nextPageToken?: string;
   message: string | null;
 }
 
 export interface YouTubeSyncOptions {
   olderThan?: string;
+  fallbackOlderThan?: string;
   channel?: ChannelMetadata | null;
+  pageToken?: string;
+  backfill?: SourceBackfill;
 }
 
 export interface YouTubeTranscriptSegment {
@@ -85,6 +90,11 @@ export interface SourceProvider {
     source: DetectedSource,
     state: import("../../models/source.model").YouTubeSyncState | null,
     options?: YouTubeSyncOptions,
+  ): Promise<YouTubeSyncResult>;
+
+  getPlaylistVideos?(
+    playlistId: string,
+    options: YouTubeSyncOptions,
   ): Promise<YouTubeSyncResult>;
 
   getTranscript?(videoId: string): Promise<YouTubeTranscriptResult>;

@@ -408,6 +408,164 @@ test("uses keyed uploads pages to extend an existing channel beyond its public f
   );
 });
 
+test("imports public video links and resumes a saved playlist without duplicating transcripts", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "lens-youtube-media-import-"));
+  const database = join(directory, "sync.sqlite");
+  const store = new YouTubeSyncStore(database);
+  t.after(async () => {
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  const pageTokens: Array<string | null> = [];
+  const provider = new YouTubeSourceProvider({
+    apiKey: "fixture-key",
+    fetchImplementation: async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/oembed") {
+        return Response.json({
+          title: "Shared video",
+          author_name: "Creator",
+          author_url: "https://www.youtube.com/@test",
+          provider_name: "YouTube",
+        });
+      }
+      if (url.pathname === "/watch")
+        return new Response("<html>No captions</html>");
+      if (url.pathname.endsWith("/videos"))
+        return new Response(null, { status: 403 });
+      if (url.pathname.endsWith("/playlists")) {
+        return Response.json({
+          items: [
+            {
+              snippet: {
+                title: "Playlist",
+                channelId: "UCtest",
+                channelTitle: "Creator",
+              },
+            },
+          ],
+        });
+      }
+      assert.equal(url.pathname, "/youtube/v3/playlistItems");
+      const token = url.searchParams.get("pageToken");
+      pageTokens.push(token);
+      return Response.json({
+        items: [
+          {
+            snippet: { title: token ? "Older video" : "Shared video" },
+            contentDetails: {
+              videoId: token ? "older000001" : "shared00001",
+              videoPublishedAt: token
+                ? "2026-11-10T00:00:00Z"
+                : "2026-11-24T00:00:00Z",
+            },
+          },
+        ],
+        ...(token ? {} : { nextPageToken: "NEXT" }),
+      });
+    },
+  });
+  const service = new YouTubeSyncService(store, [provider]);
+  const videoKey = "youtube:video:shared00001";
+  const playlistKey = "youtube:playlist:PLtest";
+  const playlistUrl = "https://www.youtube.com/playlist?list=PLtest";
+
+  assert.equal(
+    (await service.syncUrl("https://youtu.be/shared00001")).sourceKey,
+    videoKey,
+  );
+  assert.equal(
+    (await service.syncUrl("https://www.youtube.com/shorts/shared00001"))
+      .newVideos.length,
+    0,
+  );
+  assert.equal((await service.syncUrl(playlistUrl)).sourceKey, playlistKey);
+  assert.deepEqual(pageTokens, [null]);
+  assert.equal(
+    (await store.getSourceAccount(playlistKey))?.displayName,
+    "Playlist",
+  );
+  assert.equal(
+    (await store.getSourceAccount(playlistKey))?.historyCursor,
+    "NEXT",
+  );
+  const profile = {
+    name: "Renamed playlist",
+    userNotes: "Keep this reference.",
+    selfDescription: "",
+    education: "",
+    professionalExperience: "",
+    relevantExpertise: "",
+    perspective: "",
+    evidenceStyle: "",
+    userPerspective: "",
+    userRelevantFor: "",
+  };
+  assert.equal(await store.updateSourceProfile(playlistKey, profile), true);
+  assert.equal(
+    (await store.listSourceVideos(playlistKey))[0]?.videoId,
+    "shared00001",
+  );
+
+  assert.equal(
+    await store.transitionVideoStatus(
+      "shared00001",
+      playlistKey,
+      "needs-review",
+    ),
+    "updated",
+  );
+  const processor = new VideoProcessingService(
+    store,
+    new TranscriptProcessingAdapter({
+      language: "en",
+      segments: [
+        { text: "A shared transcript.", startSeconds: null, endSeconds: null },
+      ],
+    }),
+  );
+  assert.equal(
+    (await processor.process("shared00001", playlistKey)).status,
+    "processed",
+  );
+  assert.equal(
+    (await store.listSourceVideos(videoKey))[0]?.sourceStatements[0]?.text,
+    "A shared transcript.",
+  );
+
+  await store.close();
+  const older = await service.syncUrl(playlistUrl, { older: true });
+  assert.equal(older.historyExhausted, true);
+  assert.deepEqual(pageTokens, [null, "NEXT"]);
+  assert.deepEqual(
+    (await store.getSourceAccount(playlistKey))?.profile,
+    profile,
+  );
+  assert.equal(
+    (await store.getSourceAccount(playlistKey))?.displayName,
+    profile.name,
+  );
+  assert.deepEqual(
+    older.newVideos.map((video) => video.videoId),
+    ["older000001"],
+  );
+  assert.equal(
+    (await service.syncUrl(playlistUrl, { older: true })).newVideos.length,
+    0,
+  );
+  assert.deepEqual(pageTokens, [null, "NEXT"]);
+
+  assert.equal((await store.deleteSource(videoKey))?.deletedVideos, 0);
+  assert.equal(
+    (await store.listSourceVideos(playlistKey)).find(
+      (video) => video.videoId === "shared00001",
+    )?.sourceStatements[0]?.text,
+    "A shared transcript.",
+  );
+  assert.equal((await store.deleteSource(playlistKey))?.deletedVideos, 2);
+  assert.equal(await store.getVideo("shared00001"), null);
+});
+
 test("reports content inventory only for videos owned by each source", async () => {
   const directory = await mkdtemp(join(tmpdir(), "lens-youtube-inventory-"));
   const databasePath = join(directory, "sync.sqlite");

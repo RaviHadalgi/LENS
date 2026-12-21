@@ -21,6 +21,8 @@ import { LensApiService } from '../../../../core/services/lens-api.service';
 
 import type {
   SourceType,
+  SourceBackfill,
+  SourceProfile,
   AnalyzeSourceResponse,
   SourceStatement,
   SourceVideo,
@@ -33,6 +35,7 @@ type IdentityStatus = 'high-confidence' | 'needs-review';
 interface Source {
   sourceKey: string;
   name: string;
+  sourceType?: SourceType;
   perspective: string;
   contentCount: number;
   conceptCount: number;
@@ -46,25 +49,12 @@ interface VideoWeek {
   videos: SourceVideo[];
 }
 
-interface CreatorProfile {
-  name: string;
+interface CreatorProfile extends SourceProfile {
   sourceType: SourceType;
   sourceUrl: string;
   avatarUrl: string | null;
   youtubeDetails?: AnalyzeSourceResponse['metadata'];
   youtubeChannel?: AnalyzeSourceResponse['channel'];
-
-  selfDescription: string;
-  education: string;
-  professionalExperience: string;
-
-  relevantExpertise: string;
-  perspective: string;
-  evidenceStyle: string;
-
-  userPerspective: string;
-  userRelevantFor: string;
-  userNotes: string;
 
   identityStatus: IdentityStatus;
 }
@@ -113,7 +103,10 @@ export class SourcesPage implements OnInit, OnDestroy {
   deletingTranscript = false;
   deleteTranscriptError = '';
 
-  selectedBackfill: 'recent' | 'playlists' | 'all' | 'selected' = 'recent';
+  selectedBackfill: SourceBackfill = 'recent';
+  savingSource = false;
+  editingSourceKey: string | null = null;
+  private originalProfile: CreatorProfile | null = null;
 
   creatorProfile: CreatorProfile | null = null;
 
@@ -456,7 +449,7 @@ export class SourcesPage implements OnInit, OnDestroy {
     });
   }
 
-  private loadSources(): void {
+  private loadSources(selectSourceKey?: string, importMessage?: string | null): void {
     this.sourcesLoading = true;
     this.sourcesError = '';
 
@@ -464,14 +457,24 @@ export class SourcesPage implements OnInit, OnDestroy {
       next: (result) => {
         this.sources = result.sources.map((source) => ({
           sourceKey: source.sourceKey,
-          name: source.handle?.replace(/^@/, '') || source.externalId,
-          perspective: 'YouTube source',
+          name:
+            source.displayName ||
+            source.handle?.replace(/^@/, '') ||
+            source.externalId ||
+            source.url,
+          sourceType: source.sourceType,
+          perspective: `YouTube ${source.sourceType}`,
           contentCount: source.contentCount,
           conceptCount: 0,
           status: source.status === 'active' ? 'verified' : 'review',
         }));
 
         this.sourcesLoading = false;
+        const selected = this.sources.find((source) => source.sourceKey === selectSourceKey);
+        if (selected) {
+          this.selectSource(selected);
+          if (importMessage) this.fetchLatestMessage = importMessage;
+        }
         this.changeDetector.detectChanges();
       },
 
@@ -618,7 +621,7 @@ export class SourcesPage implements OnInit, OnDestroy {
   }
 
   showOlderVideoWeek(): void {
-    if (this.loadingOlderVideoWeek) {
+    if (this.loadingOlderVideoWeek || this.fetchingLatestSourceKey !== null) {
       return;
     }
 
@@ -633,9 +636,9 @@ export class SourcesPage implements OnInit, OnDestroy {
     }
 
     const source = this.selectedSource;
-    const anchorWeek = this.currentVideoWeek?.key;
+    const anchorWeek = this.currentVideoWeek?.key ?? null;
 
-    if (!source || !anchorWeek) {
+    if (!source || source.sourceType === 'video') {
       return;
     }
 
@@ -645,7 +648,11 @@ export class SourcesPage implements OnInit, OnDestroy {
     this.loadMissingOlderVideoWeek(source.sourceKey, anchorWeek, 1);
   }
 
-  private loadMissingOlderVideoWeek(sourceKey: string, anchorWeek: string, attempt: number): void {
+  private loadMissingOlderVideoWeek(
+    sourceKey: string,
+    anchorWeek: string | null,
+    attempt: number,
+  ): void {
     this.videoWeekLoadAttempt = attempt;
     this.api
       .syncSource(sourceKey, true)
@@ -667,7 +674,10 @@ export class SourcesPage implements OnInit, OnDestroy {
           this.olderVideoWeeksExhausted = historyExhausted === true;
           const anchorIndex = this.videoWeeks.findIndex((week) => week.key === anchorWeek);
 
-          if (anchorIndex >= 0 && anchorIndex < this.videoWeeks.length - 1) {
+          if (
+            (anchorIndex >= 0 || anchorWeek === null) &&
+            anchorIndex < this.videoWeeks.length - 1
+          ) {
             this.currentVideoWeekIndex = anchorIndex + 1;
             this.loadingOlderVideoWeek = false;
             this.videoWeekLoadAttempt = 0;
@@ -686,7 +696,10 @@ export class SourcesPage implements OnInit, OnDestroy {
             return;
           }
 
-          this.finishOlderWeekFailure('YouTube did not provide an older week after 3 attempts.');
+          this.finishOlderWeekFailure(
+            'YouTube did not provide an older week after 3 attempts.',
+            historyExhausted !== false,
+          );
         },
         error: () => {
           if (this.selectedSource?.sourceKey !== sourceKey) {
@@ -705,10 +718,10 @@ export class SourcesPage implements OnInit, OnDestroy {
       });
   }
 
-  private finishOlderWeekFailure(message: string): void {
+  private finishOlderWeekFailure(message: string, exhausted = true): void {
     this.loadingOlderVideoWeek = false;
     this.videoWeekLoadAttempt = 0;
-    this.olderVideoWeeksExhausted = true;
+    this.olderVideoWeeksExhausted = exhausted;
     this.videoWeekError = message;
     this.changeDetector.detectChanges();
   }
@@ -876,15 +889,20 @@ export class SourcesPage implements OnInit, OnDestroy {
     this.addSourceStep = 'input';
     this.sourceUrl = '';
     this.creatorProfile = null;
+    this.editingSourceKey = null;
+    this.originalProfile = null;
     this.analysisError = '';
     this.selectedType = 'channel';
     this.selectedBackfill = 'recent';
   }
 
   closeAddSource(): void {
+    if (this.savingSource) return;
     this.showAddSource = false;
     this.sourceUrl = '';
     this.creatorProfile = null;
+    this.editingSourceKey = null;
+    this.originalProfile = null;
     this.analysisError = '';
     this.addSourceStep = 'input';
   }
@@ -893,7 +911,7 @@ export class SourcesPage implements OnInit, OnDestroy {
     this.selectedType = type;
   }
 
-  selectBackfill(option: 'recent' | 'playlists' | 'all' | 'selected'): void {
+  selectBackfill(option: SourceBackfill): void {
     this.selectedBackfill = option;
   }
 
@@ -909,7 +927,7 @@ export class SourcesPage implements OnInit, OnDestroy {
 
     this.api
       .analyzeSource(url)
-      .pipe(timeout(90_000))
+      .pipe(timeout(15_000))
       .subscribe({
         next: (result) => {
           this.handleSourceAnalysis(result);
@@ -971,61 +989,130 @@ export class SourcesPage implements OnInit, OnDestroy {
       return;
     }
 
+    this.originalProfile = { ...this.creatorProfile };
     this.addSourceStep = 'editing';
   }
 
-  saveProfileEdits(): void {
-    if (!this.creatorProfile) {
-      return;
-    }
-
-    console.log('Profile saved:', this.creatorProfile);
-    this.addSourceStep = 'profile';
-  }
-
-  cancelProfileEdits(): void {
-    this.addSourceStep = 'profile';
-  }
-
-  startProcessing(): void {
-    if (!this.sourceUrl.trim()) {
-      return;
-    }
-
-    if (this.selectedType !== 'channel') {
-      console.warn('Processing is not implemented yet for:', this.selectedType);
-
-      return;
-    }
-
-    this.addSourceStep = 'processing';
-
-    this.api.syncYouTubeChannel(this.sourceUrl.trim()).subscribe({
-      next: (result) => {
-        if (result.status === 'failed') {
-          this.analysisError = result.message ?? 'LENS could not process this YouTube channel.';
-
-          this.addSourceStep = 'error';
-          this.changeDetector.detectChanges();
-
-          return;
-        }
-
-        this.loadSources();
-        this.closeAddSource();
+  editSavedSource(source: Source): void {
+    this.openAddSource();
+    this.editingSourceKey = source.sourceKey;
+    this.addSourceStep = 'analyzing';
+    this.api.getSource(source.sourceKey).subscribe({
+      next: ({ source: account }) => {
+        if (this.editingSourceKey !== source.sourceKey) return;
+        this.creatorProfile = {
+          name: source.name,
+          selfDescription: '',
+          education: '',
+          professionalExperience: '',
+          relevantExpertise: '',
+          perspective: '',
+          evidenceStyle: '',
+          userPerspective: '',
+          userRelevantFor: '',
+          userNotes: '',
+          ...account.profile,
+          sourceType: account.sourceType,
+          sourceUrl: account.url,
+          avatarUrl: null,
+          identityStatus: 'needs-review',
+        };
+        this.addSourceStep = 'editing';
         this.changeDetector.detectChanges();
       },
-
-      error: (error) => {
-        console.error('YouTube processing failed:', error);
-
-        this.analysisError =
-          'LENS could not process this YouTube channel. Confirm the server is running, then try again.';
-
+      error: () => {
+        if (this.editingSourceKey !== source.sourceKey) return;
+        this.analysisError = 'Unable to load this source profile.';
         this.addSourceStep = 'error';
         this.changeDetector.detectChanges();
       },
     });
+  }
+
+  saveProfileEdits(): void {
+    const profile = this.creatorProfile;
+    if (!profile?.name.trim() || this.savingSource) {
+      return;
+    }
+    const sourceKey = this.editingSourceKey;
+    if (sourceKey) {
+      this.savingSource = true;
+      this.analysisError = '';
+      this.api.updateSourceProfile(sourceKey, this.toSourceProfile(profile)).subscribe({
+        next: ({ profile: saved }) => {
+          this.savingSource = false;
+          const source = this.sources.find((entry) => entry.sourceKey === sourceKey);
+          if (source) source.name = saved.name;
+          if (this.selectedSource?.sourceKey === sourceKey) this.selectedSource.name = saved.name;
+          this.closeAddSource();
+          this.changeDetector.detectChanges();
+        },
+        error: (error) => {
+          this.savingSource = false;
+          this.analysisError = error?.error?.message ?? 'Unable to save this source profile.';
+          this.changeDetector.detectChanges();
+        },
+      });
+      return;
+    }
+    this.originalProfile = null;
+    this.addSourceStep = 'profile';
+  }
+
+  cancelProfileEdits(): void {
+    if (this.editingSourceKey) {
+      this.closeAddSource();
+      return;
+    }
+    if (this.originalProfile) this.creatorProfile = this.originalProfile;
+    this.originalProfile = null;
+    this.addSourceStep = 'profile';
+  }
+
+  startProcessing(): void {
+    if (!this.sourceUrl.trim() || this.savingSource) return;
+    this.savingSource = true;
+    this.analysisError = '';
+    this.api
+      .syncYouTubeChannel(this.sourceUrl.trim(), {
+        backfill: this.selectedType === 'video' ? undefined : this.selectedBackfill,
+        profile: this.creatorProfile ? this.toSourceProfile(this.creatorProfile) : undefined,
+      })
+      .subscribe({
+        next: (result) => {
+          this.savingSource = false;
+          if (result.status !== 'completed') {
+            this.analysisError = result.message ?? 'LENS could not import this YouTube source.';
+            this.changeDetector.detectChanges();
+            return;
+          }
+
+          this.loadSources(result.sourceKey ?? result.sync?.sourceId, result.message);
+          this.closeAddSource();
+          this.changeDetector.detectChanges();
+        },
+
+        error: (error) => {
+          this.savingSource = false;
+          this.analysisError =
+            error?.error?.message ??
+            'LENS could not import this YouTube source. Check the server and try again.';
+          this.changeDetector.detectChanges();
+        },
+      });
+  }
+
+  private toSourceProfile(profile: CreatorProfile): SourceProfile {
+    const {
+      sourceType: _type,
+      sourceUrl: _url,
+      avatarUrl: _avatar,
+      youtubeDetails: _details,
+      youtubeChannel: _channel,
+      identityStatus: _status,
+      ...fields
+    } = profile;
+    return fields;
   }
 
   private buildDraftCreatorProfile(result: AnalyzeSourceResponse): CreatorProfile {

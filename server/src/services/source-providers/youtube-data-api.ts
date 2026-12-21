@@ -1,4 +1,4 @@
-import type { DetectedSource } from "./source-provider";
+import type { DetectedSource, YouTubeSyncOptions } from "./source-provider";
 import type {
   ChannelMetadata,
   SourceMetadata,
@@ -137,23 +137,26 @@ export class YouTubeDataApi {
     };
   }
 
-  async getUploads(
-    channel: ChannelMetadata,
-    olderThan?: string,
-  ): Promise<{ videos: YouTubeRecentVideo[]; exhausted: boolean } | null> {
+  async getUploads(channel: ChannelMetadata, options: YouTubeSyncOptions = {}) {
     if (!channel.uploadsPlaylistId) return null;
+    return this.getPlaylistItems(channel.uploadsPlaylistId, options);
+  }
+
+  async getPlaylistItems(
+    playlistId: string,
+    options: YouTubeSyncOptions = {},
+  ): Promise<{ videos: YouTubeRecentVideo[]; nextPageToken: string } | null> {
     const deadline = AbortSignal.timeout(12_000);
-    const before = olderThan ? Date.parse(olderThan) : null;
-    let pageToken: string | undefined;
-    for (
-      let page = 0;
-      page < (before === null ? 1 : MAX_HISTORY_PAGES);
-      page++
-    ) {
+    const before = options.olderThan ? Date.parse(options.olderThan) : null;
+    const maxPages =
+      before !== null ? MAX_HISTORY_PAGES : options.backfill === "all" ? 3 : 1;
+    const videos: YouTubeRecentVideo[] = [];
+    let pageToken = options.pageToken;
+    for (let page = 0; page < maxPages; page++) {
       const payload = await this.list(
         "playlistItems",
         {
-          playlistId: channel.uploadsPlaylistId,
+          playlistId,
           part: "snippet,contentDetails,status",
           maxResults: "50",
           fields:
@@ -162,37 +165,42 @@ export class YouTubeDataApi {
         },
         deadline,
       );
-      if (!payload) return null;
+      if (!payload)
+        return videos.length && pageToken
+          ? { videos, nextPageToken: pageToken }
+          : null;
 
-      const videos = payload.items.flatMap((item): YouTubeRecentVideo[] => {
-        const id = item?.contentDetails?.videoId;
-        const publishedAt = item?.contentDetails?.videoPublishedAt;
-        if (
-          typeof id !== "string" ||
-          !/^[\w-]{11}$/.test(id) ||
-          item.status?.privacyStatus === "private" ||
-          !publishedAt ||
-          !Number.isFinite(Date.parse(publishedAt)) ||
-          (before !== null && Date.parse(publishedAt) >= before)
-        )
-          return [];
-        return [
-          {
-            videoId: id,
-            title: item.snippet?.title ?? null,
-            url: `https://www.youtube.com/watch?v=${id}`,
-            publishedAt,
-          },
-        ];
-      });
+      videos.push(
+        ...payload.items.flatMap((item): YouTubeRecentVideo[] => {
+          const id = item?.contentDetails?.videoId;
+          const publishedAt = item?.contentDetails?.videoPublishedAt;
+          if (
+            typeof id !== "string" ||
+            !/^[\w-]{11}$/.test(id) ||
+            item.status?.privacyStatus === "private" ||
+            !publishedAt ||
+            !Number.isFinite(Date.parse(publishedAt)) ||
+            (before !== null && Date.parse(publishedAt) >= before)
+          )
+            return [];
+          return [
+            {
+              videoId: id,
+              title: item.snippet?.title ?? null,
+              url: `https://www.youtube.com/watch?v=${id}`,
+              publishedAt,
+            },
+          ];
+        }),
+      );
 
-      const next = payload.nextPageToken;
-      if (videos.length || !next || before === null)
-        return { videos, exhausted: !next };
+      const next = payload.nextPageToken ?? "";
+      if (!next || (before !== null && videos.length))
+        return { videos, nextPageToken: next };
       if (next === pageToken) return null;
       pageToken = next;
     }
-    return { videos: [], exhausted: false };
+    return { videos, nextPageToken: pageToken ?? "" };
   }
 
   private async list(

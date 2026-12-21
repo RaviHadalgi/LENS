@@ -11,6 +11,8 @@ describe('SourcesPage', () => {
 
   const apiMock = {
     listSources: vi.fn(),
+    getSource: vi.fn(),
+    updateSourceProfile: vi.fn(),
     analyzeSource: vi.fn(),
     syncYouTubeChannel: vi.fn(),
     syncSource: vi.fn(),
@@ -102,7 +104,8 @@ describe('SourcesPage', () => {
       {
         sourceKey: 'youtube:channel-id:test',
         name: 'test',
-        perspective: 'YouTube source',
+        perspective: 'YouTube channel',
+        sourceType: 'channel',
         contentCount: 5,
         conceptCount: 0,
         status: 'verified',
@@ -305,11 +308,12 @@ describe('SourcesPage', () => {
     expect(component.addSourceStep).toBe('profile');
   });
 
-  it('should process a YouTube channel and close the Add Source flow', () => {
+  it('requests history import and closes the Add Source flow', () => {
     component.sourceUrl = 'https://youtube.com/@OpenAI';
     component.selectedType = 'channel';
     component.showAddSource = true;
     component.addSourceStep = 'processing';
+    component.selectedBackfill = 'all';
 
     apiMock.analyzeSource.mockReturnValue(of());
 
@@ -332,10 +336,69 @@ describe('SourcesPage', () => {
 
     component.startProcessing();
 
-    expect(apiMock.syncYouTubeChannel).toHaveBeenCalledWith('https://youtube.com/@OpenAI');
+    expect(apiMock.syncYouTubeChannel).toHaveBeenCalledWith('https://youtube.com/@OpenAI', {
+      backfill: 'all',
+      profile: undefined,
+    });
 
     expect(component.showAddSource).toBe(false);
     expect(component.addSourceStep).toBe('input');
+  });
+
+  it('saves a standalone video using the same source flow', () => {
+    const url = 'https://youtu.be/aircAruvnKk';
+    component.sourceUrl = url;
+    component.selectedType = 'video';
+    component.showAddSource = true;
+    component.addSourceStep = 'processing';
+    apiMock.syncYouTubeChannel.mockReturnValue(of({ status: 'completed', type: 'video' }));
+
+    component.startProcessing();
+
+    expect(apiMock.syncYouTubeChannel).toHaveBeenCalledWith(url, {
+      backfill: undefined,
+      profile: undefined,
+    });
+    expect(component.showAddSource).toBe(false);
+  });
+
+  it('reopens and updates a saved profile without importing the source again', () => {
+    const source = {
+      sourceKey: 'youtube:playlist:PLAYLIST',
+      name: 'Original',
+      perspective: 'YouTube playlist',
+      contentCount: 2,
+      conceptCount: 0,
+      status: 'verified' as const,
+    };
+    component.sources = [source];
+    apiMock.getSource.mockReturnValue(
+      of({
+        source: {
+          sourceType: 'playlist',
+          url: 'https://www.youtube.com/playlist?list=PLAYLIST',
+          profile: { name: 'Original', userNotes: 'Remember this.' },
+        },
+      }),
+    );
+    apiMock.updateSourceProfile.mockReturnValue(
+      of({
+        sourceKey: source.sourceKey,
+        profile: { name: 'Renamed' },
+      }),
+    );
+
+    component.editSavedSource(source);
+    expect(component.creatorProfile?.userNotes).toBe('Remember this.');
+    component.creatorProfile!.name = 'Renamed';
+    component.saveProfileEdits();
+
+    expect(apiMock.updateSourceProfile).toHaveBeenCalledWith(
+      source.sourceKey,
+      expect.objectContaining({ name: 'Renamed', userNotes: 'Remember this.' }),
+    );
+    expect(source.name).toBe('Renamed');
+    expect(apiMock.syncYouTubeChannel).not.toHaveBeenCalled();
   });
 
   it('loads owned content when a source is selected', () => {

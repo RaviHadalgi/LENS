@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { z } from "zod";
 
 import type {
   AnalyzeSourceRequest,
@@ -16,6 +17,25 @@ import {
 const sourceService = new SourceService();
 const youtubeSyncService = new YouTubeSyncService();
 const youtubeSyncStore = new YouTubeSyncStore();
+const refreshingSources = new Set<string>();
+const profileField = z.string().trim().max(5_000).default("");
+const sourceProfileSchema = z.object({
+  name: z.string().trim().min(1).max(160),
+  selfDescription: profileField,
+  education: profileField,
+  professionalExperience: profileField,
+  relevantExpertise: profileField,
+  perspective: profileField,
+  evidenceStyle: profileField,
+  userPerspective: profileField,
+  userRelevantFor: profileField,
+  userNotes: profileField,
+});
+const sourceImportSchema = z.object({
+  url: z.string().trim().min(1).max(2_000),
+  backfill: z.enum(["recent", "all"]).optional(),
+  profile: sourceProfileSchema.optional(),
+});
 
 export async function listSources(_req: Request, res: Response): Promise<void> {
   const sources = await youtubeSyncStore.listSourceAccounts();
@@ -39,6 +59,10 @@ export async function deleteSource(
     return;
   }
 
+  if (refreshingSources.has(sourceKey)) {
+    res.status(409).json({ message: "Wait for this source to finish syncing before removing it." });
+    return;
+  }
   const deleted = await youtubeSyncStore.deleteSource(sourceKey);
 
   if (!deleted) {
@@ -71,21 +95,6 @@ export async function analyzeSource(
 
   const result = await sourceService.analyzeUrl(body.url);
 
-  if (
-    result.platform === "youtube" &&
-    result.type === "channel" &&
-    result.status === "detected"
-  ) {
-    const sync = await youtubeSyncService.syncUrl(body.url, { channel: result.channel });
-
-    res.status(sync.status === "failed" ? 422 : 200).json({
-      ...result,
-      sync,
-      metadataMessage: result.metadataMessage ?? sync.message,
-    });
-
-    return;
-  }
   const statusCode =
     result.status === "invalid"
       ? 400
@@ -100,17 +109,17 @@ export async function syncYouTubeChannel(
   req: Request,
   res: Response,
 ): Promise<void> {
-  const body = req.body as Partial<AnalyzeSourceRequest>;
-
-  if (typeof body.url !== "string") {
+  const request = sourceImportSchema.safeParse(req.body);
+  if (!request.success) {
     res.status(400).json({
       status: "invalid",
-      message: "A channel URL is required.",
+      message: "Enter a valid source URL and review the profile fields before saving.",
     });
     return;
   }
 
-  const result = await youtubeSyncService.syncUrl(body.url);
+  const { url, backfill, profile } = request.data;
+  const result = await youtubeSyncService.syncUrl(url, { backfill, profile });
 
   res.status(result.status === "failed" ? 422 : 200).json(result);
 }
@@ -139,20 +148,45 @@ export async function syncSavedSource(
     return;
   }
 
-  if (source.platform !== "youtube" || source.sourceType !== "channel") {
-    res.status(422).json({
-      status: "unsupported",
-      message: "Fetching latest content is currently available for YouTube channels.",
-    });
+  const syncUrl = source.sourceType === "channel" && source.externalId
+    ? `https://www.youtube.com/channel/${encodeURIComponent(source.externalId)}`
+    : source.url;
+  if (refreshingSources.has(sourceKey)) {
+    res.status(409).json({ message: "This source is already syncing." });
     return;
   }
+  refreshingSources.add(sourceKey);
+  try {
+    const result = await youtubeSyncService.syncUrl(syncUrl, { older: req.body?.older === true });
+    res.status(result.status === "failed" ? 422 : 200).json(result);
+  } finally {
+    refreshingSources.delete(sourceKey);
+  }
+}
 
-  const syncUrl = source.externalId
-    ? `https://www.youtube.com/channel/${source.externalId}`
-    : source.url;
-  const result = await youtubeSyncService.syncUrl(syncUrl, { older: req.body?.older === true });
+export async function getSavedSource(req: Request, res: Response): Promise<void> {
+  const sourceKey = req.params["sourceKey"];
+  const source = typeof sourceKey === "string" && await youtubeSyncStore.getSourceAccount(sourceKey);
+  if (!source) {
+    res.status(404).json({ message: "Source not found." });
+    return;
+  }
+  const { historyCursor: _historyCursor, ...details } = source;
+  res.json({ source: details });
+}
 
-  res.status(result.status === "failed" ? 422 : 200).json(result);
+export async function updateSavedSourceProfile(req: Request, res: Response): Promise<void> {
+  const sourceKey = req.params["sourceKey"];
+  const profile = sourceProfileSchema.safeParse(req.body?.profile);
+  if (!profile.success) {
+    res.status(400).json({ message: "Enter a source name and review the profile field lengths." });
+    return;
+  }
+  if (typeof sourceKey !== "string" || !(await youtubeSyncStore.updateSourceProfile(sourceKey, profile.data))) {
+    res.status(404).json({ message: "Source not found." });
+    return;
+  }
+  res.json({ sourceKey, profile: profile.data });
 }
 
 export async function listSourceVideos(

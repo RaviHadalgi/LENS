@@ -5,7 +5,7 @@
 1. Enable **YouTube Data API v3** in your Google Cloud project and [create an API key](https://developers.google.com/youtube/data/guides/authentication). Restrict the key to YouTube Data API v3.
 2. Copy [`.env.example`](.env.example) to `.env` in the server folder if it does not exist. Set `YOUTUBE_API_KEY=your_key` in `server/.env`, then restart the server. Both `npm run dev` and `npm start` load that file when started from the server package.
 
-With a working key, source analysis can resolve channel handles and legacy usernames, retrieve channel statistics and the uploads playlist, and look up video and playlist details. **Fetch latest** reads the first uploads page of up to 50 items. **Older week** lets the server look for uploads before the earliest saved video. Archive requests scan up to 20 uploads pages within a 12-second window.
+With a working key, source analysis can resolve channel handles and legacy usernames, retrieve channel statistics and the uploads playlist, and look up video and playlist details. **Fetch latest** reads the first uploads or playlist page of up to 50 items. **Import history** requests up to three pages within a 12-second window. **Older week** resumes the saved continuation. Older databases with no continuation use a bounded lookup from the earliest saved publication date.
 
 With the key blank or when the API cannot fulfill a request, LENS falls back to public YouTube pages, video oEmbed, and the channel Atom feed where available. The Atom feed only covers recent uploads. The key is kept in the gitignored server environment and is sent only in a header to the official Data API.
 
@@ -15,7 +15,7 @@ Caption text continues to use the public caption flow. The official [caption dow
 
 - `/channel/UC...` uses the channel ID directly.
 - `/@handle` and `/user/...` accept a canonical ID returned by the Data API. Public handle lookup remains available. Sources that cannot be resolved stay in `needs-review`.
-- Playlist and direct video links support metadata analysis. Saving their inventories remains channel oriented.
+- Confirm a playlist URL to save and refresh its inventory with the API key. Confirm a direct video URL to save it with API metadata or public oEmbed. Multiple sources can link to the same video and share its transcript. Removing a source removes a video only when no other source in the library links to it.
 
 ## Discovered video fields
 
@@ -32,7 +32,7 @@ Caption text continues to use the public caption flow. The official [caption dow
 
 `lastCheckedAt` is updated when a sync begins. `lastSuccessfulSyncAt` advances only after the feed has been read and all discovered entries have been persisted.
 
-Known video IDs are the authoritative deduplication identity. A regular public-feed sync stops at the first known item. Keyed uploads pages can fill gaps around already stored videos, and older-week sync keeps previously loaded weeks available.
+Known video IDs are the authoritative deduplication identity. A regular public-feed sync stops at the first known item. Keyed pages can fill gaps around already stored videos, and older-week sync keeps previously loaded weeks available. Source analysis previews metadata without writing. Confirming imports the source and saves the editable display name and profile.
 
 ## Transcript processing checkpoint — 24 November 2026
 

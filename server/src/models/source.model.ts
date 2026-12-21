@@ -1,4 +1,18 @@
 export type SourceType = "channel" | "playlist" | "video";
+export type SourceBackfill = "recent" | "all";
+
+export interface SourceProfile {
+  name: string;
+  selfDescription: string;
+  education: string;
+  professionalExperience: string;
+  relevantExpertise: string;
+  perspective: string;
+  evidenceStyle: string;
+  userPerspective: string;
+  userRelevantFor: string;
+  userNotes: string;
+}
 
 export type SourceMetadataStatus =
   "available" | "unavailable" | "not-requested";
@@ -86,7 +100,8 @@ export interface AnalyzeSourceResponse {
 
 export interface YouTubeSyncResponse {
   platform: "youtube";
-  type: "channel";
+  type: SourceType;
+  sourceKey?: string;
   url: string;
   channelId: string | null;
   handle: string | null;
