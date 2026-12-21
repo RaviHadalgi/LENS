@@ -1,4 +1,5 @@
 import type {
+  ChannelMetadata,
   YouTubeRecentVideo,
   YouTubeSyncResponse,
 } from "../models/source.model";
@@ -26,7 +27,10 @@ export class YouTubeSyncService {
     this.providerRegistry = new SourceProviderRegistry(providers);
   }
 
-  async syncUrl(url: string): Promise<YouTubeSyncResponse> {
+  async syncUrl(
+    url: string,
+    options: { older?: boolean; channel?: ChannelMetadata | null } = {},
+  ): Promise<YouTubeSyncResponse> {
     const normalizedUrl = url.trim();
 
     let parsed: URL;
@@ -66,6 +70,9 @@ export class YouTubeSyncService {
 
     if (detection.channelLookup.kind === "channel-id") {
       channelId = detection.channelLookup.value;
+    } else if (options.channel?.sourceUrl === normalizedUrl) {
+      channelId = options.channel.channelId;
+      handle = options.channel.handle;
     } else {
       const resolution =
         await this.providerRegistry.resolveChannel(detectedSource);
@@ -171,6 +178,12 @@ export class YouTubeSyncService {
     const result = await this.providerRegistry.syncChannel(
       resolvedSource,
       previous ? this.toSyncState(previous) : null,
+      {
+        channel: options.channel,
+        olderThan: options.older
+          ? ((await this.store.getOldestVideoDate(sourceKey)) ?? undefined)
+          : undefined,
+      },
     );
 
     if (result.status !== "completed" || !result.channelId) {
@@ -267,7 +280,8 @@ export class YouTubeSyncService {
            * The feed is newest-first. A known video marks the point
            * where older entries are already represented in the database.
            */
-          break;
+          if (result.discoveryMethod !== "data-api" && !options.older) break;
+          continue;
         }
 
         const discoveredVideo = {
@@ -353,6 +367,7 @@ export class YouTubeSyncService {
       discovered,
       skipped,
       newVideos: discovered,
+      historyExhausted: result.historyExhausted,
       message: result.message,
     };
   }

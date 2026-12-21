@@ -19,6 +19,72 @@ function response(
 
 const feed = `<?xml version="1.0"?><feed xmlns:yt="http://www.youtube.com/xml/schemas/2015"><title>OpenAI</title><entry><id>yt:video:AAA</id><yt:videoId>AAA</yt:videoId><title>Video A</title><published>2026-08-28T10:00:00+00:00</published></entry><entry><id>yt:video:BBB</id><yt:videoId>BBB</yt:videoId><title>Video B</title><published>2026-08-20T10:00:00+00:00</published></entry></feed>`;
 
+test("returns keyed video metadata including caption availability", async () => {
+  const provider = new YouTubeSourceProvider({
+    apiKey: "fixture-key",
+    fetchImplementation: async (input) => {
+      const url = new URL(String(input));
+      assert.equal(url.pathname, "/youtube/v3/videos");
+      assert.equal(url.searchParams.get("id"), "latest00001");
+      return Response.json({
+        items: [
+          {
+            snippet: {
+              title: "Video",
+              channelId: "UCtest",
+              channelTitle: "Test",
+            },
+            contentDetails: { duration: "PT3M", caption: "true" },
+            statistics: { viewCount: "123" },
+          },
+        ],
+      });
+    },
+  });
+  const result = await provider.getMetadata({
+    platform: "youtube",
+    type: "video",
+    externalId: "latest00001",
+    url: "https://www.youtube.com/watch?v=latest00001",
+    channelLookup: null,
+  });
+  assert.equal(result.status, "available");
+  assert.equal(result.metadata?.captionsAvailable, true);
+  assert.equal(result.metadata?.duration, "PT3M");
+  assert.equal(result.metadata?.viewCount, 123);
+});
+
+test("falls back to the public channel feed if the Data API rejects the key", async () => {
+  const requests: string[] = [];
+  const provider = new YouTubeSourceProvider({
+    apiKey: "fixture-key",
+    fetchImplementation: async (input, init) => {
+      const url = new URL(String(input));
+      requests.push(url.hostname);
+      if (url.hostname === "youtube.googleapis.com")
+        return Response.json({}, { status: 403 });
+      assert.equal(new Headers(init?.headers).has("X-Goog-Api-Key"), false);
+      return response(200, feed);
+    },
+  });
+  const result = await provider.syncChannel(
+    {
+      platform: "youtube",
+      type: "channel",
+      externalId: "UCtest",
+      url: "https://www.youtube.com/channel/UCtest",
+      channelLookup: { kind: "channel-id", value: "UCtest" },
+    },
+    null,
+  );
+  assert.equal(result.status, "completed");
+  assert.deepEqual(
+    result.videos.map((video) => video.videoId),
+    ["AAA", "BBB"],
+  );
+  assert.deepEqual(requests, ["youtube.googleapis.com", "www.youtube.com"]);
+});
+
 test("reads channel RSS/Atom entries for a channel ID", async () => {
   const provider = new YouTubeSourceProvider({
     fetchImplementation: async () =>

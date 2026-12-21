@@ -35,7 +35,14 @@ export interface YouTubeSyncResult {
   channelUrl: string;
   feedUrl: string | null;
   videos: YouTubeRecentVideo[];
+  discoveryMethod?: "data-api";
+  historyExhausted?: boolean;
   message: string | null;
+}
+
+export interface YouTubeSyncOptions {
+  olderThan?: string;
+  channel?: ChannelMetadata | null;
 }
 
 export interface YouTubeTranscriptSegment {
@@ -77,6 +84,7 @@ export interface SourceProvider {
   syncChannel?(
     source: DetectedSource,
     state: import("../../models/source.model").YouTubeSyncState | null,
+    options?: YouTubeSyncOptions,
   ): Promise<YouTubeSyncResult>;
 
   getTranscript?(videoId: string): Promise<YouTubeTranscriptResult>;

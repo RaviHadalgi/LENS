@@ -6,6 +6,7 @@ import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 
 import { YouTubeSyncService } from "./youtube-sync.service";
+import { YouTubeSourceProvider } from "./source-providers/youtube-source.provider";
 import { YouTubeSyncStore } from "./youtube-sync.store";
 import {
   TranscriptProcessingAdapter,
@@ -323,6 +324,88 @@ test("fetches only videos newer than the latest stored YouTube video", async () 
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test("uses keyed uploads pages to extend an existing channel beyond its public feed", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "lens-youtube-api-history-"));
+  const store = new YouTubeSyncStore(join(directory, "sync.sqlite"));
+  t.after(async () => {
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  const channelUrl = "https://youtube.com/@test";
+  const sourceKey = "youtube:channel-id:uctest";
+  const latestDate = "2026-11-24T00:00:00Z";
+  const olderDate = "2026-11-10T00:00:00Z";
+  const priorSync = new YouTubeSyncService(store, [
+    new FakeYouTubeProvider([
+      {
+        videoId: "latest00001",
+        title: "Latest",
+        url: "https://www.youtube.com/watch?v=latest00001",
+        publishedAt: latestDate,
+      },
+    ]),
+  ]);
+  await priorSync.syncUrl(channelUrl);
+  const pageTokens: Array<string | null> = [];
+  const provider = new YouTubeSourceProvider({
+    apiKey: "fixture-key",
+    fetchImplementation: async (input, init) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/watch") {
+        assert.equal(new Headers(init?.headers).has("X-Goog-Api-Key"), false);
+        return new Response("<html>No captions</html>");
+      }
+      assert.equal(url.origin, "https://youtube.googleapis.com");
+      assert.equal(
+        new Headers(init?.headers).get("X-Goog-Api-Key"),
+        "fixture-key",
+      );
+      assert.equal(url.searchParams.has("key"), false);
+      assert.equal(init?.redirect, "error");
+      if (url.pathname.endsWith("/channels")) {
+        return Response.json({
+          items: [
+            {
+              id: "UCtest",
+              snippet: { title: "Test" },
+              contentDetails: { relatedPlaylists: { uploads: "UUtest" } },
+            },
+          ],
+        });
+      }
+      assert.equal(url.searchParams.get("playlistId"), "UUtest");
+      const token = url.searchParams.get("pageToken");
+      pageTokens.push(token);
+      return Response.json({
+        items: [
+          {
+            snippet: { title: token ? "Older" : "Latest" },
+            contentDetails: {
+              videoId: token ? "older000001" : "latest00001",
+              videoPublishedAt: token ? olderDate : latestDate,
+            },
+          },
+        ],
+        ...(token ? {} : { nextPageToken: "NEXT" }),
+      });
+    },
+  });
+  const service = new YouTubeSyncService(store, [provider]);
+
+  const result = await service.syncUrl(channelUrl, { older: true });
+
+  assert.deepEqual(pageTokens, [null, "NEXT"]);
+  assert.equal(result.historyExhausted, true);
+  assert.deepEqual(
+    result.newVideos.map((video) => video.videoId),
+    ["older000001"],
+  );
+  assert.deepEqual(
+    (await store.listSourceVideos(sourceKey)).map((video) => video.videoId),
+    ["latest00001", "older000001"],
+  );
 });
 
 test("reports content inventory only for videos owned by each source", async () => {

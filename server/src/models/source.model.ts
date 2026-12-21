@@ -9,6 +9,12 @@ export interface SourceMetadata {
   authorUrl: string;
   thumbnailUrl: string | null;
   providerName: string;
+  description?: string | null;
+  publishedAt?: string | null;
+  duration?: string | null;
+  captionsAvailable?: boolean | null;
+  viewCount?: number | null;
+  itemCount?: number | null;
 }
 
 export interface ChannelMetadata {
@@ -90,6 +96,7 @@ export interface YouTubeSyncResponse {
   discovered: YouTubeRecentVideo[];
   skipped: YouTubeRecentVideo[];
   newVideos: YouTubeRecentVideo[];
+  historyExhausted?: boolean;
   message: string | null;
 }
 export interface AnalyzeSourceResponse {

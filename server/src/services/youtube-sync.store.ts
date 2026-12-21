@@ -573,6 +573,15 @@ export class YouTubeSyncStore {
     return row ?? null;
   }
 
+  async getOldestVideoDate(sourceKey: string): Promise<string | null> {
+    const row = this.database().prepare(
+      `SELECT published_at AS publishedAt
+       FROM youtube_videos WHERE source_key = ? AND julianday(published_at) IS NOT NULL
+       ORDER BY julianday(published_at) LIMIT 1`,
+    ).get(sourceKey) as { publishedAt: string } | undefined;
+    return row?.publishedAt ?? null;
+  }
+
   async listSourceVideos(sourceKey: string): Promise<SourceVideo[]> {
     const rows = this.database()
       .prepare(

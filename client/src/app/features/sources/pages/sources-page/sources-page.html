@@ -681,6 +681,45 @@
       </div>
 
       <div class="profile-grid">
+        @if (creatorProfile.youtubeDetails; as details) {
+          <app-lens-card padding="small">
+            <div class="profile-field">
+              <span>Source details from YouTube</span>
+              <strong>{{ details.title }}</strong>
+              @if (details.publishedAt) {
+                <span>Published {{ details.publishedAt | date: 'mediumDate' }}</span>
+              }
+              @if (details.viewCount != null) {
+                <span>{{ details.viewCount | number }} views</span>
+              }
+              @if (details.itemCount != null) {
+                <span>{{ details.itemCount | number }} playlist items</span>
+              }
+              @if (details.captionsAvailable) {
+                <span>YouTube lists captions for this video</span>
+              }
+            </div>
+          </app-lens-card>
+        }
+        @if (creatorProfile.youtubeChannel; as channel) {
+          <app-lens-card padding="small">
+            <div class="profile-field">
+              <span>Channel details from YouTube</span>
+              @if (channel.videoCount != null) {
+                <strong>{{ channel.videoCount | number }} public videos</strong>
+              }
+              @if (channel.subscriberCount != null) {
+                <span>{{ channel.subscriberCount | number }} subscribers</span>
+              }
+              @if (channel.viewCount != null) {
+                <span>{{ channel.viewCount | number }} total views</span>
+              }
+              @if (channel.createdAt) {
+                <span>Created {{ channel.createdAt | date: 'mediumDate' }}</span>
+              }
+            </div>
+          </app-lens-card>
+        }
         <app-lens-card padding="small">
           <div class="profile-field">
             <span>Self-described role</span>

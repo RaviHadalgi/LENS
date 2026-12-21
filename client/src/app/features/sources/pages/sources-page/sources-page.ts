@@ -7,7 +7,7 @@ import {
   OnInit,
   ViewChild,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { map, switchMap, timeout } from 'rxjs';
 
@@ -51,6 +51,8 @@ interface CreatorProfile {
   sourceType: SourceType;
   sourceUrl: string;
   avatarUrl: string | null;
+  youtubeDetails?: AnalyzeSourceResponse['metadata'];
+  youtubeChannel?: AnalyzeSourceResponse['channel'];
 
   selfDescription: string;
   education: string;
@@ -78,6 +80,7 @@ interface CreatorProfile {
     LensBadge,
     LensCard,
     DatePipe,
+    DecimalPipe,
   ],
   templateUrl: './sources-page.html',
   styleUrl: './sources-page.css',
@@ -645,16 +648,23 @@ export class SourcesPage implements OnInit, OnDestroy {
   private loadMissingOlderVideoWeek(sourceKey: string, anchorWeek: string, attempt: number): void {
     this.videoWeekLoadAttempt = attempt;
     this.api
-      .syncSource(sourceKey)
-      .pipe(switchMap(() => this.api.listSourceVideos(sourceKey)))
+      .syncSource(sourceKey, true)
+      .pipe(
+        switchMap((sync) =>
+          this.api
+            .listSourceVideos(sourceKey)
+            .pipe(map((inventory) => ({ inventory, historyExhausted: sync.historyExhausted }))),
+        ),
+      )
       .subscribe({
-        next: (inventory) => {
+        next: ({ inventory, historyExhausted }) => {
           if (this.selectedSource?.sourceKey !== sourceKey) {
             return;
           }
 
           this.sourceVideos = inventory.videos;
           this.selectedSource.contentCount = inventory.videos.length;
+          this.olderVideoWeeksExhausted = historyExhausted === true;
           const anchorIndex = this.videoWeeks.findIndex((week) => week.key === anchorWeek);
 
           if (anchorIndex >= 0 && anchorIndex < this.videoWeeks.length - 1) {
@@ -663,6 +673,11 @@ export class SourcesPage implements OnInit, OnDestroy {
             this.videoWeekLoadAttempt = 0;
             this.videoWeekError = '';
             this.changeDetector.detectChanges();
+            return;
+          }
+
+          if (historyExhausted) {
+            this.finishOlderWeekFailure('There are no older uploads available from YouTube.');
             return;
           }
 
@@ -894,7 +909,7 @@ export class SourcesPage implements OnInit, OnDestroy {
 
     this.api
       .analyzeSource(url)
-      .pipe(timeout(30_000))
+      .pipe(timeout(90_000))
       .subscribe({
         next: (result) => {
           this.handleSourceAnalysis(result);
@@ -1024,7 +1039,9 @@ export class SourcesPage implements OnInit, OnDestroy {
 
       sourceUrl: result.url,
 
-      avatarUrl: channel?.thumbnailUrl ?? null,
+      avatarUrl: channel?.thumbnailUrl ?? result.metadata?.thumbnailUrl ?? null,
+      youtubeDetails: result.metadata?.providerName === 'YouTube Data API' ? result.metadata : null,
+      youtubeChannel: channel?.provider === 'YouTube Data API' ? channel : null,
 
       selfDescription:
         channel?.description ??

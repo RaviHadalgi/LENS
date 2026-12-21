@@ -58,6 +58,12 @@ export interface AnalyzeSourceResponse {
     authorUrl: string;
     thumbnailUrl: string | null;
     providerName: string;
+    description?: string | null;
+    publishedAt?: string | null;
+    duration?: string | null;
+    captionsAvailable?: boolean | null;
+    viewCount?: number | null;
+    itemCount?: number | null;
   } | null;
   metadataMessage: string | null;
   channel: {
@@ -125,6 +131,7 @@ export interface YouTubeSyncResponse {
     discoveredAt?: string;
     status?: string;
   }>;
+  historyExhausted?: boolean;
   message: string | null;
 }
 export interface SourceAccount {
@@ -244,10 +251,10 @@ export class LensApiService {
     return this.http.post<YouTubeSyncResponse>(`${this.baseUrl}/sources/youtube/sync`, { url });
   }
 
-  syncSource(sourceKey: string): Observable<YouTubeSyncResponse> {
+  syncSource(sourceKey: string, older = false): Observable<YouTubeSyncResponse> {
     return this.http.post<YouTubeSyncResponse>(
       `${this.baseUrl}/sources/${encodeURIComponent(sourceKey)}/sync`,
-      {},
+      older ? { older: true } : {},
     );
   }
 

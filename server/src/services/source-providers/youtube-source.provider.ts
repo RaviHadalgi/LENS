@@ -9,9 +9,11 @@ import type {
   SourceProvider,
   YouTubeChannelResolution,
   YouTubeSyncResult,
+  YouTubeSyncOptions,
   YouTubeTranscriptResult,
   YouTubeTranscriptSegment,
 } from "./source-provider";
+import { YouTubeDataApi } from "./youtube-data-api";
 
 type FetchImplementation = typeof fetch;
 
@@ -43,6 +45,7 @@ interface YouTubeCaptionEvent {
 
 export interface YouTubeSourceProviderOptions {
   fetchImplementation?: FetchImplementation;
+  apiKey?: string;
   now?: () => Date;
 }
 
@@ -57,23 +60,33 @@ const YOUTUBE_CAPTION_HOSTS = new Set([
 ]);
 
 /**
- * YouTube provider using public oEmbed metadata, the channel Atom feed, and
- * caption tracks exposed by the public video page.
- * Channel RSS requires the stable channel ID; handle/custom URLs are retained
- * but cannot be converted to a channel ID without another public resolver.
+ * YouTube Data API when configured, with public metadata and Atom fallback.
+ * Transcript review uses caption tracks exposed by the public video page.
  */
 export class YouTubeSourceProvider implements SourceProvider {
   readonly platform = "youtube" as const;
   private readonly fetchImplementation: FetchImplementation;
+  private readonly dataApi: YouTubeDataApi | null;
 
   constructor(options: YouTubeSourceProviderOptions = {}) {
     this.fetchImplementation = options.fetchImplementation ?? fetch;
+    const apiKey = (options.apiKey ?? process.env.YOUTUBE_API_KEY)?.trim();
+    this.dataApi = apiKey
+      ? new YouTubeDataApi(apiKey, this.fetchImplementation)
+      : null;
   }
 
   async getMetadata(source: DetectedSource): Promise<SourceMetadataResult> {
     if (source.type === "channel") {
+      const channel = await this.dataApi?.getChannel(source);
+      if (channel)
+        return { status: "available", metadata: null, channel, message: null };
       return this.getChannelMetadata(source);
     }
+
+    const metadata = await this.dataApi?.getMedia(source);
+    if (metadata)
+      return { status: "available", metadata, channel: null, message: null };
 
     if (source.type !== "video") {
       return this.unavailable(
@@ -189,6 +202,7 @@ export class YouTubeSourceProvider implements SourceProvider {
   async syncChannel(
     source: DetectedSource,
     state: YouTubeSyncState | null,
+    options?: YouTubeSyncOptions,
   ): Promise<YouTubeSyncResult> {
     if (source.type !== "channel" || !source.channelLookup) {
       return this.failedSync(source.url, "A YouTube channel URL is required.");
@@ -209,6 +223,31 @@ export class YouTubeSourceProvider implements SourceProvider {
 
     const channelId = source.channelLookup.value;
     const feedUrl = this.feedUrl(channelId);
+    if (this.dataApi) {
+      const supplied = options?.channel;
+      const channel =
+        supplied?.channelId === channelId && supplied.uploadsPlaylistId
+          ? supplied
+          : await this.dataApi.getChannel(source);
+      const uploads =
+        channel && (await this.dataApi.getUploads(channel, options?.olderThan));
+      if (uploads) {
+        return {
+          status: "completed",
+          channelId,
+          handle: state?.handle ?? channel?.handle ?? null,
+          channelUrl: source.url,
+          feedUrl,
+          videos: uploads.videos,
+          discoveryMethod: "data-api",
+          historyExhausted: options?.olderThan ? uploads.exhausted : undefined,
+          message: uploads.videos.length
+            ? null
+            : "YouTube returned no matching uploads.",
+        };
+      }
+    }
+
     const entries = await this.fetchFeed(feedUrl);
 
     if (!entries) {
@@ -218,7 +257,15 @@ export class YouTubeSourceProvider implements SourceProvider {
       );
     }
 
-    const videos = entries.map((entry) => this.toRecentVideo(entry));
+    const olderThan = options?.olderThan;
+    const videos = entries
+      .filter(
+        (entry) =>
+          !olderThan ||
+          (entry.publishedAt &&
+            Date.parse(entry.publishedAt) < Date.parse(olderThan)),
+      )
+      .map((entry) => this.toRecentVideo(entry));
 
     return {
       status: "completed",
@@ -667,6 +714,16 @@ export class YouTubeSourceProvider implements SourceProvider {
       return {
         channelId: source.channelLookup.value,
         handle: null,
+        channelUrl: source.url,
+        message: null,
+      };
+    }
+
+    const channel = await this.dataApi?.getChannel(source);
+    if (channel) {
+      return {
+        channelId: channel.channelId,
+        handle: channel.handle,
         channelUrl: source.url,
         message: null,
       };

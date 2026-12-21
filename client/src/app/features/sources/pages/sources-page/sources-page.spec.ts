@@ -595,6 +595,7 @@ describe('SourcesPage', () => {
     component.showOlderVideoWeek();
 
     expect(apiMock.syncSource).toHaveBeenCalledTimes(2);
+    expect(apiMock.syncSource).toHaveBeenCalledWith(source.sourceKey, true);
     expect(component.currentVideoWeek?.videos.map((video) => video.videoId)).toEqual(['OLDER']);
     expect(component.loadingOlderVideoWeek).toBe(false);
     expect(component.videoWeekError).toBe('');

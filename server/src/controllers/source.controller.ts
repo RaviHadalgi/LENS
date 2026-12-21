@@ -76,7 +76,7 @@ export async function analyzeSource(
     result.type === "channel" &&
     result.status === "detected"
   ) {
-    const sync = await youtubeSyncService.syncUrl(body.url);
+    const sync = await youtubeSyncService.syncUrl(body.url, { channel: result.channel });
 
     res.status(sync.status === "failed" ? 422 : 200).json({
       ...result,
@@ -150,7 +150,7 @@ export async function syncSavedSource(
   const syncUrl = source.externalId
     ? `https://www.youtube.com/channel/${source.externalId}`
     : source.url;
-  const result = await youtubeSyncService.syncUrl(syncUrl);
+  const result = await youtubeSyncService.syncUrl(syncUrl, { older: req.body?.older === true });
 
   res.status(result.status === "failed" ? 422 : 200).json(result);
 }

@@ -134,7 +134,7 @@ export class SourceService {
         displayName: metadata.authorName,
         profileUrl: metadata.authorUrl,
         status: 'needs-review',
-        basis: `Public ${metadata.providerName} metadata for the supplied video.`,
+        basis: `Public ${metadata.providerName} metadata for the supplied ${source.type}.`,
       };
     }
 

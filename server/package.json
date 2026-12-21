@@ -4,10 +4,10 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "dev": "tsx watch src/server.ts",
+    "dev": "node --env-file-if-exists=.env --import tsx --watch src/server.ts",
     "build": "tsc",
     "test": "npm run build && node --test dist/services/conversation.store.test.js dist/services/source.service.test.js dist/services/source-providers/youtube-source.provider.test.js dist/services/youtube-sync.service.test.js dist/services/video-processing.service.test.js",
-    "start": "node dist/server.js"
+    "start": "node --env-file-if-exists=.env dist/server.js"
   },
   "keywords": [],
   "author": "",

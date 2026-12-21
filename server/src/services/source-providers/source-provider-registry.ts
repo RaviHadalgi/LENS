@@ -4,6 +4,7 @@ import type {
   SourceProvider,
   YouTubeChannelResolution,
   YouTubeSyncResult,
+  YouTubeSyncOptions,
   YouTubeTranscriptResult,
 } from "./source-provider";
 import type { YouTubeSyncState } from "../../models/source.model";
@@ -31,6 +32,7 @@ export class SourceProviderRegistry {
   syncChannel(
     source: DetectedSource,
     state: YouTubeSyncState | null,
+    options?: YouTubeSyncOptions,
   ): Promise<YouTubeSyncResult> {
     const provider = this.providers.find(
       (candidate) => candidate.platform === source.platform,
@@ -48,7 +50,7 @@ export class SourceProviderRegistry {
       });
     }
 
-    return provider.syncChannel(source, state);
+    return provider.syncChannel(source, state, options);
   }
 
   resolveChannel(source: DetectedSource): Promise<YouTubeChannelResolution> {

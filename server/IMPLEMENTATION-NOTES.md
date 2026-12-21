@@ -1,15 +1,21 @@
-# LENS YouTube RSS sync
+# LENS YouTube source sync
 
-This server implementation uses YouTube's public channel Atom feed only for channel video discovery:
+## Optional YouTube Data API key
 
-`https://www.youtube.com/feeds/videos.xml?channel_id=CHANNEL_ID`
+1. Enable **YouTube Data API v3** in your Google Cloud project and [create an API key](https://developers.google.com/youtube/data/guides/authentication). Restrict the key to YouTube Data API v3.
+2. Copy [`.env.example`](.env.example) to `.env` in the server folder if it does not exist. Set `YOUTUBE_API_KEY=your_key` in `server/.env`, then restart the server. Both `npm run dev` and `npm start` load that file when started from the server package.
 
-No YouTube Data API key, OAuth, Piped, RapidAPI, scraping service, or external YouTube data provider is used.
+With a working key, source analysis can resolve channel handles and legacy usernames, retrieve channel statistics and the uploads playlist, and look up video and playlist details. **Fetch latest** reads the first uploads page of up to 50 items. **Older week** lets the server look for uploads before the earliest saved video. Archive requests scan up to 20 uploads pages within a 12-second window.
+
+With the key blank or when the API cannot fulfill a request, LENS falls back to public YouTube pages, video oEmbed, and the channel Atom feed where available. The Atom feed only covers recent uploads. The key is kept in the gitignored server environment and is sent only in a header to the official Data API.
+
+Caption text continues to use the public caption flow. The official [caption download method](https://developers.google.com/youtube/data/reference/rest/v3/captions/download) requires permission to edit the video's captions. A video with unavailable caption text can still be reviewed with a manual transcript.
 
 ## Supported sync input
 
-- `/channel/UC...`: synchronizes the public Atom feed.
-- `/@handle`, `/c/...`, `/user/...`: retained as detected sources but return `needs-review` because the RSS endpoint requires the underlying channel ID.
+- `/channel/UC...` uses the channel ID directly.
+- `/@handle` and `/user/...` accept a canonical ID returned by the Data API. Public handle lookup remains available. Sources that cannot be resolved stay in `needs-review`.
+- Playlist and direct video links support metadata analysis. Saving their inventories remains channel oriented.
 
 ## Discovered video fields
 
@@ -26,7 +32,7 @@ No YouTube Data API key, OAuth, Piped, RapidAPI, scraping service, or external Y
 
 `lastCheckedAt` is updated when a sync begins. `lastSuccessfulSyncAt` advances only after the feed has been read and all discovered entries have been persisted.
 
-Known video IDs are the authoritative deduplication identity. The feed is treated as a recent, newest-first discovery surface, so the sync stops at the first already-known video rather than traversing older entries unnecessarily.
+Known video IDs are the authoritative deduplication identity. A regular public-feed sync stops at the first known item. Keyed uploads pages can fill gaps around already stored videos, and older-week sync keeps previously loaded weeks available.
 
 ## Transcript processing checkpoint — 24 November 2026
 
