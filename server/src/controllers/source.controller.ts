@@ -6,6 +6,7 @@ import type {
   YouTubeRecentVideo,
 } from "../models/source.model";
 import { SourceService } from "../services/source.service";
+import { buildAskSuggestions } from "../services/ask-suggestions.service";
 import { YouTubeSyncService } from "../services/youtube-sync.service";
 import { YouTubeSyncStore } from "../services/youtube-sync.store";
 import {
@@ -47,6 +48,11 @@ export async function listSources(_req: Request, res: Response): Promise<void> {
 
 export async function listReviewQueue(_req: Request, res: Response): Promise<void> {
   res.json(await youtubeSyncStore.listReviewQueue());
+}
+
+export async function listAskSuggestions(_req: Request, res: Response): Promise<void> {
+  const sources = await youtubeSyncStore.listAskSuggestionSources();
+  res.json({ suggestions: buildAskSuggestions(sources) });
 }
 
 export async function deleteSource(

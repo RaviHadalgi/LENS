@@ -52,6 +52,35 @@
   line-height: 1.6;
 }
 
+.source-suggestions,
+.suggestion-feedback {
+  margin-top: 20px;
+}
+
+.source-suggestions h2 {
+  margin-bottom: 8px;
+  color: #515a67;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.suggestion-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 10px;
+}
+
+.suggestion-feedback {
+  color: #626d7c;
+  font-size: 13px;
+}
+
+.suggestion-feedback a,
+.suggestion-feedback button {
+  color: #3735a8;
+  text-decoration: underline;
+}
+
 /* Conversation */
 
 .conversation-turn {

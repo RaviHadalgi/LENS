@@ -63,6 +63,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | Requirement from the shared documents | Status | Current client behavior | Remaining work |
 | --- | --- | --- | --- |
 | Natural-language Ask interface | **Partial** | Ask input, submission behavior, Enter/Shift+Enter handling, suggestions, multi-turn conversation layout, and answer cards are implemented. Each submitted turn is saved to the active local session, but responses are generated from local mock data. | Connect Ask to a real server retrieval and synthesis API. |
+| Suggest questions based on saved sources | **Implemented** | A blank Ask session displays up to four questions derived from saved source names and recent video titles. Cards identify their source, and selecting one fills the editable question box without submitting. | Use transcript topics to improve relevance when saved titles are vague. |
 | Persist, resume, and delete Ask conversations | **Implemented** | The first question creates a session titled from that question. Follow-ups remain in the same context, update its position in Recent, and survive reload/restart. Selecting Recent restores every ordered turn. New chat immediately clears the page and invalidates older in-flight work so the next question creates a separate session. Each Recent row has a confirmed Delete action; deleting the open session returns Ask to a clean new chat. | Add conversation rename, search, pagination, and retention controls when required. |
 | Quick/current, related knowledge, and deep analysis levels | **Partial** | The interface exposes All, Related, and Deep modes and changes mock copy. | Define the final names/contracts and send mode-specific queries to the server. |
 | Compare creator perspectives | **Partial** | The mock answer presents separate source-perspective cards, common ground, differences, and example timestamps. | Populate these from saved claims and implement a dedicated Compare workflow. |
@@ -134,7 +135,7 @@ The root route redirects to `/ask`, and unknown routes also redirect to `/ask`.
 
 ### Working Ask presentation
 
-- Natural-language input and suggestion cards.
+- Natural-language input and up to four suggestion cards from the current library. Ask reloads them on a new chat, excludes skipped videos, and links users to Sources when suggestions are unavailable for an empty library.
 - Current/all, related, and deep analysis selector.
 - Source perspective cards with creator, perspective, context, statement, and timestamp presentation.
 - Common-ground and differences sections.
@@ -149,6 +150,7 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 ## Current limitations
 
 - Ask calls the server to persist and restore conversation history, but it does not search source knowledge or generate grounded answers.
+- Suggested questions use local source names and a sample of recent video titles. Titles that lack useful context can yield broader source-based prompts.
 - Ask, Sources, and Review are routable. Knowledge, Compare, Life, and Settings remain navigation placeholders.
 - Review currently handles videos in `needs-review` and `skipped`. Newly discovered videos enter the queue when a caption draft is saved or the user chooses Move to review in Sources. Failed processing can be retried from Sources.
 - Playlist import requires a working server API key. Without a usable key, channel history depends on YouTube's recent public feed and standalone video metadata falls back to public oEmbed.
@@ -173,7 +175,7 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 3. **Improve transcript work:** add configurable caption-provider policy, user-requested refresh, availability/retry diagnostics, timestamp-aware editing, individual segment controls, better excerpt selection for repetitive captions, and personal notes stored separately from source statements.
 4. **Expose processing evidence:** add views for statements, normalized claims, provenance, attempts, versions, failures, changed-content diffs, and supported version-history actions.
 5. **Extend Review:** add source identity, failed content, uncertain claims, conflicts, and missing evidence alongside the transcript queues. Add decision reasons and review history.
-6. **Connect Ask to retrieval:** replace mock answers with real local queries, citations, timestamps, and retrieval explanations while retaining the implemented persistent session flow.
+6. **Connect Ask to retrieval:** replace mock answers with real local queries, citations, timestamps, and retrieval explanations. Use transcript topics to enrich suggestions and retain the implemented persistent session flow.
 7. **Build Knowledge and Compare:** browse concepts/claims/themes, inspect relationships, compare sources, and show position changes over time.
 8. **Add user judgment:** implement the full knowledge-state vocabulary and separate notes, goals, actions, and conclusions.
 9. **Build monitoring feedback:** background sync/processing progress, completion/failure notices, new-content summaries, and review counts.
@@ -185,9 +187,10 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 
 At this reconciliation point:
 
-- The client test suite passes: **59 tests**, including separate Review tabs, source filtering, approval with saved timestamps, skip and restore, and graceful handling of a failed status request.
+- The client test suite passes: **61 tests**, including source-based suggestion loading, refreshing on New chat, filling the question box, and retry or empty states.
 - The Angular production build passes.
-- The production bundle is approximately **452.78 kB raw** and **113.85 kB estimated transfer**. Review loads in a separate **19.21 kB raw** route bundle.
+- The production bundle is approximately **454.60 kB raw** and **114.16 kB estimated transfer**. Review loads in a separate **19.21 kB raw** route bundle.
+- The local browser showed four suggestions from the saved library, including a relationships question. Selecting it filled the question box without submitting it.
 - The local browser opened Review from the sidebar, showed two pending thumbnails, filtered by source, opened the transcript dialog, and showed an empty Skipped tab independently.
 - The local browser confirmed that Skip video is available in the menu of a processed video. The hide and restore flow was tested with a fixture.
 - In the local browser, a source with 61 loaded weeks showed exactly five rows in the picker. Scrolling allowed a direct jump to week 7.
@@ -219,6 +222,7 @@ At this reconciliation point:
 | 21 December 2026 | Replaced the pasted-summary editor and tab with up to three excerpts generated automatically in the transcript accordion. Transcript edits refresh the summary. | Summaries use excerpts and rely on available transcript text. | All 55 client tests and the production build passed. Verified summary and full transcript together in the local browser. |
 | 21 December 2026 | Added Skip video to the card menu, hid skipped cards by default, and added Show skipped and Move to review for recovery. | Skipping is manual and is unavailable during active processing. | All 56 client tests and the production build passed. The local browser showed the action on a processed video. |
 | 21 December 2026 | Added Review with separate To review and Skipped tabs, source filters, video thumbnails, transcript approval, skip, and restore. | The queues cover video transcripts. Broader review items and decision history remain future work. | All 59 client tests and the production build passed. The local browser verified source filtering, thumbnails, and the transcript dialog. |
+| 21 December 2026 | Replaced fixed Ask suggestion cards with up to four source-based questions that fill the question box on selection. | Suggestions use source metadata. Ask answers still use mock data. | All 61 client tests and the production build passed. Verified the questions and selection in the local browser. |
 
 ## Source documents reconciled
 

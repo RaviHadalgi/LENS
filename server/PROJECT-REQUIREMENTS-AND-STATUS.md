@@ -78,6 +78,7 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | --- | --- | --- | --- |
 | Persist, resume, and delete Ask conversations | **Implemented** | The local conversation store creates a session from the first question, appends later question/answer turns to that session, updates its recent timestamp, lists the 30 most recently updated sessions, restores the full ordered context after a restart, and permanently deletes a selected session with all turns through SQLite cascade ownership. | Add rename, search, pagination, and retention controls when required. |
 | Retrieval-first Ask service | **Not implemented** | The server persists Ask session history, but it does not query, retrieve, rank, or synthesize knowledge. | Implement local retrieval, intent parsing, scoped context assembly, and cited synthesis, then generate answers on the server rather than accepting the current client mock payload. |
+| Suggest Ask questions from saved sources | **Implemented** | The server derives up to four distinct questions from saved source names and up to 16 recent eligible titles per source. It balances title-based suggestions across sources, recognizes common topics, and excludes skipped videos. | Incorporate reviewed transcripts and richer topic ranking when available. |
 | Ask modes: quick, deep, compare, source-only, evidence, timeline, conflicts, decision support | **Not implemented** | Conversation turns retain the selected `all`, `related`, or `deep` presentation mode, but no mode changes server-side retrieval or synthesis. | Add explicit query modes and mode-specific response contracts. |
 | Explain “Why am I seeing this?” | **Not implemented** | No retrieval trace is available. | Return source, match reason, ranking signal, and provenance with each answer item. |
 | Video review queue | **Implemented** | A queue query returns only `needs-review` and `skipped` videos, one record per canonical video with its saved source memberships. The client loads transcript detail on demand and uses existing process and status routes to approve, skip, or restore. | Add review reasons, priority, and decision history when required. |
@@ -113,6 +114,7 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | `POST /api/sources/:sourceKey/sync` | Refreshes a saved source. A body with `older: true` resumes the uploads or playlist continuation, or finds a starting point by date for older channel records. |
 | `GET /api/sources/:sourceKey/videos` | Lists a source's discovered videos, current version, processed time, source-statement count, and verbatim transcript statements with context and optional timestamps. The client uses the same statements for the transcript and summary views. |
 | `GET /api/sources/review-queue` | Lists saved source names and lightweight metadata for videos in `needs-review` or `skipped`. Shared videos are returned once with all saved source keys. |
+| `GET /api/sources/ask-suggestions` | Returns up to four questions with source labels, generated from local source names and recent non-skipped video titles. The endpoint requires no YouTube or model request. |
 | `GET /api/sources/:sourceKey/videos/:videoId` | Reads one video's current transcript, timestamps, and processing metadata after checking saved source membership. |
 | `DELETE /api/sources/:sourceKey/videos/:videoId/transcript` | Removes all saved transcript versions and processing attempts for a linked video. A skipped video keeps its status. Other videos return to `needs-review`. |
 | `PATCH /api/sources/:sourceKey/videos/:videoId/status` | Supports skipping discovered, needs-review, failed, and processed videos without deleting saved data. Repeating a skip returns the same state. Moving a skipped video back to review reuses its saved transcript and checks for captions when eligible. |
@@ -168,6 +170,7 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 - The current version's source statements are exposed in the source inventory. Prior content-version and processing-attempt histories remain hidden unless the user deletes the transcript, which removes those records together.
 - The SQLite result payload is serialized JSON; normalized Claim, Segment, Provenance, Concept, and Relationship tables are still needed.
 - Ask conversation history is local and persistent, but the stored answers are still client-generated mock content; there is no search index, embedding store, knowledge graph, retrieval service, grounded synthesis, or retrieval trace.
+- Ask suggestion generation uses metadata and title-based rules. It does not use transcript text or conversation history.
 - Conversation rename, search, pagination beyond the 30-item Recent list, export, and configurable retention are not implemented.
 - The review queue covers video transcript workflow states. Priorities and non-video review items are future work.
 - There is no user knowledge state, personal history, external research store, or Life data layer.
@@ -182,7 +185,7 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 4. **Implement semantic processing:** topic segmentation, original/normalized claim pairs, context, evidence type, perspective, confidence, ambiguity, and conservative verification.
 5. **Compare new knowledge:** retrieve relevant prior claims and classify repeat, reinforcement, refinement, new perspective, contradiction, and new concept.
 6. **Extend review workflows:** queue uncertain identity, metadata, claims, conflicts, missing evidence, and failed content alongside transcript review. Carry skipped status into future review and retrieval candidates.
-7. **Implement Ask retrieval:** generate answers from local knowledge with intent parsing, query modes, cited synthesis, source-only responses, comparison, timelines, conflict views, and “Why am I seeing this?” traces while retaining the implemented session history.
+7. **Implement Ask retrieval:** generate answers from local knowledge with intent parsing, query modes, cited synthesis, source-only responses, comparison, timelines, conflict views, and “Why am I seeing this?” traces. Enrich Ask suggestions with reviewed transcript topics and retain the implemented session history.
 8. **Add personal knowledge:** user knowledge states, notes, goals, actions, conclusions, and versioned user history in separate tables.
 9. **Add background operation:** durable queue, worker leases, scheduled source monitoring, notifications, retry policies, and observability.
 10. **Complete data ownership:** extend source deletion to future knowledge entities, then add Markdown/JSON export, full-account deletion, backup/restore, optional Google Drive backup, secure secrets, and production access controls.
@@ -192,9 +195,9 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 
 At this reconciliation point:
 
-- The server test suite passes: **49 tests**, including review status filtering, shared-video deduplication, source membership, and approval removing a video from the queue.
+- The server test suite passes: **51 tests**, including distinct suggestions for different source topics, removal and skip handling, and deduplication of non-English questions.
 - A temporary-database HTTP check verified the queue, source-scoped transcript detail, skip, restore, and approval with timestamp preservation.
-- The restarted local server passed its health check and returned three saved sources and 738 inventory items.
+- The restarted local server passed its health check and returned four distinct suggestions from the current local library.
 - A live public video check reached YouTube and found three listed caption tracks. Each returned HTTP 200 with an empty body, so the check confirmed failure handling. Successful retrieval was verified with test responses.
 - Tests cover conversation creation, multi-turn append, recent-session deduplication, restart persistence, complete conversation deletion with unrelated-session isolation, and rejection of unknown sessions, plus source analysis/sync foundations, latest-content refresh and repeated-refresh deduplication, public-caption discovery, unavailable-caption fallback, timestamped review-draft persistence and deletion, state transitions, ownership, transactional source deletion and isolation, processing success/failure, persisted source-statement retrieval, complete per-video transcript cleanup, idempotent unchanged content, changed-content versioning, retry, concurrent-attempt prevention, stale-attempt recovery, and transcript validation.
 - The default SQLite files are `server/data/youtube-sync.sqlite` and `server/data/lens-conversations.sqlite`; runtime data is excluded from version control.
@@ -220,6 +223,7 @@ At this reconciliation point:
 | 21 December 2026 | Retired the separate pasted-summary API and restored inventory to canonical transcript data used by the client for summaries. | Earlier databases can retain an unused summary column for compatibility. | All 47 server tests passed. Local HTTP checks verified inventory, transcript availability, and removal of the copied-summary API. |
 | 21 December 2026 | Enabled repeatable skips for processed videos and old inventory entries, kept transcript history on skip, and restored skipped videos to review on request. | Skipping is manual, shared across source links, and blocked during active processing. | All 48 server tests and an isolated HTTP skip and restore check passed. |
 | 21 December 2026 | Added a metadata-only query for pending and skipped videos and source-scoped transcript detail for Review. Approval uses existing transcript processing and removes the video from the queue. | Review concerns beyond transcript workflow states need a broader review model. | All 49 server tests and the temporary-database HTTP review flow passed. |
+| 21 December 2026 | Added a local endpoint for distinct Ask suggestions based on saved source names and recent eligible titles. | Transcript-based topic analysis remains future work. | All 51 server tests passed. The live API returned four different questions from the current library. |
 
 ## Source documents reconciled
 

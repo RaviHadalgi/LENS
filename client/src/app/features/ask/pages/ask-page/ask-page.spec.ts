@@ -1,0 +1,81 @@
+import { TestBed, type ComponentFixture } from '@angular/core/testing';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { BehaviorSubject, of, throwError } from 'rxjs';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { ConversationStateService } from '../../../../core/services/conversation-state.service';
+import { LensApiService, type LensConversation } from '../../../../core/services/lens-api.service';
+import { AskPage } from './ask-page';
+
+describe('Ask source suggestions', () => {
+  let fixture: ComponentFixture<AskPage>;
+  let routeParams: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
+  let active: BehaviorSubject<LensConversation | null>;
+  const api = { listAskSuggestions: vi.fn() };
+  const conversationState = {
+    get activeConversation() {
+      return active.value;
+    },
+    get activeConversation$() {
+      return active.asObservable();
+    },
+    loadConversation: vi.fn(),
+    saveTurn: vi.fn(),
+    startNewChat: () => active.next(null),
+  };
+
+  beforeEach(async () => {
+    vi.resetAllMocks();
+    active = new BehaviorSubject<LensConversation | null>(null);
+    routeParams = new BehaviorSubject(convertToParamMap({}));
+    conversationState.loadConversation.mockReturnValue(of(null));
+    await TestBed.configureTestingModule({
+      imports: [AskPage],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { queryParamMap: routeParams.asObservable() } },
+        { provide: LensApiService, useValue: api },
+        { provide: ConversationStateService, useValue: conversationState },
+      ],
+    }).compileComponents();
+    fixture = TestBed.createComponent(AskPage);
+  });
+
+  it('uses current source suggestions on Ask and refreshes them for a new chat', async () => {
+    const carQuestion = 'How do I maintain my car battery?';
+    const relationshipQuestion = 'What do my sources say about dating and relationships?';
+    api.listAskSuggestions
+      .mockReturnValueOnce(of({ suggestions: [{ title: carQuestion, description: 'From Car Clinic' }] }))
+      .mockReturnValueOnce(of({ suggestions: [{ title: relationshipQuestion, description: 'From Better Conversations' }] }));
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.suggestion-title')?.textContent).toContain(carQuestion);
+    expect(root.querySelector('.suggestion-description')?.textContent).toContain('Car Clinic');
+
+    root.querySelector<HTMLButtonElement>('.suggestion-card')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('textarea')?.value).toBe(carQuestion);
+    expect(conversationState.saveTurn).not.toHaveBeenCalled();
+
+    routeParams.next(convertToParamMap({ chat: 'saved-conversation' }));
+    routeParams.next(convertToParamMap({}));
+    fixture.detectChanges();
+    expect(root.querySelector('.suggestion-title')?.textContent).toContain(relationshipQuestion);
+    expect(root.textContent).not.toContain(carQuestion);
+    expect(api.listAskSuggestions).toHaveBeenCalledTimes(2);
+  });
+
+  it('offers a retry when suggestions fail and links to Sources when the list is empty', () => {
+    api.listAskSuggestions
+      .mockReturnValueOnce(throwError(() => new Error('Unavailable')))
+      .mockReturnValueOnce(of({ suggestions: [] }));
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.suggestion-feedback[role="alert"]')?.textContent).toContain('Retry');
+    root.querySelector<HTMLButtonElement>('.suggestion-feedback button')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('.suggestion-feedback a')?.getAttribute('href')).toBe('/sources');
+    expect(root.querySelector('.suggestion-card')).toBeNull();
+  });
+});

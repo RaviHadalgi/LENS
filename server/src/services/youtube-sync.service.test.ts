@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 
+import { buildAskSuggestions } from "./ask-suggestions.service";
 import { YouTubeSyncService } from "./youtube-sync.service";
 import { YouTubeSourceProvider } from "./source-providers/youtube-source.provider";
 import { YouTubeSyncStore } from "./youtube-sync.store";
@@ -430,6 +431,72 @@ test("review inventory shows pending and skipped videos once across linked sourc
   await store.transitionVideoStatus("pending", "first", "needs-review");
   assert.equal((await processor.process("pending", "second")).status, "processed");
   assert.deepEqual((await store.listReviewQueue()).videos.map((video) => video.videoId), ["skipped"]);
+});
+
+test("Ask suggestions follow saved source topics, ignore skipped titles, and update after removal", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "lens-ask-suggestions-"));
+  const store = new YouTubeSyncStore(join(directory, "sync.sqlite"));
+  t.after(async () => {
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+
+  const getSuggestions = async () => buildAskSuggestions(await store.listAskSuggestionSources());
+  assert.deepEqual(await getSuggestions(), []);
+  for (const [sourceKey, displayName] of [
+    ["cars", "Car maintenance"],
+    ["relationships", "Better conversations"],
+    ["astronomy", "Night sky"],
+  ]) {
+    await store.upsertSourceAccount({
+      sourceKey,
+      platform: "youtube",
+      sourceType: "channel",
+      externalId: sourceKey,
+      url: `https://youtube.com/@${sourceKey}`,
+      handle: null,
+      displayName,
+      status: "active",
+      lastCheckedAt: null,
+      lastSuccessfulSyncAt: null,
+    });
+  }
+  const saveVideo = (sourceKey: string, videoId: string, title: string, status: YouTubeRecentVideo["status"] = "discovered") =>
+    store.saveSourceVideo(sourceKey, {
+      videoId, title, status,
+      url: `https://youtube.com/watch?v=${videoId}`,
+      publishedAt: "2026-12-21T00:00:00Z",
+    });
+  await saveVideo("cars", "oil", "How to check your oil #shorts");
+  await saveVideo("relationships", "dating", "How to communicate in relationships #shorts");
+  await saveVideo("astronomy", "saturn", "Why does Saturn have rings? | Night sky");
+  await saveVideo("astronomy", "cooking", "Cooking pasta with tomato sauce", "skipped");
+
+  const suggestions = await getSuggestions();
+  assert.equal(suggestions.length, 4);
+  assert.ok(suggestions.some(({ title }) => title === "What do my sources say about cars?"));
+  assert.ok(suggestions.some(({ title }) => title === "What do my sources say about dating and relationships?"));
+  assert.ok(suggestions.every(({ title }) => !/cooking|#shorts/i.test(title)));
+
+  await store.deleteSource("cars");
+  const updated = await getSuggestions();
+  assert.ok(updated.every(({ title }) => !/\bcars\b|your oil/i.test(title)));
+  assert.ok(updated.some(({ title }) => title === "Why does Saturn have rings?"));
+  assert.ok(updated.some(({ title }) => title === "How do I communicate in relationships?"));
+
+  await store.transitionVideoStatus("dating", "relationships", "skipped");
+  assert.deepEqual(await getSuggestions(), [
+    { title: "Why does Saturn have rings?", description: "From Night sky" },
+  ]);
+});
+
+test("Ask suggestions deduplicate shared questions and keep non-English titles", () => {
+  const question = "मजबूत रिश्ते कैसे बनाएँ?";
+  const suggestions = buildAskSuggestions([
+    { name: "First source", titles: [`${question} #shorts`] },
+    { name: "Second source", titles: [question, "December 21, 2026"] },
+  ]);
+  assert.deepEqual(suggestions, [{ title: question, description: "From First source" }]);
 });
 
 test("fetches only videos newer than the latest stored YouTube video", async () => {

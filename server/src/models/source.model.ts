@@ -167,3 +167,8 @@ export interface ReviewQueue {
   sources: Array<{ sourceKey: string; name: string }>;
   videos: ReviewQueueVideo[];
 }
+
+export interface AskSuggestionSource {
+  name: string | null;
+  titles: string[];
+}

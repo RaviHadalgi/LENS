@@ -1,7 +1,7 @@
-import { Component, DestroyRef, inject, OnInit } from '@angular/core';
+import { Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router } from '@angular/router';
-import { distinctUntilChanged, map } from 'rxjs';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { catchError, distinctUntilChanged, map, of, Subject, switchMap, timeout } from 'rxjs';
 
 import {
   AskInput,
@@ -15,9 +15,11 @@ import {
 import { SuggestionCard } from '../../components/suggestion-card/suggestion-card';
 import { LensBadge } from '../../../../shared/components/lens-badge/lens-badge';
 import { ConversationStateService } from '../../../../core/services/conversation-state.service';
-import type {
-  ConversationAnswer,
-  ConversationTurn,
+import {
+  LensApiService,
+  type AskSuggestion,
+  type ConversationAnswer,
+  type ConversationTurn,
 } from '../../../../core/services/lens-api.service';
 
 export type LensAnswer = ConversationAnswer;
@@ -29,15 +31,18 @@ export type LensAnswer = ConversationAnswer;
     SourcePerspectiveCard,
     SuggestionCard,
     LensBadge,
+    RouterLink,
   ],
   templateUrl: './ask-page.html',
   styleUrl: './ask-page.css',
 })
 export class AskPage implements OnInit {
   private readonly conversationState = inject(ConversationStateService);
+  private readonly api = inject(LensApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly suggestionRequests = new Subject<void>();
 
   question = '';
   selectedMode: AnalysisMode = 'all';
@@ -47,24 +52,8 @@ export class AskPage implements OnInit {
   savingConversation = false;
   conversationError = '';
 
-  readonly suggestions = [
-    {
-      title: "Grooming + women's perspective",
-      description: 'Compare what your sources say.',
-    },
-    {
-      title: 'What makes a strong man?',
-      description: 'Find common ground and differences.',
-    },
-    {
-      title: 'What is genuinely new?',
-      description: 'Find knowledge you have not seen before.',
-    },
-    {
-      title: 'Where do my sources disagree?',
-      description: 'Surface conflicting perspectives.',
-    },
-  ];
+  readonly suggestions = signal<AskSuggestion[]>([]);
+  readonly suggestionState = signal<'loading' | 'ready' | 'error'>('loading');
 
   private readonly baseAnswer: LensAnswer = {
     summary:
@@ -112,6 +101,17 @@ export class AskPage implements OnInit {
   }
 
   ngOnInit(): void {
+    this.suggestionRequests.pipe(
+      switchMap(() => this.api.listAskSuggestions().pipe(
+        timeout(10_000),
+        catchError(() => of(null)),
+      )),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe((result) => {
+      this.suggestions.set(result?.suggestions ?? []);
+      this.suggestionState.set(result ? 'ready' : 'error');
+    });
+
     this.conversationState.activeConversation$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((conversation) => {
@@ -189,12 +189,18 @@ export class AskPage implements OnInit {
     this.question = suggestion;
   }
 
+  loadSuggestions(): void {
+    this.suggestionState.set('loading');
+    this.suggestionRequests.next();
+  }
+
   private loadConversationFromRoute(conversationId: string | null): void {
     this.conversationError = '';
 
     if (!conversationId) {
       this.loadingConversation = false;
       this.conversationState.startNewChat();
+      this.loadSuggestions();
       return;
     }
 
@@ -216,6 +222,7 @@ export class AskPage implements OnInit {
             ? 'This conversation is no longer available.'
             : 'LENS could not load this conversation.';
         this.conversationState.startNewChat();
+        this.loadSuggestions();
       },
     });
   }

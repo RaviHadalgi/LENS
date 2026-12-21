@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { VideoProcessingResult } from "./video-processing.service";
 
 import type {
+  AskSuggestionSource,
   ReviewQueue,
   ReviewQueueVideo,
   SourceProfile,
@@ -877,6 +878,36 @@ export class YouTubeSyncStore {
       }
     }
     return { sources, videos: [...videos.values()] };
+  }
+
+  async listAskSuggestionSources(): Promise<AskSuggestionSource[]> {
+    const rows = this.database().prepare(
+      `SELECT
+         COALESCE(NULLIF(TRIM(s.display_name), ''), NULLIF(LTRIM(s.handle, '@'), '')) AS name,
+         (
+           SELECT json_group_array(recent.title)
+           FROM (
+             SELECT TRIM(v.title) AS title
+             FROM source_video_memberships m
+             JOIN youtube_videos v ON v.video_id = m.video_id
+             WHERE m.source_key = s.source_key
+               AND v.status IS NOT 'skipped' AND TRIM(v.title) <> ''
+             ORDER BY v.published_at DESC, v.discovered_at DESC, v.video_id
+             LIMIT 16
+           ) recent
+         ) AS titlesJson
+       FROM source_accounts s
+       WHERE NOT EXISTS (
+         SELECT 1 FROM source_video_memberships WHERE source_key = s.source_key
+       ) OR EXISTS (
+         SELECT 1 FROM source_video_memberships m
+         JOIN youtube_videos v ON v.video_id = m.video_id
+         WHERE m.source_key = s.source_key AND v.status IS NOT 'skipped'
+       )
+       ORDER BY s.updated_at DESC, s.source_key`,
+    ).all() as Array<{ name: string | null; titlesJson: string }>;
+
+    return rows.map(({ name, titlesJson }) => ({ name, titles: JSON.parse(titlesJson) as string[] }));
   }
 
   async getTranscriptFetch(

@@ -6,6 +6,7 @@ import {
   deleteSourceVideoTranscript,
   getSavedSource,
   getSourceVideo,
+  listAskSuggestions,
   listReviewQueue,
   listSources,
   listSourceVideos,
@@ -28,6 +29,7 @@ router.use(json());
 
 router.get("/", listSources);
 router.get("/review-queue", listReviewQueue);
+router.get("/ask-suggestions", listAskSuggestions);
 router.post("/analyze", analyzeSource);
 router.post("/youtube/sync", syncYouTubeChannel);
 router.get("/:sourceKey", getSavedSource);

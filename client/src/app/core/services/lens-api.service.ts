@@ -55,6 +55,11 @@ export interface ConversationSummary {
   turnCount: number;
 }
 
+export interface AskSuggestion {
+  title: string;
+  description: string;
+}
+
 export interface LensConversation extends ConversationSummary {
   turns: ConversationTurn[];
 }
@@ -314,6 +319,10 @@ export class LensApiService {
 
   listSources(): Observable<ListSourcesResponse> {
     return this.http.get<ListSourcesResponse>(`${this.baseUrl}/sources`);
+  }
+
+  listAskSuggestions(): Observable<{ suggestions: AskSuggestion[] }> {
+    return this.http.get<{ suggestions: AskSuggestion[] }>(`${this.baseUrl}/sources/ask-suggestions`);
   }
 
   deleteSource(sourceKey: string): Observable<DeleteSourceResponse> {

@@ -104,15 +104,31 @@
     }
 
     @if (!hasConversation) {
-      <div class="suggestion-grid">
-        @for (suggestion of suggestions; track suggestion.title) {
-          <app-suggestion-card
-            [title]="suggestion.title"
-            [description]="suggestion.description"
-            (selected)="useSuggestion(suggestion.title)"
-          />
-        }
-      </div>
+      @if (suggestionState() === 'loading') {
+        <p class="suggestion-feedback" role="status">Finding questions from your sources…</p>
+      } @else if (suggestionState() === 'error') {
+        <p class="suggestion-feedback" role="alert">
+          Could not load suggestions.
+          <button type="button" (click)="loadSuggestions()">Retry</button>
+        </p>
+      } @else if (suggestions().length) {
+        <section class="source-suggestions" aria-labelledby="source-suggestion-heading">
+          <h2 id="source-suggestion-heading">Suggested from your sources</h2>
+          <div class="suggestion-grid">
+            @for (suggestion of suggestions(); track suggestion.title) {
+              <app-suggestion-card
+                [title]="suggestion.title"
+                [description]="suggestion.description"
+                (selected)="useSuggestion(suggestion.title)"
+              />
+            }
+          </div>
+        </section>
+      } @else {
+        <p class="suggestion-feedback">
+          Save a source in <a routerLink="/sources">Sources</a> to get suggested questions.
+        </p>
+      }
     }
   }
 </section>
