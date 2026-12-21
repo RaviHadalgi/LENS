@@ -331,6 +331,15 @@
                     <details class="video-menu">
                       <summary aria-label="Video actions">•••</summary>
                       <div class="video-menu-panel" role="menu">
+                        <a
+                          role="menuitem"
+                          [href]="video.url"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="On YouTube, choose Ask, then Summarize this video if available."
+                        >
+                          Summarize on YouTube ↗
+                        </a>
                         @if (video.status === 'discovered' || video.status === 'skipped') {
                           <button
                             type="button"
