@@ -80,7 +80,8 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | Retrieval-first Ask service | **Not implemented** | The server persists Ask session history, but it does not query, retrieve, rank, or synthesize knowledge. | Implement local retrieval, intent parsing, scoped context assembly, and cited synthesis, then generate answers on the server rather than accepting the current client mock payload. |
 | Ask modes: quick, deep, compare, source-only, evidence, timeline, conflicts, decision support | **Not implemented** | Conversation turns retain the selected `all`, `related`, or `deep` presentation mode, but no mode changes server-side retrieval or synthesis. | Add explicit query modes and mode-specific response contracts. |
 | Explain “Why am I seeing this?” | **Not implemented** | No retrieval trace is available. | Return source, match reason, ranking signal, and provenance with each answer item. |
-| Review queue | **Not implemented** | `needs-review` exists as a video status only; there is no ReviewItem entity or queue API. | Add review reasons, priority, decisions, and audit history. |
+| Video review queue | **Implemented** | A queue query returns only `needs-review` and `skipped` videos, one record per canonical video with its saved source memberships. The client loads transcript detail on demand and uses existing process and status routes to approve, skip, or restore. | Add review reasons, priority, and decision history when required. |
+| Review queue for all knowledge workflows | **Partial** | The persisted video workflow powers transcript review. The normalized ReviewItem entity is future work. | Add review items for creator identity, conflicts, missing evidence, and uncertain claims. |
 | User knowledge states | **Not implemented** | No UserKnowledge entity exists. | Add the specified states: already know, know/do, know/not consistently apply, new, irrelevant, disagree, explore, and remember. |
 | Personal notes, goals, actions, and conclusions | **Not implemented** | No personal-state entities or APIs exist. | Store these separately from source knowledge with history and provenance. |
 | External research as a separate source class | **Not implemented** | Only YouTube source analysis exists. | Add web/document research with a distinct store and clear labeling. |
@@ -111,6 +112,8 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | `GET /api/sources/:sourceKey` and `PATCH /api/sources/:sourceKey` | Reads and updates the saved source profile and display name without importing videos again. |
 | `POST /api/sources/:sourceKey/sync` | Refreshes a saved source. A body with `older: true` resumes the uploads or playlist continuation, or finds a starting point by date for older channel records. |
 | `GET /api/sources/:sourceKey/videos` | Lists a source's discovered videos, current version, processed time, source-statement count, and verbatim transcript statements with context and optional timestamps. The client uses the same statements for the transcript and summary views. |
+| `GET /api/sources/review-queue` | Lists saved source names and lightweight metadata for videos in `needs-review` or `skipped`. Shared videos are returned once with all saved source keys. |
+| `GET /api/sources/:sourceKey/videos/:videoId` | Reads one video's current transcript, timestamps, and processing metadata after checking saved source membership. |
 | `DELETE /api/sources/:sourceKey/videos/:videoId/transcript` | Removes all saved transcript versions and processing attempts for a linked video. A skipped video keeps its status. Other videos return to `needs-review`. |
 | `PATCH /api/sources/:sourceKey/videos/:videoId/status` | Supports skipping discovered, needs-review, failed, and processed videos without deleting saved data. Repeating a skip returns the same state. Moving a skipped video back to review reuses its saved transcript and checks for captions when eligible. |
 | `POST /api/sources/:sourceKey/videos/:videoId/process` | Validates a supplied transcript, runs the processing adapter, and creates or reuses a content version. |
@@ -166,7 +169,8 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 - The SQLite result payload is serialized JSON; normalized Claim, Segment, Provenance, Concept, and Relationship tables are still needed.
 - Ask conversation history is local and persistent, but the stored answers are still client-generated mock content; there is no search index, embedding store, knowledge graph, retrieval service, grounded synthesis, or retrieval trace.
 - Conversation rename, search, pagination beyond the 30-item Recent list, export, and configurable retention are not implemented.
-- There is no review queue, user knowledge state, personal history, external research store, or Life data layer.
+- The review queue covers video transcript workflow states. Priorities and non-video review items are future work.
+- There is no user knowledge state, personal history, external research store, or Life data layer.
 - There is no authentication, per-user boundary, restricted CORS policy, export service, full-account deletion, backup, monitoring dashboard, or notification system.
 - The service URL/port and operational configuration are still development-oriented.
 
@@ -177,7 +181,7 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 3. **Normalize the knowledge model:** persist Segment, Claim, Provenance, Creator, Concept, Relationship, ProcessingLog, and ReviewItem records instead of relying on result JSON.
 4. **Implement semantic processing:** topic segmentation, original/normalized claim pairs, context, evidence type, perspective, confidence, ambiguity, and conservative verification.
 5. **Compare new knowledge:** retrieve relevant prior claims and classify repeat, reinforcement, refinement, new perspective, contradiction, and new concept.
-6. **Build review workflows:** queue uncertain identity, metadata, claims, conflicts, missing evidence, and failed content for explicit user decisions. Honor skipped status when constructing review and retrieval candidates.
+6. **Extend review workflows:** queue uncertain identity, metadata, claims, conflicts, missing evidence, and failed content alongside transcript review. Carry skipped status into future review and retrieval candidates.
 7. **Implement Ask retrieval:** generate answers from local knowledge with intent parsing, query modes, cited synthesis, source-only responses, comparison, timelines, conflict views, and “Why am I seeing this?” traces while retaining the implemented session history.
 8. **Add personal knowledge:** user knowledge states, notes, goals, actions, conclusions, and versioned user history in separate tables.
 9. **Add background operation:** durable queue, worker leases, scheduled source monitoring, notifications, retry policies, and observability.
@@ -188,8 +192,8 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 
 At this reconciliation point:
 
-- The server test suite passes: **48 tests**, including skip persistence across linked sources and refresh, restore with its saved version, and guards against processing skipped videos.
-- A temporary-database HTTP check verified skip, repeated skip, inventory persistence, rejection of processing a skipped video, source isolation, and restore with the saved transcript.
+- The server test suite passes: **49 tests**, including review status filtering, shared-video deduplication, source membership, and approval removing a video from the queue.
+- A temporary-database HTTP check verified the queue, source-scoped transcript detail, skip, restore, and approval with timestamp preservation.
 - The restarted local server passed its health check and returned three saved sources and 738 inventory items.
 - A live public video check reached YouTube and found three listed caption tracks. Each returned HTTP 200 with an empty body, so the check confirmed failure handling. Successful retrieval was verified with test responses.
 - Tests cover conversation creation, multi-turn append, recent-session deduplication, restart persistence, complete conversation deletion with unrelated-session isolation, and rejection of unknown sessions, plus source analysis/sync foundations, latest-content refresh and repeated-refresh deduplication, public-caption discovery, unavailable-caption fallback, timestamped review-draft persistence and deletion, state transitions, ownership, transactional source deletion and isolation, processing success/failure, persisted source-statement retrieval, complete per-video transcript cleanup, idempotent unchanged content, changed-content versioning, retry, concurrent-attempt prevention, stale-attempt recovery, and transcript validation.
@@ -215,6 +219,7 @@ At this reconciliation point:
 | 21 December 2026 | Added source-scoped save, read, edit, and removal of pasted summaries on canonical YouTube video records. | A video stores one plain-text summary, and YouTube controls availability of its watch-page feature. | All 48 server tests passed. A temporary-database HTTP check verified save, edit, removal, validation, ownership, and review-state preservation. |
 | 21 December 2026 | Retired the separate pasted-summary API and restored inventory to canonical transcript data used by the client for summaries. | Earlier databases can retain an unused summary column for compatibility. | All 47 server tests passed. Local HTTP checks verified inventory, transcript availability, and removal of the copied-summary API. |
 | 21 December 2026 | Enabled repeatable skips for processed videos and old inventory entries, kept transcript history on skip, and restored skipped videos to review on request. | Skipping is manual, shared across source links, and blocked during active processing. | All 48 server tests and an isolated HTTP skip and restore check passed. |
+| 21 December 2026 | Added a metadata-only query for pending and skipped videos and source-scoped transcript detail for Review. Approval uses existing transcript processing and removes the video from the queue. | Review concerns beyond transcript workflow states need a broader review model. | All 49 server tests and the temporary-database HTTP review flow passed. |
 
 ## Source documents reconciled
 

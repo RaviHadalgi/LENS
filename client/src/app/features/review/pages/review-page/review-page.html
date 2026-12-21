@@ -1,0 +1,265 @@
+<section class="review-page">
+  <header class="review-header">
+    <div>
+      <h1>Review</h1>
+      <p>Check saved captions or paste a transcript before approving a video.</p>
+    </div>
+    <app-lens-button
+      variant="secondary"
+      size="small"
+      [loading]="loading()"
+      [disabled]="pendingIds().size > 0"
+      (click)="loadQueue()"
+    >
+      Refresh
+    </app-lens-button>
+  </header>
+
+  <div
+    class="review-tabs"
+    role="tablist"
+    aria-label="Review queues"
+    (keydown)="navigateTabs($event, toReview, skipped)"
+  >
+    <button
+      #toReview
+      id="to-review-tab"
+      type="button"
+      role="tab"
+      aria-controls="review-queue-panel"
+      [attr.aria-selected]="tab() === 'needs-review'"
+      [tabIndex]="tab() === 'needs-review' ? 0 : -1"
+      (click)="tab.set('needs-review')"
+    >
+      To review <span>{{ counts()['needs-review'] }}</span>
+    </button>
+    <button
+      #skipped
+      id="skipped-tab"
+      type="button"
+      role="tab"
+      aria-controls="review-queue-panel"
+      [attr.aria-selected]="tab() === 'skipped'"
+      [tabIndex]="tab() === 'skipped' ? 0 : -1"
+      (click)="tab.set('skipped')"
+    >
+      Skipped <span>{{ counts().skipped }}</span>
+    </button>
+  </div>
+
+  <section
+    id="review-queue-panel"
+    role="tabpanel"
+    [attr.aria-labelledby]="tab() === 'needs-review' ? 'to-review-tab' : 'skipped-tab'"
+  >
+    @if (queueError()) {
+      <p class="review-feedback error" role="alert">{{ queueError() }}</p>
+    }
+    @if (feedback(); as notice) {
+      <p
+        class="review-feedback"
+        [class.error]="notice.error"
+        [attr.role]="notice.error ? 'alert' : 'status'"
+      >
+        {{ notice.message }}
+      </p>
+    }
+
+    @if (loading()) {
+      <p class="review-empty" role="status">Loading review queue…</p>
+    } @else if (!queueError() || sourceFilters().length) {
+      <div class="review-layout">
+        <nav class="source-filters" aria-label="Filter review by source">
+          <h2>Sources</h2>
+          <button
+            type="button"
+            [attr.aria-pressed]="selectedSourceKey() === null"
+            (click)="selectedSourceKey.set(null)"
+          >
+            <span>All sources</span>
+            <span>{{ counts()[tab()] }}</span>
+          </button>
+          @for (source of sourceFilters(); track source.sourceKey) {
+            <button
+              type="button"
+              [attr.aria-pressed]="selectedSourceKey() === source.sourceKey"
+              (click)="selectedSourceKey.set(source.sourceKey)"
+            >
+              <span>{{ source.name }}</span>
+              <span>{{ source.count }}</span>
+            </button>
+          }
+        </nav>
+
+        <div class="review-results">
+          <div class="result-heading">
+            <h2>{{ selectedSourceName() }}</h2>
+            <span
+              >{{ visibleVideos().length }}
+              {{ visibleVideos().length === 1 ? 'video' : 'videos' }}</span
+            >
+          </div>
+          <div class="review-videos">
+            @for (video of visibleVideos(); track video.videoId) {
+              <article class="review-card">
+                <a
+                  class="review-thumbnail"
+                  [href]="video.url"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  [attr.aria-label]="'Watch ' + getVideoTitle(video.title) + ' on YouTube'"
+                >
+                  <span aria-hidden="true">▶</span>
+                  <img
+                    [src]="getVideoThumbnail(video.videoId)"
+                    alt=""
+                    loading="lazy"
+                    (error)="hideBrokenThumbnail($event)"
+                  />
+                </a>
+                <div class="review-card-body">
+                  <h3>{{ getVideoTitle(video.title) }}</h3>
+                  <div class="review-video-meta">
+                    {{ sourceLabel(video) }}
+                    @if (video.publishedAt) {
+                      <span aria-hidden="true"> · </span>
+                      <time [attr.datetime]="video.publishedAt">{{
+                        video.publishedAt | date: 'mediumDate'
+                      }}</time>
+                    }
+                  </div>
+                  <p class="transcript-status">
+                    @if (video.currentVersionId || video.transcriptFetchStatus === 'available') {
+                      {{ tab() === 'skipped' ? 'Transcript saved' : 'Transcript ready' }}
+                    } @else {
+                      Transcript needed
+                    }
+                  </p>
+                  <div class="review-card-actions">
+                    @if (tab() === 'needs-review') {
+                      <app-lens-button
+                        size="small"
+                        [disabled]="pendingIds().has(video.videoId)"
+                        (click)="openReview(video)"
+                      >
+                        Review transcript
+                      </app-lens-button>
+                      <app-lens-button
+                        size="small"
+                        variant="secondary"
+                        [loading]="pendingIds().has(video.videoId)"
+                        (click)="changeStatus(video, 'skipped')"
+                      >
+                        Skip video
+                      </app-lens-button>
+                    } @else {
+                      <app-lens-button
+                        size="small"
+                        variant="secondary"
+                        [loading]="pendingIds().has(video.videoId)"
+                        (click)="changeStatus(video, 'needs-review')"
+                      >
+                        Move to review
+                      </app-lens-button>
+                    }
+                  </div>
+                </div>
+              </article>
+            } @empty {
+              <div class="review-empty">
+                @if (tab() === 'skipped') {
+                  <h3>No skipped videos</h3>
+                } @else {
+                  <h3>No videos to review</h3>
+                  @if (!selectedSourceKey()) {
+                    <p>
+                      To send a discovered video here, choose Move to review in
+                      <a routerLink="/sources">Sources</a>.
+                    </p>
+                  }
+                }
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+    }
+  </section>
+</section>
+
+@if (editor(); as selection) {
+  @let saving = pendingIds().has(selection.item.videoId);
+  <app-lens-modal
+    [open]="true"
+    [title]="getVideoTitle(selection.item.title)"
+    [closeOnBackdrop]="!saving"
+    (closed)="closeReview()"
+  >
+    @if (transcriptVideo(); as video) {
+      <label class="transcript-label" for="review-transcript">Transcript</label>
+      <p id="review-transcript-help" class="transcript-help">
+        {{
+          video.sourceStatements.length
+            ? 'Check the text and make any corrections before approving.'
+            : 'Paste the transcript or source text to approve this video.'
+        }}
+      </p>
+      <textarea
+        id="review-transcript"
+        class="lens-textarea"
+        aria-describedby="review-transcript-help"
+        [ngModel]="reviewText()"
+        (ngModelChange)="reviewText.set($event)"
+        [readOnly]="saving"
+        rows="10"
+        placeholder="Paste transcript text"
+      ></textarea>
+
+      @if (video.sourceStatements.length) {
+        <details class="review-source-text">
+          <summary>View saved transcript and timestamps</summary>
+          <ul>
+            @for (statement of video.sourceStatements; track $index) {
+              <li>
+                @if (formatStatementTimestamp(statement); as time) {
+                  <a
+                    [href]="getStatementSourceUrl(video, statement)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >{{ time }}</a
+                  >
+                }
+                <p>{{ statement.text }}</p>
+              </li>
+            }
+          </ul>
+        </details>
+      }
+      @if (reviewText().length > maxTranscriptLength) {
+        <p class="review-feedback error" role="alert">
+          Shorten the transcript to 200,000 characters before approving.
+        </p>
+      }
+    } @else if (!editorError()) {
+      <p role="status">Loading transcript…</p>
+    }
+    @if (editorError()) {
+      <p class="review-feedback error" role="alert">{{ editorError() }}</p>
+    }
+
+    <div lens-modal-footer>
+      <app-lens-button variant="secondary" [disabled]="saving" (click)="closeReview()">
+        {{ transcriptVideo() ? 'Cancel' : 'Close' }}
+      </app-lens-button>
+      @if (transcriptVideo()) {
+        <app-lens-button
+          [loading]="saving"
+          [disabled]="!reviewText().trim() || reviewText().length > maxTranscriptLength"
+          (click)="approveTranscript()"
+        >
+          Approve transcript
+        </app-lens-button>
+      }
+    </div>
+  </app-lens-modal>
+}

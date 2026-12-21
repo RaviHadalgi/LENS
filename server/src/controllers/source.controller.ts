@@ -45,6 +45,10 @@ export async function listSources(_req: Request, res: Response): Promise<void> {
   });
 }
 
+export async function listReviewQueue(_req: Request, res: Response): Promise<void> {
+  res.json(await youtubeSyncStore.listReviewQueue());
+}
+
 export async function deleteSource(
   req: Request,
   res: Response,
@@ -219,6 +223,23 @@ export async function listSourceVideos(
     sourceKey,
     videos,
   });
+}
+
+export async function getSourceVideo(req: Request, res: Response): Promise<void> {
+  const { sourceKey, videoId } = req.params;
+  if (typeof sourceKey !== "string" || typeof videoId !== "string" || !sourceKey || !videoId) {
+    res.status(400).json({ message: "A source key and video ID are required." });
+    return;
+  }
+
+  const source = await youtubeSyncStore.getSourceAccount(sourceKey);
+  const video = source && (await youtubeSyncStore.listSourceVideos(sourceKey, videoId))[0];
+  if (!video) {
+    res.status(404).json({ message: "Video not found for this source." });
+    return;
+  }
+
+  res.json({ video });
 }
 
 export async function deleteSourceVideoTranscript(

@@ -5,6 +5,8 @@ import { isDeepStrictEqual } from "node:util";
 import type { VideoProcessingResult } from "./video-processing.service";
 
 import type {
+  ReviewQueue,
+  ReviewQueueVideo,
   SourceProfile,
   SourceType,
   SourceStatement,
@@ -838,6 +840,43 @@ export class YouTubeSyncStore {
         sourceStatements,
       };
     });
+  }
+
+  async listReviewQueue(): Promise<ReviewQueue> {
+    const db = this.database();
+    const sources = db.prepare(
+      `SELECT source_key AS sourceKey,
+         COALESCE(NULLIF(display_name, ''), NULLIF(LTRIM(handle, '@'), ''), external_id) AS name
+       FROM source_accounts
+       ORDER BY name COLLATE NOCASE, source_key`,
+    ).all() as ReviewQueue["sources"];
+    const rows = db.prepare(
+      `SELECT
+         yv.video_id AS videoId,
+         yv.title,
+         yv.url,
+         yv.published_at AS publishedAt,
+         yv.status,
+         yv.current_version_id AS currentVersionId,
+         yv.transcript_fetch_status AS transcriptFetchStatus,
+         m.source_key AS sourceKey
+       FROM youtube_videos yv
+       JOIN source_video_memberships m ON m.video_id = yv.video_id
+       JOIN source_accounts sa ON sa.source_key = m.source_key
+       WHERE yv.status IN ('needs-review', 'skipped')
+       ORDER BY yv.published_at DESC, yv.discovered_at DESC, yv.video_id, m.source_key`,
+    ).all() as Array<Omit<ReviewQueueVideo, "sourceKeys"> & { sourceKey: string }>;
+
+    const videos = new Map<string, ReviewQueueVideo>();
+    for (const { sourceKey, ...row } of rows) {
+      const video = videos.get(row.videoId);
+      if (video) {
+        video.sourceKeys.push(sourceKey);
+      } else {
+        videos.set(row.videoId, { ...row, sourceKeys: [sourceKey] });
+      }
+    }
+    return { sources, videos: [...videos.values()] };
   }
 
   async getTranscriptFetch(

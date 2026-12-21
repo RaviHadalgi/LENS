@@ -190,6 +190,21 @@ export interface SourceStatement {
   endSeconds: number | null;
 }
 
+export type ReviewVideoStatus = 'needs-review' | 'skipped';
+
+export interface ReviewQueueVideo extends Pick<
+  SourceVideo,
+  'videoId' | 'title' | 'url' | 'publishedAt' | 'currentVersionId' | 'transcriptFetchStatus'
+> {
+  status: ReviewVideoStatus;
+  sourceKeys: string[];
+}
+
+export interface ReviewQueue {
+  sources: Array<{ sourceKey: string; name: string }>;
+  videos: ReviewQueueVideo[];
+}
+
 export interface ListSourceVideosResponse {
   sourceKey: string;
   videos: SourceVideo[];
@@ -310,6 +325,16 @@ export class LensApiService {
   listSourceVideos(sourceKey: string): Observable<ListSourceVideosResponse> {
     return this.http.get<ListSourceVideosResponse>(
       `${this.baseUrl}/sources/${encodeURIComponent(sourceKey)}/videos`,
+    );
+  }
+
+  listReviewQueue(): Observable<ReviewQueue> {
+    return this.http.get<ReviewQueue>(`${this.baseUrl}/sources/review-queue`);
+  }
+
+  getSourceVideo(sourceKey: string, videoId: string): Observable<{ video: SourceVideo }> {
+    return this.http.get<{ video: SourceVideo }>(
+      `${this.baseUrl}/sources/${encodeURIComponent(sourceKey)}/videos/${encodeURIComponent(videoId)}`,
     );
   }
 

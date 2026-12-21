@@ -25,7 +25,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | Requirement from the shared documents | Status | Current client behavior | Remaining work |
 | --- | --- | --- | --- |
 | Calm, non-technical interface around Listen, Extract, Navigate, and Synthesize | **Partial** | A consistent application shell, sidebar, top bar, cards, badges, buttons, fields, and modal patterns are present. Technical ingestion details are mostly hidden. | Complete the core product pages and replace placeholder content with real knowledge workflows. |
-| Main areas: Ask, Sources, Knowledge, Review, Compare, Life, and Settings | **Partial** | Ask and Sources have routes. The sidebar shows the broader information architecture. | Implement routes and working pages for Knowledge, Review, Compare, Life, and Settings. |
+| Main areas: Ask, Sources, Knowledge, Review, Compare, Life, and Settings | **Partial** | Ask, Sources, and Review have working sidebar routes. The sidebar shows the broader information architecture. | Implement Knowledge, Compare, Life, and Settings. |
 | Responsive desktop-first experience | **Partial** | The shell, source modal, compact video cards, week navigation, overflow actions, and knowledge panels adapt across desktop and mobile layouts. | Test and refine all final workflows at supported desktop/tablet sizes and define accessibility targets. |
 | Shared reusable UI components | **Implemented** | The client uses shared `LensButton`, `LensCard`, `LensBadge`, `LensFormField`, `LensModal`, and temporary `LensToast` components plus reusable Ask components. | Expand the system with tables, empty/error states, evidence displays, review controls, and notifications. |
 | Make source material, LENS synthesis, and user judgment visually distinct | **Partial** | Saved transcript panels explicitly label verbatim source material, while Ask cards and perspective labels demonstrate the intended synthesis presentation. | Bind Ask to real data and add explicit labels for verification and user notes. |
@@ -76,7 +76,8 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 
 | Requirement from the shared documents | Status | Current client behavior | Remaining work |
 | --- | --- | --- | --- |
-| Central review queue | **Not implemented** | Video-level `needs-review` is visible under Sources, but there is no Review page or cross-product queue. | Add reasons, priority, source context, approve/edit/reject actions, and history. |
+| Review pending and skipped videos by source | **Implemented** | Review shows thumbnail cards on separate To review and Skipped tabs. Choose All sources or one saved source. Approve a transcript to remove its video from the queue, skip it to move it to Skipped, or restore it to To review. | Add review reasons, priority, and decision history. |
+| Central review queue | **Partial** | Review handles source video transcripts and uses their persisted workflow status. | Add creator identity, claims, conflicts, failures, and missing evidence where those workflows exist. |
 | Mark knowledge as already know, know/do, know/not consistently apply, new, irrelevant, disagree, explore, or remember | **Not implemented** | No user knowledge controls exist. | Add clear controls and bind them to a UserKnowledge API. |
 | Keep personal notes, goals, actions, and conclusions separate from source knowledge | **Not implemented** | No personal knowledge workflow exists. | Add separate creation, linking, browsing, and history interfaces. |
 | Allow correction of creator/source classification | **Partial** | The creator profile form is editable during source setup. | Persist changes, show evidence and source of each field, and expose later editing. |
@@ -124,6 +125,13 @@ The root route redirects to `/ask`, and unknown routes also redirect to `/ask`.
 14. Choose Skip video in the video actions menu to hide an irrelevant or repeated video. Select Show skipped in that week and choose Move to review to restore it. The video and transcript stay saved.
 15. Choose Remove source and confirm to delete the source and data saved only there. Content linked from another source stays available.
 
+### Working Review experience
+
+1. Open Review in the sidebar. To review opens first and includes videos with `needs-review` status.
+2. Select All sources or a specific source. A video saved through more than one source appears once in All sources and appears under each linked source.
+3. Select Review transcript to load the current draft or saved text. View saved timestamps, revise the text, or paste a transcript when captions are unavailable. Approve transcript processes the text and removes the video from Review.
+4. Select Skip video to move the card to Skipped. Select Move to review on that tab to restore it. Refresh reloads both queues from the server.
+
 ### Working Ask presentation
 
 - Natural-language input and suggestion cards.
@@ -141,7 +149,8 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 ## Current limitations
 
 - Ask calls the server to persist and restore conversation history, but it does not search source knowledge or generate grounded answers.
-- Only Ask and Sources are routable. Knowledge, Review, Compare, Life, and Settings remain navigation placeholders.
+- Ask, Sources, and Review are routable. Knowledge, Compare, Life, and Settings remain navigation placeholders.
+- Review currently handles videos in `needs-review` and `skipped`. Newly discovered videos enter the queue when a caption draft is saved or the user chooses Move to review in Sources. Failed processing can be retried from Sources.
 - Playlist import requires a working server API key. Without a usable key, channel history depends on YouTube's recent public feed and standalone video metadata falls back to public oEmbed.
 - History loads in batches. A user continues through Older week. The modal does not list a channel's videos or playlists for bulk selection.
 - The week picker covers saved inventory. Use Older week to load history that is still on YouTube.
@@ -163,7 +172,7 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 2. **Extend YouTube archive imports:** add a background full-history option and more specific quota and history-limit feedback.
 3. **Improve transcript work:** add configurable caption-provider policy, user-requested refresh, availability/retry diagnostics, timestamp-aware editing, individual segment controls, better excerpt selection for repetitive captions, and personal notes stored separately from source statements.
 4. **Expose processing evidence:** add views for statements, normalized claims, provenance, attempts, versions, failures, changed-content diffs, and supported version-history actions.
-5. **Build the Review page:** combine source identity, failed content, uncertain claims, conflicts, and missing evidence into one actionable queue that respects saved skipped status.
+5. **Extend Review:** add source identity, failed content, uncertain claims, conflicts, and missing evidence alongside the transcript queues. Add decision reasons and review history.
 6. **Connect Ask to retrieval:** replace mock answers with real local queries, citations, timestamps, and retrieval explanations while retaining the implemented persistent session flow.
 7. **Build Knowledge and Compare:** browse concepts/claims/themes, inspect relationships, compare sources, and show position changes over time.
 8. **Add user judgment:** implement the full knowledge-state vocabulary and separate notes, goals, actions, and conclusions.
@@ -176,9 +185,10 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 
 At this reconciliation point:
 
-- The client test suite passes: **56 tests**, including hiding and restoring a skipped video with its saved transcript, handling a failed skip request, and retaining transcript formatting when updating a summary.
+- The client test suite passes: **59 tests**, including separate Review tabs, source filtering, approval with saved timestamps, skip and restore, and graceful handling of a failed status request.
 - The Angular production build passes.
-- The production bundle is approximately **451.31 kB raw** and **112.07 kB estimated transfer** at the latest verification.
+- The production bundle is approximately **452.78 kB raw** and **113.85 kB estimated transfer**. Review loads in a separate **19.21 kB raw** route bundle.
+- The local browser opened Review from the sidebar, showed two pending thumbnails, filtered by source, opened the transcript dialog, and showed an empty Skipped tab independently.
 - The local browser confirmed that Skip video is available in the menu of a processed video. The hide and restore flow was tested with a fixture.
 - In the local browser, a source with 61 loaded weeks showed exactly five rows in the picker. Scrolling allowed a direct jump to week 7.
 - The Sources page stylesheet is below the configured 12 kB warning threshold; the maximum style error limit remains 16 kB.
@@ -208,6 +218,7 @@ At this reconciliation point:
 | 21 December 2026 | Replaced the YouTube shortcut with an in-card editor for pasted summaries. Users can save, edit, or remove the text and read it in the Summary tab. | Automatic import requires a supported YouTube endpoint. | All 54 client tests and the production build passed. Verified the editor in the local browser. |
 | 21 December 2026 | Replaced the pasted-summary editor and tab with up to three excerpts generated automatically in the transcript accordion. Transcript edits refresh the summary. | Summaries use excerpts and rely on available transcript text. | All 55 client tests and the production build passed. Verified summary and full transcript together in the local browser. |
 | 21 December 2026 | Added Skip video to the card menu, hid skipped cards by default, and added Show skipped and Move to review for recovery. | Skipping is manual and is unavailable during active processing. | All 56 client tests and the production build passed. The local browser showed the action on a processed video. |
+| 21 December 2026 | Added Review with separate To review and Skipped tabs, source filters, video thumbnails, transcript approval, skip, and restore. | The queues cover video transcripts. Broader review items and decision history remain future work. | All 59 client tests and the production build passed. The local browser verified source filtering, thumbnails, and the transcript dialog. |
 
 ## Source documents reconciled
 

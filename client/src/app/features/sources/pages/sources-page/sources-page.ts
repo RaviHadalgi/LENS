@@ -11,6 +11,17 @@ import { LensButton } from '../../../../shared/components/lens-button/lens-butto
 import { LensToast } from '../../../../shared/components/lens-toast/lens-toast';
 import { LensApiService } from '../../../../core/services/lens-api.service';
 import { TranscriptSummaryPipe } from './transcript-summary.pipe';
+import {
+  formatStatementTimestamp,
+  getEditableTranscript,
+  getPreservedTranscriptLanguage,
+  getStatementSourceUrl,
+  getUnchangedTranscriptSegments,
+  getVideoThumbnail,
+  getVideoTitle,
+  hideBrokenThumbnail,
+  maxTranscriptLength,
+} from '../../source-video';
 
 import type {
   SourceType,
@@ -89,7 +100,12 @@ export class SourcesPage implements OnInit, OnDestroy {
   processingVideoId: string | null = null;
   processingTranscript = '';
   processingError = '';
-  readonly maxTranscriptLength = 200_000;
+  readonly maxTranscriptLength = maxTranscriptLength;
+  readonly formatStatementTimestamp = formatStatementTimestamp;
+  readonly getStatementSourceUrl = getStatementSourceUrl;
+  readonly getVideoThumbnail = getVideoThumbnail;
+  readonly getVideoTitle = getVideoTitle;
+  readonly hideBrokenThumbnail = hideBrokenThumbnail;
   processingToast: { videoId: string; message: string } | null = null;
   private processingToastTimer: ReturnType<typeof setTimeout> | null = null;
   readonly expandedTranscriptVideoIds = new Set<string>();
@@ -213,7 +229,7 @@ export class SourcesPage implements OnInit, OnDestroy {
 
   openVideoProcessing(video: SourceVideo): void {
     this.processingVideoId = video.videoId;
-    this.processingTranscript = this.getEditableTranscript(video);
+    this.processingTranscript = getEditableTranscript(video);
     this.processingError = '';
   }
 
@@ -240,10 +256,7 @@ export class SourcesPage implements OnInit, OnDestroy {
     this.changeDetector.detectChanges();
 
     this.processingError = '';
-    const preservedSegments =
-      video.sourceStatements.length > 0 && transcript === this.getEditableTranscript(video)
-        ? video.sourceStatements
-        : undefined;
+    const preservedSegments = getUnchangedTranscriptSegments(video, transcript);
 
     const processingRequest = preservedSegments
       ? this.api.processSourceVideo(
@@ -251,7 +264,7 @@ export class SourcesPage implements OnInit, OnDestroy {
           video.videoId,
           transcript,
           preservedSegments,
-          this.getPreservedTranscriptLanguage(video),
+          getPreservedTranscriptLanguage(video),
         )
       : this.api.processSourceVideo(source.sourceKey, video.videoId, transcript);
 
@@ -284,20 +297,6 @@ export class SourcesPage implements OnInit, OnDestroy {
     });
   }
 
-  formatStatementTimestamp(statement: SourceStatement): string | null {
-    if (statement.startSeconds === null) {
-      return null;
-    }
-
-    const start = this.formatSeconds(statement.startSeconds);
-
-    if (statement.endSeconds === null) {
-      return start;
-    }
-
-    return `${start}–${this.formatSeconds(statement.endSeconds)}`;
-  }
-
   formatStatementContext(statement: SourceStatement): string | null {
     const languagePrefix = 'Transcript language:';
 
@@ -307,30 +306,6 @@ export class SourcesPage implements OnInit, OnDestroy {
 
     const language = statement.context.slice(languagePrefix.length).trim();
     return language && language !== 'und' ? `Language: ${language.toUpperCase()}` : null;
-  }
-
-  getVideoThumbnail(videoId: string): string {
-    return `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/mqdefault.jpg`;
-  }
-
-  hideBrokenThumbnail(event: Event): void {
-    const image = event.target;
-
-    if (image instanceof HTMLImageElement) {
-      image.hidden = true;
-    }
-  }
-
-  getVideoTitle(title: string | null): string {
-    if (!title) {
-      return 'Untitled video';
-    }
-
-    const withoutHashtags = title
-      .replace(/(^|\s)#[\p{L}\p{N}_-]+/gu, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
-    return withoutHashtags || title;
   }
 
   getVideoHashtags(title: string | null): string[] {
@@ -369,15 +344,6 @@ export class SourcesPage implements OnInit, OnDestroy {
       default:
         return 'neutral';
     }
-  }
-
-  getStatementSourceUrl(video: SourceVideo, statement: SourceStatement): string {
-    if (statement.startSeconds === null) {
-      return video.url;
-    }
-
-    const separator = video.url.includes('?') ? '&' : '?';
-    return `${video.url}${separator}t=${Math.floor(statement.startSeconds)}s`;
   }
 
   dismissProcessingToast(): void {
@@ -1236,26 +1202,4 @@ export class SourcesPage implements OnInit, OnDestroy {
     ];
   }
 
-  private getEditableTranscript(video: SourceVideo): string {
-    return video.sourceStatements
-      .map((statement) => statement.text.replace(/\r\n?/g, '\n'))
-      .join('\n\n');
-  }
-
-  private getPreservedTranscriptLanguage(video: SourceVideo): string {
-    const context = video.sourceStatements[0]?.context;
-    const savedLanguage = context?.match(/^Transcript language:\s*(\S+)$/)?.[1];
-    return savedLanguage ?? video.transcriptLanguage ?? 'und';
-  }
-
-  private formatSeconds(seconds: number): string {
-    const totalSeconds = Math.max(0, Math.floor(seconds));
-    const hours = Math.floor(totalSeconds / 3600);
-    const minutes = Math.floor((totalSeconds % 3600) / 60);
-    const remainder = totalSeconds % 60;
-
-    return hours > 0
-      ? `${hours}:${String(minutes).padStart(2, '0')}:${String(remainder).padStart(2, '0')}`
-      : `${minutes}:${String(remainder).padStart(2, '0')}`;
-  }
 }

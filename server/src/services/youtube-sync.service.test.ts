@@ -372,6 +372,66 @@ test("caption failure still allows review and skipping does not request captions
   assert.deepEqual(result.video.sourceStatements, []);
 });
 
+test("review inventory shows pending and skipped videos once across linked sources", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "lens-review-queue-"));
+  const store = new YouTubeSyncStore(join(directory, "sync.sqlite"));
+  t.after(async () => {
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  for (const sourceKey of ["first", "second"]) {
+    await store.upsertSourceAccount({
+      sourceKey,
+      platform: "youtube",
+      sourceType: "channel",
+      externalId: sourceKey,
+      handle: `@${sourceKey}`,
+      displayName: sourceKey === "first" ? "First source" : null,
+      url: `https://youtube.com/@${sourceKey}`,
+      status: "active",
+      lastCheckedAt: null,
+      lastSuccessfulSyncAt: null,
+    });
+  }
+  const pending = {
+    videoId: "pending",
+    title: "Pending video",
+    url: "https://youtube.com/watch?v=pending",
+    publishedAt: "2026-11-24T00:00:00Z",
+    status: "needs-review" as const,
+  };
+  await store.saveSourceVideo("first", pending);
+  await store.saveSourceVideo("second", pending);
+  for (const state of ["skipped", "processed", "discovered", "failed", "processing"] as const) {
+    await store.saveSourceVideo("second", { ...pending, videoId: state, status: state });
+  }
+  await store.upsertVideo("no-saved-source", { ...pending, videoId: "orphan" });
+
+  const queue = await store.listReviewQueue();
+  assert.deepEqual(queue.sources.map(({ sourceKey, name }) => [sourceKey, name]), [
+    ["first", "First source"],
+    ["second", "second"],
+  ]);
+  assert.deepEqual(queue.videos.map((video) => [video.videoId, video.status, video.sourceKeys]), [
+    ["pending", "needs-review", ["first", "second"]],
+    ["skipped", "skipped", ["second"]],
+  ]);
+  assert.ok(queue.videos.every((video) => !Object.hasOwn(video, "sourceStatements")));
+
+  await store.transitionVideoStatus("pending", "second", "skipped");
+  assert.equal((await store.listReviewQueue()).videos[0]?.status, "skipped");
+  const processor = new VideoProcessingService(
+    store,
+    new TranscriptProcessingAdapter({
+      language: "en",
+      segments: [{ text: "Approved transcript", startSeconds: null, endSeconds: null }],
+    }),
+  );
+  await store.transitionVideoStatus("pending", "first", "needs-review");
+  assert.equal((await processor.process("pending", "second")).status, "processed");
+  assert.deepEqual((await store.listReviewQueue()).videos.map((video) => video.videoId), ["skipped"]);
+});
+
 test("fetches only videos newer than the latest stored YouTube video", async () => {
   const directory = await mkdtemp(join(tmpdir(), "lens-youtube-fetch-latest-"));
   const databasePath = join(directory, "sync.sqlite");

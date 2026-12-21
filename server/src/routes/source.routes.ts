@@ -5,6 +5,8 @@ import {
   deleteSource,
   deleteSourceVideoTranscript,
   getSavedSource,
+  getSourceVideo,
+  listReviewQueue,
   listSources,
   listSourceVideos,
   processSourceVideo,
@@ -25,6 +27,7 @@ router.post(
 router.use(json());
 
 router.get("/", listSources);
+router.get("/review-queue", listReviewQueue);
 router.post("/analyze", analyzeSource);
 router.post("/youtube/sync", syncYouTubeChannel);
 router.get("/:sourceKey", getSavedSource);
@@ -32,6 +35,7 @@ router.patch("/:sourceKey", updateSavedSourceProfile);
 router.delete("/:sourceKey", deleteSource);
 router.post("/:sourceKey/sync", syncSavedSource);
 router.get("/:sourceKey/videos", listSourceVideos);
+router.get("/:sourceKey/videos/:videoId", getSourceVideo);
 router.delete(
   "/:sourceKey/videos/:videoId/transcript",
   deleteSourceVideoTranscript,

@@ -21,6 +21,11 @@ export const routes: Routes = [
         path: 'sources',
         component: SourcesPage,
       },
+      {
+        path: 'review',
+        loadComponent: () =>
+          import('./features/review/pages/review-page/review-page').then((module) => module.ReviewPage),
+      },
     ],
   },
   {

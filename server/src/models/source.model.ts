@@ -152,3 +152,18 @@ export interface SourceVideo {
   transcriptProvider?: string | null;
   transcriptFetchedAt?: string | null;
 }
+
+export type ReviewVideoStatus = "needs-review" | "skipped";
+
+export interface ReviewQueueVideo extends Pick<
+  SourceVideo,
+  "videoId" | "title" | "url" | "publishedAt" | "currentVersionId" | "transcriptFetchStatus"
+> {
+  status: ReviewVideoStatus;
+  sourceKeys: string[];
+}
+
+export interface ReviewQueue {
+  sources: Array<{ sourceKey: string; name: string }>;
+  videos: ReviewQueueVideo[];
+}
