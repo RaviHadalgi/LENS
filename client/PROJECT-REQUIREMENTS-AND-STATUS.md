@@ -79,7 +79,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | --- | --- | --- | --- |
 | Review pending and skipped videos by source | **Implemented** | Review shows thumbnail cards on separate To review and Skipped tabs. Choose All sources or one saved source. Approve a transcript to remove its video from the queue, skip it to move it to Skipped, or restore it to To review. | Add review reasons, priority, and decision history. |
 | Central review queue | **Partial** | Review handles source video transcripts and uses their persisted workflow status. | Add creator identity, claims, conflicts, failures, and missing evidence where those workflows exist. |
-| Take a source-grounded quiz by topic | **Implemented** | Choose a saved source and a topic from its approved videos. Answer two to five transcript-based questions for an immediate score. Each answer shows its supporting excerpt and a timestamp link when available. | Add optional quiz history and broader comprehension question formats. |
+| Take a source-grounded quiz by topic | **Implemented** | Choose a saved source and a topic from its approved videos. Answer two to five questions with standalone choices drawn from the transcript. The score includes each answer’s supporting excerpt and a timestamp link when available. | Add optional quiz history and broader comprehension question formats. |
 | Mark knowledge as already know, know/do, know/not consistently apply, new, irrelevant, disagree, explore, or remember | **Not implemented** | No user knowledge controls exist. | Add clear controls and bind them to a UserKnowledge API. |
 | Keep personal notes, goals, actions, and conclusions separate from source knowledge | **Not implemented** | No personal knowledge workflow exists. | Add separate creation, linking, browsing, and history interfaces. |
 | Allow correction of creator/source classification | **Partial** | The creator profile form is editable during source setup. | Persist changes, show evidence and source of each field, and expose later editing. |
@@ -139,7 +139,7 @@ The root route redirects to `/ask`, and unknown routes also redirect to `/ask`.
 
 1. Open Quiz in the sidebar and select a saved source.
 2. Select a topic from the source’s videos with approved transcripts. Skipped videos stay out of the topic list.
-3. Start the quiz and answer each multiple-choice question. Check answers to see the score, correct choices, and transcript excerpts with source links.
+3. Start the quiz and choose the statement or definition that answers each question. Check answers to see the score, correct choices, and transcript excerpts with source links.
 4. Retake the quiz or choose a different source or topic. Scores belong to the current attempt.
 
 ### Working Ask presentation
@@ -170,7 +170,7 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 - The transcript editor preserves plain text and accepts up to 200,000 characters. Previously split transcripts can be replaced by pasting the original text.
 - Current saved statements and basic context can be browsed, replaced as a complete transcript, or deleted. Individual statement/timestamp editing, rich provenance, attempt history, prior-version browsing, and version comparisons are not yet available. My Notes and Version History remain hidden.
 - Transcript summaries select excerpts from the available text in the browser. Very short transcripts can produce a single excerpt. The summary depends on caption quality and is available after a transcript has loaded.
-- A quiz covers one approved video transcript at a time. Short or repetitive transcripts may have too few distinct passages. Multiple-choice scores reflect this attempt and are not saved.
+- A quiz covers one approved video transcript at a time. Short or repetitive transcripts may have too few complete passages for comparable choices. Multiple-choice scores reflect the current attempt.
 - There is no claim/concept editor, ambiguity review, novelty/contradiction display, or confidence/verification workflow.
 - There is no user knowledge state, personal note, goal, action, conclusion, external research, or Life interface.
 - There are no background progress updates, notification center, offline/reconnect treatment, or scheduled monitoring controls.
@@ -201,6 +201,7 @@ At this reconciliation point:
 - The Angular production build passes.
 - The production bundle is approximately **456.63 kB raw** and **115.81 kB estimated transfer**. Quiz loads in a separate **12.93 kB raw** route bundle.
 - The local browser opened Quiz from the sidebar, displayed six topics for the selected source, and completed a five-question quiz with a score and five transcript excerpts.
+- Retesting the reported “Feelings are temporary” question in the browser showed three standalone recommendations and preserved the cited feedback after submission.
 - The local browser showed four suggestions from the saved library, including a relationships question. Selecting it filled the question box without submitting it.
 - The local browser opened Review from the sidebar, showed two pending thumbnails, filtered by source, opened the transcript dialog, and showed an empty Skipped tab independently.
 - The local browser confirmed that Skip video is available in the menu of a processed video. The hide and restore flow was tested with a fixture.
@@ -235,6 +236,7 @@ At this reconciliation point:
 | 21 December 2026 | Added Review with separate To review and Skipped tabs, source filters, video thumbnails, transcript approval, skip, and restore. | The queues cover video transcripts. Broader review items and decision history remain future work. | All 59 client tests and the production build passed. The local browser verified source filtering, thumbnails, and the transcript dialog. |
 | 21 December 2026 | Replaced fixed Ask suggestion cards with up to four source-based questions that fill the question box on selection. | Suggestions use source metadata. Ask answers still use mock data. | All 61 client tests and the production build passed. Verified the questions and selection in the local browser. |
 | 21 December 2026 | Added Quiz to the sidebar with source and topic selection, multiple-choice questions, a score, and answer evidence drawn from the approved transcript. | Each attempt covers one video transcript. Scores are local to the current attempt. | All 64 client tests, the production build, and a full local browser quiz passed. |
+| 21 December 2026 | Replaced fill-in-the-blank choices with standalone statements and descriptions so users can choose by meaning. | Short transcripts may have fewer suitable choices. | All 64 client tests, the production build, and the reported question’s browser check passed. |
 
 ## Source documents reconciled
 

@@ -23,9 +23,13 @@ const quiz: SourceQuiz = {
   url: 'https://www.youtube.com/watch?v=battery',
   questions: [
     {
-      prompt: 'Corrosion can increase ___.',
-      options: ['electrical resistance', 'resting voltage', 'chemical energy'],
-      correctAnswer: 'electrical resistance',
+      prompt: 'Which takeaway does the source pair with “Inspect the battery terminals.”?',
+      options: [
+        'Corrosion can increase electrical resistance.',
+        'A multimeter can measure resting voltage.',
+        'The alternator charges the battery while the engine runs.',
+      ],
+      correctAnswer: 'Corrosion can increase electrical resistance.',
       evidence: {
         text: 'Corrosion can increase electrical resistance.',
         startSeconds: 17,
@@ -33,9 +37,13 @@ const quiz: SourceQuiz = {
       },
     },
     {
-      prompt: 'A multimeter can measure ___.',
-      options: ['electrical resistance', 'resting voltage', 'chemical energy'],
-      correctAnswer: 'resting voltage',
+      prompt: 'Which takeaway does the source pair with “Check battery voltage before starting.”?',
+      options: [
+        'Corrosion can increase electrical resistance.',
+        'A multimeter can measure resting voltage.',
+        'The alternator charges the battery while the engine runs.',
+      ],
+      correctAnswer: 'A multimeter can measure resting voltage.',
       evidence: {
         text: 'A multimeter can measure resting voltage.',
         startSeconds: null,
@@ -95,6 +103,7 @@ describe('QuizPage', () => {
 
     expect(api.getSourceQuiz).toHaveBeenCalledWith('cars', 'battery');
     expect(root.querySelectorAll('fieldset')).toHaveLength(2);
+    expect(root.querySelector('.quiz-option span')?.textContent).toBe(quiz.questions[0].options[0]);
     expect(root.querySelector('.answer-evidence')).toBeNull();
     clickButton('Check answers');
     expect(root.querySelector('.quiz-result')).toBeNull();

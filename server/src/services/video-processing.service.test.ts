@@ -272,7 +272,8 @@ test("quiz questions, distractors, and evidence come from the selected transcrip
   const quiz = buildSourceQuiz(statements);
   assert.equal(quiz.length, 5);
   assert.ok(quiz.some(({ prompt }) => prompt.startsWith("How does the source define")));
-  assert.ok(quiz.some(({ prompt }) => prompt.includes("___")));
+  assert.ok(quiz.some(({ prompt }) => prompt.startsWith("Which point comes next")));
+  assert.ok(quiz.every(({ prompt }) => !prompt.includes("___")));
   assert.deepEqual(buildSourceQuiz([{ ...statements[0], text: "Just a title." }]), []);
   for (const question of quiz) {
     assert.equal(new Set(question.options).size, 3);
@@ -289,6 +290,32 @@ test("quiz questions, distractors, and evidence come from the selected transcrip
   const formattedQuiz = buildSourceQuiz([{ ...statements[0], text: formatted }]);
   assert.equal(formattedQuiz.length, 5);
   assert.ok(formattedQuiz.every(({ evidence }) => passages.includes(evidence.text)));
+});
+
+test("quiz pairs transcript ideas with complete, comparable answer choices", () => {
+  const transcript = [
+    "- **Frustration is normal.** Hard work doesn't always give immediate results.",
+    "- **Feelings are temporary.** Don't make permanent decisions based on temporary emotions.",
+    "- **Calm your mind.** Take a break if needed, but don't abandon your goal.",
+    "- **Focus on the goal, not the frustration.**",
+    "- **Keep moving forward.** Even small progress matters.",
+    "- **Change your approach if necessary.** Persistence doesn't mean repeating what isn't working.",
+    "You may be closer to your goal than you think. Don't let a difficult moment decide your future.",
+    "Mean repeating.",
+  ].join("\n");
+  const quiz = buildSourceQuiz([{ text: transcript, context: "", startSeconds: null, endSeconds: null }]);
+  assert.equal(quiz.length, 5);
+  const decision = quiz.find(({ prompt }) => prompt.includes("Feelings are temporary."));
+  assert.ok(decision);
+  assert.equal(decision.correctAnswer, "Don't make permanent decisions based on temporary emotions.");
+  assert.ok(decision.options.every((option) => /^(?:Don't|Take|Focus|Change)\b/u.test(option)));
+  for (const { prompt, options } of quiz) {
+    assert.ok(!prompt.includes("___"));
+    assert.ok(options.every((option) => /^[A-Z].*[.]$/u.test(option) && transcript.includes(option)));
+    assert.ok(!options.includes("Mean repeating."));
+  }
+  const sets = quiz.map(({ options }) => [...options].sort().join("|"));
+  assert.ok(new Set(sets).size >= 3);
 });
 
 test("quiz topics are limited to approved and unskipped videos linked to the selected source", async t => {
