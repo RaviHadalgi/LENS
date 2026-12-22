@@ -89,7 +89,7 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | Personal notes, goals, actions, and conclusions | **Not implemented** | No personal-state entities or APIs exist. | Store these separately from source knowledge with history and provenance. |
 | External research as a separate source class | **Not implemented** | Only YouTube source analysis exists. | Add web/document research with a distinct store and clear labeling. |
 | List and analyze completed quiz topics by source and video | **Implemented** | Life lists completed topics with their latest score and reads a selected topic’s attempt history, transcript versions, and missed questions with evidence from the latest saved quiz snapshot. | Add search and filtering for large result histories. |
-| Persist customizable Life Balance dimensions | **Implemented** | The local Life database installs 15 starter dimensions once and persists custom dimensions, edits, and deletions with stable IDs. Repeated create requests with the same ID return the same dimension. An intentionally empty list remains empty. | Associate Life observations and history with dimension IDs. |
+| Persist customizable Life Balance dimensions | **Implemented** | The local Life database installs 15 starter dimensions once. Each dimension has an immutable ID that callers use for edits and mapping. Deleted IDs are never assigned to new dimensions. Repeated create requests with the same request UUID return the same dimension. An intentionally empty list remains empty. | Associate Life observations and history with dimension IDs. |
 | Life-event and reflective analytics data | **Partial** | Life stores editable dimensions and reads source-scoped quiz attempt history and question evidence from SQLite. | Build Life events and user-controlled observations with provenance. |
 | Record app sessions and report content activity | **Implemented** | Tracker counts distinct app session IDs, discovered library videos, videos with a retained approved transcript, and completed quiz attempts. It reports 30 UTC days of activity and the current library status. | Collect authenticated sign-ins when accounts and authentication exist. |
 
@@ -217,7 +217,7 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 
 At this reconciliation point:
 
-- All **58 server tests** pass, including Life dimension defaults, editing and creation retries across reopen, and persistence of an intentionally empty dimension list.
+- All **58 server tests** pass, including preserving a dimension's ID when renamed and reopened, creation retries, and assigning a new ID when a deleted dimension is recreated with the same name.
 - Local HTTP verified the 15 starter dimensions, validation, retry deduplication, and handling of removed dimensions. The regular server initialized the local Life database after the isolated browser check.
 - The isolated Tracker API check reported 30 daily buckets, kept one visit after a browser reload, and returned `400` for an invalid session ID.
 - Life regression coverage checks that unfinished attempts stay out of the grid, linked sources keep separate results, historical versions remain readable, and deleting source data removes the corresponding analysis. Local HTTP checks returned the saved 80% result with one missed question and verified a missing topic returns `404`.
@@ -258,6 +258,7 @@ At this reconciliation point:
 | 22 December 2026 | Added read-only Life endpoints for completed quiz cards and topic analysis with original transcript evidence. | Life analytics currently use completed quizzes and show misses from the latest attempt. Non-quiz Life data remains future work. | All 55 server tests passed. Local HTTP confirmed a saved topic, its score and missed question, and a 404 for a missing topic. |
 | 22 December 2026 | Added durable session registration and dashboard totals for discovery, review, quiz completion, and library status. | Session history starts with this release. The dashboard reflects retained content and uses UTC day buckets. | All 56 server tests passed. The isolated HTTP check confirmed deduplication, 30 day buckets, and invalid ID handling. |
 | 22 December 2026 | Added a local Life dimensions database and create, list, update, and delete endpoints. | The 15 defaults are installed once. Dimension observations and scoring remain future work. | All 58 server tests passed. Local HTTP verified validation and retry handling. |
+| 22 December 2026 | Verified the existing database ID contract for the Life dimension accordions and future mappings. | Dimension-specific records are still future work. | All 58 server tests passed, including rename and reopen stability and ID non-reuse after deletion. |
 
 ## Source documents reconciled
 

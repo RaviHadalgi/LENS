@@ -24,6 +24,7 @@ test("seeds the reference dimensions and keeps changes and creation retries acro
   ]);
   const personalGrowth = dimensions[0];
   const edited = store.update(personalGrowth.id, { name: "Learning", color: "#000000" });
+  assert.equal(edited?.id, personalGrowth.id);
   assert.equal(edited?.createdAt, personalGrowth.createdAt);
   assert.equal(edited?.color, "#000000");
   store.delete(dimensions[1].id);
@@ -35,6 +36,7 @@ test("seeds the reference dimensions and keeps changes and creation retries acro
   assert.equal(store.create(newDimension, requestId).id, added.id);
   assert.equal(store.list().length, 15);
   assert.equal(store.list()[0].name, "Learning");
+  assert.equal(store.list()[0].id, personalGrowth.id);
   assert.equal(store.list().at(-1)?.name, "Music");
   assert.equal(store.update(dimensions[1].id, newDimension), null);
 });
@@ -47,7 +49,10 @@ test("retains an intentionally empty list after all defaults are removed", async
 
   assert.deepEqual(store.list(), []);
   assert.equal(store.delete(defaults[0].id), false);
-  const added = store.create({ name: "Travel", color: "#abcdef" }, "68329ad5-e76b-4ed4-b2d3-9b22db2358cf");
+  const added = store.create(
+    { name: defaults[0].name, color: "#abcdef" },
+    "68329ad5-e76b-4ed4-b2d3-9b22db2358cf",
+  );
   assert.ok(added.id > defaults.at(-1)!.id);
   assert.equal(store.list().length, 1);
 });

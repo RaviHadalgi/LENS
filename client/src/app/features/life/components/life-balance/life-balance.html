@@ -40,7 +40,7 @@
             </div>
           </div>
 
-          <ol class="dimensions" aria-label="Life dimensions">
+          <ol class="dimensions" aria-label="Chart legend">
             @for (entry of chart.entries; track entry.id) {
               <li>
                 <button class="dimension" type="button" [attr.aria-label]="'Edit ' + entry.name"
@@ -61,6 +61,29 @@
   }
   <span class="sr-only" role="status">{{ notice() }}</span>
 </section>
+
+@if (loadState() === 'ready' && dimensions().length) {
+  <section class="dimension-sections" aria-labelledby="life-dimensions-title">
+    <h2 id="life-dimensions-title">Life dimensions</h2>
+    @for (dimension of dimensions(); track dimension.id) {
+      <details class="dimension-section" name="life-dimensions" [id]="'life-dimension-' + dimension.id">
+        <summary>
+          <span class="dimension-swatch" [style.background-color]="dimension.color" aria-hidden="true"></span>
+          <span>{{ dimension.name }}</span>
+        </summary>
+        <div class="dimension-section-content">
+          <dl>
+            <dt>Dimension ID</dt>
+            <dd><code>{{ dimension.id }}</code></dd>
+          </dl>
+          <app-lens-button variant="secondary" size="small" (click)="openEditor(dimension)">
+            Edit dimension
+          </app-lens-button>
+        </div>
+      </details>
+    }
+  </section>
+}
 
 <dialog #dialog class="dimension-dialog" aria-labelledby="dimension-dialog-title" (cancel)="cancelDialog($event)">
   @if (confirmingDelete()) {

@@ -44,8 +44,9 @@ describe('LifeBalance', () => {
     )!;
   }
 
-  it('updates the wheel when a dimension is added or edited', async () => {
+  it('adds an accordion and keeps it open with its original ID after editing', async () => {
     expect(page.querySelector('[role="img"]')?.getAttribute('aria-label')).toContain('1 slice');
+    expect(page.querySelector('#life-dimension-1 summary')?.textContent).toContain('Personal growth');
     const newDimension = { ...personalGrowth, id: 16, name: 'Music', color: '#a419d1' };
     api.createLifeDimension.mockReturnValue(of({ dimension: newDimension }));
     button('Add dimension').click();
@@ -65,9 +66,13 @@ describe('LifeBalance', () => {
     expect(api.createLifeDimension).toHaveBeenCalledWith({ name: 'Music', color: '#a419d1' }, expect.any(String));
     expect(page.querySelector('[role="img"]')?.getAttribute('aria-label')).toContain('2 equal slices');
     expect(dialog.open).toBe(false);
+    const section = page.querySelector<HTMLDetailsElement>('#life-dimension-16')!;
+    section.querySelector('summary')!.click();
+    expect(section.open).toBe(true);
+    expect(section.querySelector('code')?.textContent).toBe('16');
 
     api.updateLifeDimension.mockReturnValue(of({ dimension: { ...newDimension, name: 'Playing music' } }));
-    page.querySelector<HTMLButtonElement>('[aria-label="Edit Music"]')!.click();
+    button('Edit dimension', section).click();
     fixture.detectChanges();
     await fixture.whenStable();
     name.value = 'Playing music';
@@ -78,6 +83,9 @@ describe('LifeBalance', () => {
 
     expect(api.updateLifeDimension).toHaveBeenCalledExactlyOnceWith(16, { name: 'Playing music', color: '#a419d1' });
     expect(page.querySelector('[aria-label="Edit Playing music"]')).toBeTruthy();
+    expect(page.querySelector('#life-dimension-16')).toBe(section);
+    expect(section.querySelector('summary')?.textContent).toContain('Playing music');
+    expect(section.open).toBe(true);
   });
 
   it('keeps a dimension on cancel and removes the last slice after confirmation', () => {
@@ -90,6 +98,7 @@ describe('LifeBalance', () => {
     fixture.detectChanges();
     expect(api.deleteLifeDimension).not.toHaveBeenCalled();
     expect(page.querySelector('[aria-label="Edit Personal growth"]')).toBeTruthy();
+    expect(page.querySelector('#life-dimension-1')).toBeTruthy();
 
     button('Delete dimension', dialog).click();
     fixture.detectChanges();
@@ -97,6 +106,7 @@ describe('LifeBalance', () => {
     fixture.detectChanges();
     expect(api.deleteLifeDimension).toHaveBeenCalledExactlyOnceWith(1);
     expect(page.querySelector('[role="img"]')).toBeNull();
+    expect(page.querySelector('#life-dimension-1')).toBeNull();
     expect(page.textContent).toContain('No dimensions yet');
   });
 
