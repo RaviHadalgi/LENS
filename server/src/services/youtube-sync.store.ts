@@ -21,6 +21,14 @@ import type {
 } from "../models/source.model";
 
 const DEFAULT_PATH = resolve(process.cwd(), "data/youtube-sync.sqlite");
+const latestQuizPercentageSql = `
+  (SELECT CAST(ROUND(100.0 * q.correct_count / q.question_count) AS INTEGER)
+   FROM quiz_attempts q
+   WHERE q.source_key = ? AND q.video_id = yv.video_id
+     AND q.version_id = yv.current_version_id AND q.completed_at IS NOT NULL
+   ORDER BY q.completed_at DESC, q.rowid DESC
+   LIMIT 1)
+`;
 
 export interface SourceInventory {
   contentCount: number;
@@ -765,7 +773,8 @@ export class YouTubeSyncStore {
         yv.published_at AS publishedAt,
         yv.discovered_at AS discoveredAt,
         yv.status,
-        current_version_id AS currentVersionId,
+        yv.current_version_id AS currentVersionId,
+        ${latestQuizPercentageSql} AS latestQuizPercentage,
         cv.created_at AS processedAt,
         cv.result_json AS resultJson,
         yv.transcript_fetch_status AS transcriptFetchStatus,
@@ -784,7 +793,7 @@ export class YouTubeSyncStore {
       `,
       )
       .all(
-        ...(videoId === undefined ? [sourceKey] : [sourceKey, videoId]),
+        ...(videoId === undefined ? [sourceKey, sourceKey] : [sourceKey, sourceKey, videoId]),
       ) as unknown as Array<
       Omit<SourceVideo, "claimCount" | "sourceStatements"> & {
         resultJson: string | null;
@@ -857,6 +866,18 @@ export class YouTubeSyncStore {
          ORDER BY published_at DESC, discovered_at DESC, video_id`,
       )
       .all(sourceKey) as QuizTopic[];
+  }
+
+  async getLatestQuizPercentage(
+    sourceKey: string,
+    videoId: string,
+    versionId: number,
+  ): Promise<number | null> {
+    const video = this.database().prepare(
+      `SELECT ${latestQuizPercentageSql} AS percentage
+       FROM youtube_videos yv WHERE yv.video_id = ? AND yv.current_version_id = ?`,
+    ).get(sourceKey, videoId, versionId) as { percentage: number | null } | undefined;
+    return video?.percentage ?? null;
   }
 
   async startQuizAttempt(quiz: SourceQuiz): Promise<string | null> {
@@ -1238,6 +1259,9 @@ export class YouTubeSyncStore {
         ON quiz_attempts(source_key, completed_at);
       CREATE INDEX IF NOT EXISTS idx_quiz_attempts_video ON quiz_attempts(video_id);
       CREATE INDEX IF NOT EXISTS idx_quiz_attempts_version ON quiz_attempts(version_id);
+      CREATE INDEX IF NOT EXISTS idx_quiz_attempts_latest_score
+        ON quiz_attempts(source_key, video_id, version_id, completed_at DESC)
+        WHERE completed_at IS NOT NULL;
       CREATE UNIQUE INDEX IF NOT EXISTS idx_video_processing_active
         ON video_processing_attempts(video_id) WHERE status = 'processing';
       CREATE INDEX IF NOT EXISTS idx_video_processing_history

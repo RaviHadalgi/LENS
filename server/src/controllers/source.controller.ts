@@ -551,5 +551,6 @@ export async function processSourceVideo(
     attemptId: outcome.attemptId,
     versionId: outcome.versionId,
     claimCount: outcome.result.claims.length,
+    latestQuizPercentage: await youtubeSyncStore.getLatestQuizPercentage(sourceKey, videoId, outcome.versionId),
   });
 }

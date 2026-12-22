@@ -274,6 +274,7 @@ export class SourcesPage implements OnInit, OnDestroy {
       next: (result) => {
         video.status = 'processed';
         video.currentVersionId = result.versionId;
+        video.latestQuizPercentage = result.latestQuizPercentage ?? null;
         video.claimCount = result.claimCount;
         video.sourceStatements = preservedSegments ?? this.buildSourceStatements(transcript);
         video.processedAt = new Date().toISOString();
@@ -412,6 +413,7 @@ export class SourcesPage implements OnInit, OnDestroy {
           video.status = 'needs-review';
         }
         video.currentVersionId = null;
+        video.latestQuizPercentage = null;
         video.processedAt = null;
         video.claimCount = 0;
         video.sourceStatements = [];

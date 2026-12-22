@@ -143,6 +143,7 @@ export interface SourceVideo {
   discoveredAt: string | null;
   status: YouTubeRecentVideo["status"] | null;
   currentVersionId: number | null;
+  latestQuizPercentage: number | null;
   processedAt: string | null;
   claimCount: number;
   sourceStatements: SourceStatement[];

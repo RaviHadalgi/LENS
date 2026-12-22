@@ -352,6 +352,7 @@ test("quiz scores survive reopening, retry safely, and follow source and transcr
   assert.equal((await processor.process("video-a", "source-a")).status, "processed");
   const [video] = await store.listSourceVideos("source-a");
   assert.ok(video.currentVersionId);
+  assert.equal(video.latestQuizPercentage, null);
   const quiz: SourceQuiz = {
     sourceKey: "source-a",
     topic: { videoId: video.videoId, title: video.title, publishedAt: video.publishedAt },
@@ -383,10 +384,13 @@ test("quiz scores survive reopening, retry safely, and follow source and transcr
   assert.equal(first.status, "saved");
   assert.equal(first.result.correctCount, 1);
   assert.equal(first.result.questionCount, 2);
-  assert.equal((await store.completeQuizAttempt("source-a", "video-a", retake, [0, 1])).status, "saved");
-  const linkedScore = await store.completeQuizAttempt("source-b", "video-a", linked, [1, 0]);
+  assert.equal((await store.completeQuizAttempt("source-a", "video-a", retake, [1, 0])).status, "saved");
+  const linkedScore = await store.completeQuizAttempt("source-b", "video-a", linked, [0, 1]);
   assert.equal(linkedScore.status, "saved");
-  assert.equal(linkedScore.result.correctCount, 0);
+  assert.equal(linkedScore.result.correctCount, 2);
+  assert.ok(await store.startQuizAttempt(quiz));
+  assert.equal((await store.listSourceVideos("source-a"))[0].latestQuizPercentage, 0);
+  assert.equal((await store.listSourceVideos("source-b"))[0].latestQuizPercentage, 100);
 
   const editor = new VideoProcessingService(store, {
     async process() { return { ...result, contentHash: "edited-transcript" }; },
@@ -394,6 +398,12 @@ test("quiz scores survive reopening, retry safely, and follow source and transcr
   const edited = await editor.process("video-a", "source-a");
   assert.equal(edited.status, "processed");
   assert.notEqual(edited.versionId, quiz.versionId);
+  assert.equal((await store.listSourceVideos("source-a"))[0].latestQuizPercentage, null);
+  assert.equal(await store.getLatestQuizPercentage("source-a", "video-a", edited.versionId), null);
+  const restored = await processor.process("video-a", "source-a");
+  assert.equal(restored.status, "unchanged");
+  assert.equal(restored.versionId, quiz.versionId);
+  assert.equal(await store.getLatestQuizPercentage("source-a", "video-a", restored.versionId), 0);
 
   await store.close();
   assert.deepEqual(await store.completeQuizAttempt("source-a", "video-a", attempt, [0, 1]), first);
@@ -403,11 +413,12 @@ test("quiz scores survive reopening, retry safely, and follow source and transcr
     reader.prepare(`SELECT correct_count, version_id, topic_title
       FROM quiz_attempts WHERE source_key = ? AND completed_at IS NOT NULL ORDER BY correct_count`)
       .all("source-a").map((row) => [row.correct_count, row.version_id, row.topic_title]),
-    [[1, quiz.versionId, video.title], [2, quiz.versionId, video.title]],
+    [[0, quiz.versionId, video.title], [1, quiz.versionId, video.title]],
   );
   assert.ok(await store.deleteSource("source-a"));
   assert.equal((await store.completeQuizAttempt("source-a", "video-a", attempt, [0, 0])).status, "not-found");
   assert.deepEqual(await store.completeQuizAttempt("source-b", "video-a", linked, [0, 1]), linkedScore);
   assert.ok(await store.deleteVideoTranscript("video-a", "source-b"));
   assert.equal((await store.completeQuizAttempt("source-b", "video-a", linked, [0, 1])).status, "not-found");
+  assert.equal((await store.listSourceVideos("source-b"))[0].latestQuizPercentage, null);
 });

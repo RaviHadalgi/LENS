@@ -80,7 +80,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | Review pending and skipped videos by source | **Implemented** | Review shows thumbnail cards on separate To review and Skipped tabs. Choose All sources or one saved source. Approve a transcript to remove its video from the queue, skip it to move it to Skipped, or restore it to To review. | Add review reasons, priority, and decision history. |
 | Central review queue | **Partial** | Review handles source video transcripts and uses their persisted workflow status. | Add creator identity, claims, conflicts, failures, and missing evidence where those workflows exist. |
 | Take a source-grounded quiz by topic | **Implemented** | Choose a saved source and a topic from its approved videos, or open Take quiz from a processed video’s Sources menu or the Review approval confirmation. The shortcut preselects the source and video. Answers show supporting transcript excerpts and time links when available. | Add optional quiz history and broader comprehension question formats. |
-| Save quiz scores for future topic analysis | **Implemented** | Check answers submits the selected choices to the server. Quiz shows the score and source evidence after the server saves the result. Retaking starts a separate attempt, and a failed save can be retried. | Show trends and missed concepts by topic in Life. |
+| Save quiz scores for future topic analysis | **Implemented** | Check answers submits the selected choices to the server. Quiz shows the saved result and source evidence. Sources shows the latest completed quiz percentage beside the version for that source and transcript. Retaking starts a separate attempt, and a failed save can be retried. | Show trends and missed concepts by topic in Life. |
 | Mark knowledge as already know, know/do, know/not consistently apply, new, irrelevant, disagree, explore, or remember | **Not implemented** | No user knowledge controls exist. | Add clear controls and bind them to a UserKnowledge API. |
 | Keep personal notes, goals, actions, and conclusions separate from source knowledge | **Not implemented** | No personal knowledge workflow exists. | Add separate creation, linking, browsing, and history interfaces. |
 | Allow correction of creator/source classification | **Partial** | The creator profile form is editable during source setup. | Persist changes, show evidence and source of each field, and expose later editing. |
@@ -101,7 +101,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | Route | Current state |
 | --- | --- |
 | `/ask` | Working persistent multi-turn interface. `?chat=<conversationId>` restores a saved session; answers are still mock and no real retrieval occurs. |
-| `/sources` | Working local-server integration for analysis, channel sync, latest-content refresh, newest-first weekly inventory pages, compact knowledge-first video cards, expandable Transcript knowledge, transcript replacement/deletion, video status, processing, and confirmed source deletion. |
+| `/sources` | Working local-server integration for analysis, channel sync, latest-content refresh, newest-first weekly inventory pages, compact knowledge-first video cards with version and available quiz score, expandable Transcript knowledge, transcript replacement/deletion, video status, processing, and confirmed source deletion. |
 | `/knowledge` | Not defined; sidebar navigation ultimately falls back to `/ask`. |
 | `/review` | Lists pending and skipped videos by source and supports transcript approval, skip, and restore. |
 | `/compare` | Not defined; sidebar navigation ultimately falls back to `/ask`. |
@@ -123,7 +123,7 @@ The root route redirects to `/ask`, and unknown routes also redirect to `/ask`.
 8. Choose Fetch latest to discover missing recent YouTube videos, refresh the inventory, return to the newest week, and receive an added/already-current message without duplicates.
 9. Use Edit profile to update the display name and saved profile notes. During source sync, LENS tries public YouTube captions and keeps any resulting draft in `needs-review`.
 10. Choose Move to review on a discovered video to check for captions and open any resulting draft. Choose Review transcript to edit or approve it. If no captions can be loaded, use Add transcript to paste text manually.
-11. Approving unchanged automatic text preserves its language and timestamps. Pasted or edited text saves as a single statement with the original plain-text formatting. A temporary toast confirms processing.
+11. Approving unchanged automatic text preserves its language and timestamps. Pasted or edited text saves as a single statement with the original plain-text formatting. A temporary toast confirms processing. The card shows the latest completed quiz percentage beside the current transcript version when a score is available for that source.
 12. Expand Knowledge to see a summary of the current transcript above the full text. The transcript viewer shows caption review status, version where applicable, and links to the original source moments. Edit or approve the transcript through the existing transcript actions.
 13. Choose Delete transcript from the overflow menu, review the permanent-deletion warning, and either cancel or remove all transcript versions and processing history while retaining the source and video. The summary disappears with the transcript.
 14. Choose Skip video in the video actions menu to hide an irrelevant or repeated video. Select Show skipped in that week and choose Move to review to restore it. The video and transcript stay saved.
@@ -171,7 +171,7 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 - The transcript editor preserves plain text and accepts up to 200,000 characters. Previously split transcripts can be replaced by pasting the original text.
 - Current saved statements and basic context can be browsed, replaced as a complete transcript, or deleted. Individual statement/timestamp editing, rich provenance, attempt history, prior-version browsing, and version comparisons are not yet available. My Notes and Version History remain hidden.
 - Transcript summaries select excerpts from the available text in the browser. Very short transcripts can produce a single excerpt. The summary depends on caption quality and is available after a transcript has loaded.
-- A quiz covers one approved video transcript at a time. A link to an ineligible or removed video prompts the user to choose an available topic. Short or repetitive transcripts may have too few complete passages. Quiz shows the current saved result. A history view and Life analytics are future work.
+- A quiz covers one approved video transcript at a time. A link to an ineligible or removed video prompts the user to choose an available topic. Short or repetitive transcripts may have too few complete passages. Quiz shows the current saved result. Sources shows one whole-number percentage per video, from the latest completed attempt for the selected source and current transcript version. A history view and Life analytics are future work.
 - Removing a source deletes the quiz scores taken through it. Removing a transcript deletes scores linked to its versions. Both confirmations describe this behavior.
 - There is no claim/concept editor, ambiguity review, novelty/contradiction display, or confidence/verification workflow.
 - There is no user knowledge state, personal note, goal, action, conclusion, external research, or Life interface.
@@ -199,9 +199,10 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 
 At this reconciliation point:
 
-- The client test suite passes: **66 tests**, including displaying the saved score, scoring feedback, separate retakes, retries with the original selections, and quiz shortcuts.
+- All **66 client tests** pass, including quiz score placement beside the version, 0% display, score updates after transcript processing, scoring feedback, separate retakes, retries with the original selections, and quiz shortcuts.
 - The Angular production build passes.
-- The production bundle is approximately **457.35 kB raw** and **115.97 kB estimated transfer**. Quiz loads in a separate **14.98 kB raw** route bundle.
+- The production bundle is approximately **457.61 kB raw** and **116.06 kB estimated transfer**. Quiz loads in a separate **14.98 kB raw** route bundle.
+- The local browser showed **Quiz score 80%** beside **Version 8** on a video with a saved result and omitted the score on a video with no completed quiz for its current version.
 - The local browser followed Take quiz from the processed video’s Sources menu, verified both preselected fields, and started the five-question quiz.
 - The local browser opened Quiz from the sidebar, displayed six topics for the selected source, and completed a five-question quiz with a score and five transcript excerpts.
 - Retesting the reported “Feelings are temporary” question in the browser showed three standalone recommendations and preserved the cited feedback after submission.
@@ -242,6 +243,7 @@ At this reconciliation point:
 | 21 December 2026 | Replaced fill-in-the-blank choices with standalone statements and descriptions so users can choose by meaning. | Short transcripts may have fewer suitable choices. | All 64 client tests, the production build, and the reported question’s browser check passed. |
 | 21 December 2026 | Added Take quiz to the Sources menu for processed videos and the Review approval confirmation. Quiz preselects the linked source and video. | The video must still have an approved transcript. Start quiz begins the selected attempt. | All 65 client tests and the production build passed. The local browser followed the Sources shortcut and started the correct quiz. |
 | 22 December 2026 | Check answers now saves the attempt through the server and shows the persisted score. Retakes start a separate attempt, and removal warnings cover affected quiz scores. | Quiz shows the current result. Topic history and Life analytics remain future work. | All 66 client tests and the production build passed. |
+| 22 December 2026 | Sources video cards show the latest completed quiz percentage beside the transcript version. | The card shows a score only for the selected source and current transcript version. Quiz history and Life analytics remain future work. | All 66 client tests and the production build passed. The local browser confirmed the saved 80% score and the unscored card. |
 
 ## Source documents reconciled
 

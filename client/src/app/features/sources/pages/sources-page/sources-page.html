@@ -433,6 +433,9 @@
                   </span>
                   @if (video.currentVersionId) {
                     <span class="metadata-item">Version {{ video.currentVersionId }}</span>
+                    @if (video.latestQuizPercentage != null) {
+                      <span class="metadata-item">Quiz score {{ video.latestQuizPercentage }}%</span>
+                    }
                   }
                   @if (video.status === 'needs-review' && !video.sourceStatements.length) {
                     @if (video.transcriptFetchStatus === 'unavailable') {

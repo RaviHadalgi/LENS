@@ -179,6 +179,7 @@ export interface SourceVideo {
   discoveredAt: string | null;
   status: 'discovered' | 'skipped' | 'processed' | 'failed' | 'needs-review' | 'processing' | null;
   currentVersionId: number | null;
+  latestQuizPercentage?: number | null;
   processedAt: string | null;
   claimCount: number;
   sourceStatements: SourceStatement[];
@@ -271,6 +272,7 @@ export interface ProcessVideoResponse {
   attemptId: number;
   versionId: number;
   claimCount: number;
+  latestQuizPercentage?: number | null;
 }
 
 @Injectable({

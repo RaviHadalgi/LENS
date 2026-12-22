@@ -453,6 +453,8 @@ describe('SourcesPage', () => {
             title: 'Owned video #leadership #focus',
             url: 'https://youtube.com/watch?v=VIDEO-1',
             publishedAt: '2026-08-30T00:00:00Z',
+            currentVersionId: 4,
+            latestQuizPercentage: 0,
             sourceStatements: [
               {
                 text: 'Saved transcript statement.',
@@ -483,6 +485,11 @@ describe('SourcesPage', () => {
       '/vi/VIDEO-1/mqdefault.jpg',
     );
     expect(fixture.nativeElement.textContent).toContain('Knowledge');
+    const versionAndScore = Array.from(
+      fixture.nativeElement.querySelectorAll('.source-video-metadata .metadata-item'),
+      (item: Element) => item.textContent.trim(),
+    );
+    expect(versionAndScore.slice(-2)).toEqual(['Version 4', 'Quiz score 0%']);
     expect(fixture.nativeElement.textContent).not.toContain('My Notes');
     expect(fixture.nativeElement.textContent).not.toContain('Version History');
     component.toggleTranscript('VIDEO-1');
@@ -946,6 +953,7 @@ describe('SourcesPage', () => {
         attemptId: 1,
         versionId: 1,
         claimCount: 1,
+        latestQuizPercentage: 67,
       }),
     );
 
@@ -953,6 +961,7 @@ describe('SourcesPage', () => {
 
     expect(apiMock.processSourceVideo).toHaveBeenCalledWith(source.sourceKey, video.videoId, paste);
     expect(video.status).toBe('processed');
+    expect(ui.querySelector('.source-video-metadata')?.textContent).toContain('Quiz score 67%');
     const quizLink = ui.querySelector<HTMLAnchorElement>('.video-menu-panel a')!;
     expect(quizLink.textContent.trim()).toBe('Take quiz');
     const quizUrl = new URL(quizLink.href);
@@ -978,6 +987,7 @@ describe('SourcesPage', () => {
     component.processingTranscript = edited;
     apiMock.processSourceVideo.mockReturnValueOnce(of({ status: 'processed', versionId: 2, claimCount: 1 }));
     component.processSourceVideo(video);
+    expect(ui.querySelector('.source-video-metadata')?.textContent).not.toContain('Quiz score');
     expect(fixture.nativeElement.querySelector('.transcript-summary').textContent).toContain(edited);
     expect(fixture.nativeElement.querySelector('.source-statement p').textContent).toBe(edited);
   });
