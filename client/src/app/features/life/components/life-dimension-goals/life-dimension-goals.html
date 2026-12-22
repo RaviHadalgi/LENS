@@ -1,0 +1,132 @@
+@switch (state()) {
+  @case ('loading') {
+    <p class="goal-state" role="status">Loading goals…</p>
+  }
+  @case ('error') {
+    <div class="goal-state" role="alert">
+      <p>{{ loadError() }}</p>
+      <app-lens-button variant="secondary" size="small" (click)="load()">Try again</app-lens-button>
+    </div>
+  }
+  @case ('ready') {
+    <section class="goals-panel" [attr.aria-labelledby]="'life-goals-heading-' + dimensionId()">
+      <header class="goals-header">
+        <h3 [id]="'life-goals-heading-' + dimensionId()">Goals</h3>
+        <div class="goal-actions">
+          @if (orderDraft()) {
+            <app-lens-button variant="secondary" size="small" [disabled]="busy()" (click)="cancelReorder()">
+              Cancel
+            </app-lens-button>
+            <app-lens-button size="small" [loading]="busy()" [disabled]="!hasOrderChanges()" (click)="saveOrder()">
+              Save order
+            </app-lens-button>
+          } @else {
+            @if (goals().length > 1) {
+              <app-lens-button #reorderButton variant="secondary" size="small" (click)="startReorder()">Reorder goals</app-lens-button>
+            }
+            <app-lens-button #addButton size="small" (click)="openEditor()">Add goal</app-lens-button>
+          }
+        </div>
+      </header>
+
+      @if (orderDraft() && error()) {
+        <p class="goal-error" role="alert">{{ error() }}</p>
+      }
+      @if (visibleGoals().length) {
+        <ol #goalList class="goal-list" role="list" aria-label="Goals in priority order">
+          @for (goal of visibleGoals(); track goal.id) {
+            <li class="goal-row">
+              @if (orderDraft()) {
+                <span class="goal-position" aria-hidden="true">{{ $index + 1 }}</span>
+              }
+              <div class="goal-summary">
+                <h4>{{ goal.title }}</h4>
+                <p class="goal-meta"><span class="goal-type">{{ goal.type }}</span><span>{{ goal.frequency }}</span></p>
+                @if (goal.description) {
+                  <p class="goal-description">{{ goal.description }}</p>
+                }
+              </div>
+              @if (orderDraft()) {
+                <div class="goal-moves">
+                  <button type="button" [attr.aria-label]="'Move ' + goal.title + ' up'"
+                    [disabled]="$first || busy()" (click)="moveGoal($index, -1, $event)">↑</button>
+                  <button type="button" [attr.aria-label]="'Move ' + goal.title + ' down'"
+                    [disabled]="$last || busy()" (click)="moveGoal($index, 1, $event)">↓</button>
+                </div>
+              } @else {
+                <button type="button" class="goal-edit" [attr.aria-label]="'Edit ' + goal.title"
+                  (click)="openEditor(goal)">Edit</button>
+              }
+            </li>
+          }
+        </ol>
+      } @else {
+        <p class="goal-empty">No goals in this dimension yet.</p>
+      }
+      <span class="sr-only" role="status">{{ notice() }}</span>
+    </section>
+
+    @let fieldPrefix = 'life-goal-' + dimensionId();
+    <dialog #dialog class="goal-dialog" [attr.aria-labelledby]="fieldPrefix + '-heading'" (cancel)="cancelDialog($event)">
+      @if (deleting()) {
+        <div class="goal-dialog-content">
+          <h2 [id]="fieldPrefix + '-heading'">Delete goal?</h2>
+          <p>Remove <strong>{{ editing()?.title }}</strong> from this dimension?</p>
+          @if (error()) {
+            <p class="goal-error" role="alert">{{ error() }}</p>
+          }
+          <div class="goal-actions">
+            <button #cancelDeleteButton class="goal-edit" type="button" [disabled]="busy()" (click)="cancelDelete()">
+              Cancel
+            </button>
+            <app-lens-button variant="danger" [loading]="busy()" (click)="deleteGoal()">Delete goal</app-lens-button>
+          </div>
+        </div>
+      } @else {
+        <form class="goal-dialog-content" (ngSubmit)="saveGoal()">
+          <h2 [id]="fieldPrefix + '-heading'">{{ editing() ? 'Edit goal' : 'Add goal' }}</h2>
+          <app-lens-form-field label="Goal title" [forId]="fieldPrefix + '-title'" [required]="true">
+            <input #titleField [id]="fieldPrefix + '-title'" name="title" class="lens-input" type="text"
+              [ngModel]="form().title" (ngModelChange)="setField('title', $event)" maxlength="120"
+              [disabled]="busy()" required />
+          </app-lens-form-field>
+          <div class="goal-fields">
+            <app-lens-form-field label="Type" [forId]="fieldPrefix + '-type'" [required]="true">
+              <input [id]="fieldPrefix + '-type'" [attr.list]="fieldPrefix + '-types'" name="type"
+                class="lens-input" type="text" [ngModel]="form().type" (ngModelChange)="setField('type', $event)"
+                placeholder="Habit or custom" maxlength="80" [disabled]="busy()" required />
+              <datalist [id]="fieldPrefix + '-types'">
+                @for (type of types; track type) { <option [value]="type"></option> }
+              </datalist>
+            </app-lens-form-field>
+            <app-lens-form-field label="Frequency" [forId]="fieldPrefix + '-frequency'" [required]="true" [hint]="frequencyHint()">
+              <input [id]="fieldPrefix + '-frequency'" [attr.list]="fieldPrefix + '-frequencies'" name="frequency"
+                class="lens-input" type="text" [ngModel]="form().frequency" (ngModelChange)="setField('frequency', $event)"
+                placeholder="Daily or custom" maxlength="80" [disabled]="busy()" required />
+              <datalist [id]="fieldPrefix + '-frequencies'">
+                @for (frequency of frequencies; track frequency) { <option [value]="frequency"></option> }
+              </datalist>
+            </app-lens-form-field>
+          </div>
+          <app-lens-form-field label="Description" [forId]="fieldPrefix + '-description'">
+            <textarea [id]="fieldPrefix + '-description'" name="description" class="lens-textarea"
+              [ngModel]="form().description" (ngModelChange)="setField('description', $event)"
+              rows="3" maxlength="2000" [disabled]="busy()"></textarea>
+          </app-lens-form-field>
+          @if (error()) {
+            <p class="goal-error" role="alert">{{ error() }}</p>
+          }
+          <div class="goal-actions">
+            @if (editing()) {
+              <button type="button" class="goal-delete" [disabled]="busy()" (click)="askToDelete()">Delete goal</button>
+            }
+            <app-lens-button variant="secondary" [disabled]="busy()" (click)="closeEditor()">Cancel</app-lens-button>
+            <app-lens-button type="submit" [disabled]="!canSave()" [loading]="busy()">
+              {{ editing() ? 'Save changes' : 'Add goal' }}
+            </app-lens-button>
+          </div>
+        </form>
+      }
+    </dialog>
+  }
+}

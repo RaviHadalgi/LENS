@@ -279,6 +279,20 @@ export interface LifeDimension extends LifeDimensionInput {
   updatedAt: string;
 }
 
+export interface LifeGoalInput {
+  title: string;
+  type: string;
+  frequency: string;
+  description: string;
+}
+
+export interface LifeGoal extends LifeGoalInput {
+  id: number;
+  dimensionId: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface TrackerCounts {
   sessions: number;
   discovered: number;
@@ -496,6 +510,31 @@ export class LensApiService {
 
   deleteLifeDimension(id: number): Observable<void> {
     return this.http.delete<void>(`${this.baseUrl}/life/dimensions/${id}`);
+  }
+
+  listLifeGoals(dimensionId: number): Observable<{ goals: LifeGoal[] }> {
+    return this.http.get<{ goals: LifeGoal[] }>(`${this.baseUrl}/life/dimensions/${dimensionId}/goals`);
+  }
+
+  createLifeGoal(dimensionId: number, goal: LifeGoalInput, requestId: string): Observable<{ goal: LifeGoal }> {
+    return this.http.post<{ goal: LifeGoal }>(`${this.baseUrl}/life/dimensions/${dimensionId}/goals`, {
+      ...goal,
+      requestId,
+    });
+  }
+
+  updateLifeGoal(dimensionId: number, goalId: number, goal: LifeGoalInput): Observable<{ goal: LifeGoal }> {
+    return this.http.put<{ goal: LifeGoal }>(
+      `${this.baseUrl}/life/dimensions/${dimensionId}/goals/${goalId}`, goal,
+    );
+  }
+
+  deleteLifeGoal(dimensionId: number, goalId: number): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/life/dimensions/${dimensionId}/goals/${goalId}`);
+  }
+
+  reorderLifeGoals(dimensionId: number, ids: number[]): Observable<{ goals: LifeGoal[] }> {
+    return this.http.put<{ goals: LifeGoal[] }>(`${this.baseUrl}/life/dimensions/${dimensionId}/goals/order`, { ids });
   }
 
   getTrackerOverview(): Observable<TrackerOverview> {

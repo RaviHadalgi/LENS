@@ -8,6 +8,7 @@ import { finalize, timeout } from 'rxjs';
 import { LensApiService, type LifeDimension } from '../../../../core/services/lens-api.service';
 import { LensButton } from '../../../../shared/components/lens-button/lens-button';
 import { LensFormField } from '../../../../shared/components/lens-form-field/lens-form-field';
+import { LifeDimensionGoals } from '../life-dimension-goals/life-dimension-goals';
 
 function labelColor(hex: string): '#000' | '#fff' {
   const red = linearChannel(Number.parseInt(hex.slice(1, 3), 16) / 255);
@@ -23,7 +24,7 @@ function linearChannel(value: number): number {
 
 @Component({
   selector: 'app-life-balance',
-  imports: [FormsModule, LensButton, LensFormField],
+  imports: [FormsModule, LensButton, LensFormField, LifeDimensionGoals],
   templateUrl: './life-balance.html',
   styleUrl: './life-balance.css',
 })

@@ -13,6 +13,7 @@ const personalGrowth: LifeDimension = {
 describe('LifeBalance', () => {
   const api = {
     listLifeDimensions: vi.fn(),
+    listLifeGoals: vi.fn(),
     reorderLifeDimensions: vi.fn(),
     createLifeDimension: vi.fn(),
     updateLifeDimension: vi.fn(),
@@ -26,6 +27,7 @@ describe('LifeBalance', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     api.listLifeDimensions.mockReturnValue(of({ dimensions: [personalGrowth] }));
+    api.listLifeGoals.mockReturnValue(of({ goals: [] }));
     TestBed.configureTestingModule({
       imports: [LifeBalance],
       providers: [{ provide: LensApiService, useValue: api }],

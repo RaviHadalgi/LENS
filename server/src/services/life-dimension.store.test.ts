@@ -84,6 +84,7 @@ test("migrates existing dimensions in ID order without reseeding or replacing ID
   assert.equal(store.reorder([14, 6]).applied, true);
   store.close();
   assert.deepEqual(store.list().map(({ id }) => id), [14, 6]);
+  assert.deepEqual(store.listGoals(14), []);
 });
 
 test("keeps priority through edits, retries, and membership changes", async t => {
@@ -110,4 +111,46 @@ test("keeps priority through edits, retries, and membership changes", async t =>
   assert.equal(stale.applied, false);
   assert.deepEqual(stale.dimensions.map(({ id }) => id), expected);
   assert.deepEqual(store.list().map(({ id }) => id), expected);
+});
+
+test("keeps custom goals and priority scoped to stable dimension IDs", async t => {
+  const store = await fixture(t);
+  const [personal, health] = store.list();
+  const requestId = "799ed107-25fb-470b-9691-8153602078b0";
+  const habit = {
+    title: "Meditation", type: "Personal practice", frequency: "On work mornings",
+    description: "Meditate for 10 minutes.\nWrite down one thought.",
+  };
+  const routine = { title: "Walk", type: "Routine", frequency: "Weekly", description: "" };
+  const first = store.createGoal(personal.id, habit, requestId)!;
+  const other = store.createGoal(health.id, routine, requestId)!;
+  const second = store.createGoal(personal.id, routine, "27cc7e33-6a59-41f0-a8b9-15108f18697f")!;
+  assert.equal(first.dimensionId, personal.id);
+  assert.equal(other.dimensionId, health.id);
+  assert.notEqual(first.id, other.id);
+  assert.equal(store.createGoal(999, habit, requestId), null);
+  assert.equal(store.updateGoal(health.id, first.id, habit), null);
+  assert.equal(store.deleteGoal(health.id, first.id), false);
+  assert.equal(store.reorderGoals(personal.id, [first.id, other.id])?.applied, false);
+  assert.equal(store.reorderGoals(personal.id, [second.id, second.id])?.applied, false);
+  assert.equal(store.reorderGoals(personal.id, [first.id])?.applied, false);
+  assert.deepEqual(store.listGoals(personal.id)?.map(({ id }) => id), [first.id, second.id]);
+  assert.equal(store.reorderGoals(personal.id, [second.id, first.id])?.applied, true);
+  store.update(personal.id, { name: "Growth", color: personal.color });
+  const updated = store.updateGoal(personal.id, first.id, { ...habit, frequency: "Every other workday" });
+  assert.equal(updated?.id, first.id);
+  assert.equal(updated?.dimensionId, personal.id);
+  store.close();
+
+  assert.equal(store.createGoal(personal.id, habit, requestId)?.frequency, "Every other workday");
+  assert.deepEqual(store.listGoals(personal.id)?.map(({ id }) => id), [second.id, first.id]);
+  assert.equal(store.listGoals(personal.id)?.[1].description, habit.description);
+  assert.deepEqual(store.listGoals(health.id)?.map(({ id }) => id), [other.id]);
+  assert.ok(store.deleteGoal(personal.id, second.id));
+  assert.deepEqual(store.listGoals(personal.id)?.map(({ id }) => id), [first.id]);
+  assert.ok(store.delete(personal.id));
+  assert.equal(store.listGoals(personal.id), null);
+  assert.equal(store.updateGoal(personal.id, first.id, habit), null);
+  assert.equal(store.deleteGoal(personal.id, first.id), false);
+  assert.deepEqual(store.listGoals(health.id)?.map(({ id }) => id), [other.id]);
 });

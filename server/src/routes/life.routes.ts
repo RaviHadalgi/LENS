@@ -3,10 +3,15 @@ import { json, Router } from "express";
 import { getLifeQuizAnalysis, listLifeQuizAnalyses } from "../controllers/source.controller";
 import {
   createLifeDimension,
+  createLifeGoal,
   deleteLifeDimension,
+  deleteLifeGoal,
   listLifeDimensions,
+  listLifeGoals,
   reorderLifeDimensions,
+  reorderLifeGoals,
   updateLifeDimension,
+  updateLifeGoal,
 } from "../controllers/life-dimension.controller";
 
 const router = Router();
@@ -18,5 +23,10 @@ router.post("/dimensions", json(), createLifeDimension);
 router.put("/dimensions/order", json(), reorderLifeDimensions);
 router.put("/dimensions/:dimensionId", json(), updateLifeDimension);
 router.delete("/dimensions/:dimensionId", deleteLifeDimension);
+router.get("/dimensions/:dimensionId/goals", listLifeGoals);
+router.post("/dimensions/:dimensionId/goals", json(), createLifeGoal);
+router.put("/dimensions/:dimensionId/goals/order", json(), reorderLifeGoals);
+router.put("/dimensions/:dimensionId/goals/:goalId", json(), updateLifeGoal);
+router.delete("/dimensions/:dimensionId/goals/:goalId", deleteLifeGoal);
 
 export default router;

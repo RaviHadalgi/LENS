@@ -2,10 +2,12 @@ import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-import type { LifeDimension, LifeDimensionInput } from "../models/life.model";
+import type { LifeDimension, LifeDimensionInput, LifeGoal, LifeGoalInput } from "../models/life.model";
 
 const DEFAULT_PATH = resolve(process.cwd(), "data/lens-life.sqlite");
 const columns = "id, name, color, created_at AS createdAt, updated_at AS updatedAt";
+const goalColumns = `id, dimension_id AS dimensionId, title, goal_type AS type, frequency, description,
+  created_at AS createdAt, updated_at AS updatedAt`;
 
 const starterDimensions = [
   ["Personal growth", "#5483BF"],
@@ -59,21 +61,82 @@ export class LifeDimensionStore {
   }
 
   reorder(ids: readonly number[]): { dimensions: LifeDimension[]; applied: boolean } {
-    const db = this.database();
-    db.exec("BEGIN IMMEDIATE");
-    try {
+    return this.writeTransaction((db) => {
       const current = this.list();
-      const requested = new Set(ids);
-      if (requested.size !== ids.length || ids.length !== current.length ||
-          current.some(({ id }) => !requested.has(id))) {
-        db.exec("COMMIT");
+      if (!this.isCompleteOrder(current, ids)) {
         return { dimensions: current, applied: false };
       }
       const update = db.prepare("UPDATE life_dimensions SET position = ? WHERE id = ?");
       ids.forEach((id, index) => update.run(index + 1, id));
-      const dimensions = this.list();
+      return { dimensions: this.list(), applied: true };
+    });
+  }
+
+  listGoals(dimensionId: number): LifeGoal[] | null {
+    const db = this.database();
+    if (!db.prepare("SELECT 1 FROM life_dimensions WHERE id = ?").get(dimensionId)) return null;
+    return db.prepare(
+      `SELECT ${goalColumns} FROM life_goals WHERE dimension_id = ? ORDER BY position, id`,
+    ).all(dimensionId) as unknown as LifeGoal[];
+  }
+
+  createGoal(dimensionId: number, goal: LifeGoalInput, requestId: string): LifeGoal | null {
+    const now = new Date().toISOString();
+    const row = this.database().prepare(
+      `INSERT INTO life_goals
+       (dimension_id, title, goal_type, frequency, description, request_id, position, created_at, updated_at)
+       SELECT id, ?, ?, ?, ?, ?,
+         (SELECT COALESCE(MAX(position), 0) + 1 FROM life_goals WHERE dimension_id = life_dimensions.id),
+         ?, ?
+       FROM life_dimensions WHERE id = ?
+       ON CONFLICT(dimension_id, request_id) DO UPDATE SET request_id = excluded.request_id
+       RETURNING ${goalColumns}`,
+    ).get(goal.title, goal.type, goal.frequency, goal.description, requestId, now, now, dimensionId);
+    return row ? row as unknown as LifeGoal : null;
+  }
+
+  updateGoal(dimensionId: number, goalId: number, goal: LifeGoalInput): LifeGoal | null {
+    const row = this.database().prepare(
+      `UPDATE life_goals
+       SET title = ?, goal_type = ?, frequency = ?, description = ?, updated_at = ?
+       WHERE dimension_id = ? AND id = ? RETURNING ${goalColumns}`,
+    ).get(goal.title, goal.type, goal.frequency, goal.description, new Date().toISOString(), dimensionId, goalId);
+    return row ? row as unknown as LifeGoal : null;
+  }
+
+  deleteGoal(dimensionId: number, goalId: number): boolean {
+    return this.database().prepare(
+      "DELETE FROM life_goals WHERE dimension_id = ? AND id = ?",
+    ).run(dimensionId, goalId).changes === 1;
+  }
+
+  reorderGoals(dimensionId: number, ids: readonly number[]): { goals: LifeGoal[]; applied: boolean } | null {
+    return this.writeTransaction((db) => {
+      const current = this.listGoals(dimensionId);
+      if (!current) return null;
+      if (!this.isCompleteOrder(current, ids)) {
+        return { goals: current, applied: false };
+      }
+      const update = db.prepare("UPDATE life_goals SET position = ? WHERE dimension_id = ? AND id = ?");
+      ids.forEach((id, index) => update.run(index + 1, dimensionId, id));
+      const byId = new Map(current.map((goal) => [goal.id, goal]));
+      return { goals: ids.map((id) => byId.get(id)!), applied: true };
+    });
+  }
+
+  private isCompleteOrder(current: readonly { id: number }[], ids: readonly number[]): boolean {
+    const requested = new Set(ids);
+    return requested.size === ids.length && ids.length === current.length &&
+      current.every(({ id }) => requested.has(id));
+  }
+
+  private writeTransaction<T>(operation: (db: DatabaseSync) => T): T {
+    const db = this.database();
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const result = operation(db);
       db.exec("COMMIT");
-      return { dimensions, applied: true };
+      return result;
     } catch (error) {
       db.exec("ROLLBACK");
       throw error;
@@ -91,8 +154,8 @@ export class LifeDimensionStore {
     mkdirSync(dirname(this.filePath), { recursive: true });
     const db = new DatabaseSync(this.filePath);
     try {
-      db.exec("PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; BEGIN IMMEDIATE");
-      const version = db.prepare("PRAGMA user_version").get()?.["user_version"];
+      db.exec("PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; BEGIN IMMEDIATE");
+      const version = Number(db.prepare("PRAGMA user_version").get()?.["user_version"]);
       if (version === 0) {
         db.exec(`
           CREATE TABLE life_dimensions (
@@ -117,6 +180,25 @@ export class LifeDimensionStore {
           ALTER TABLE life_dimensions ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
           UPDATE life_dimensions SET position = id;
           PRAGMA user_version = 2;
+        `);
+      }
+      if (version < 3) {
+        db.exec(`
+          CREATE TABLE life_goals (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            dimension_id INTEGER NOT NULL REFERENCES life_dimensions(id) ON DELETE CASCADE,
+            title TEXT NOT NULL CHECK(length(trim(title)) BETWEEN 1 AND 120),
+            goal_type TEXT NOT NULL CHECK(length(trim(goal_type)) BETWEEN 1 AND 80),
+            frequency TEXT NOT NULL CHECK(length(trim(frequency)) BETWEEN 1 AND 80),
+            description TEXT NOT NULL CHECK(length(description) <= 2000),
+            request_id TEXT NOT NULL,
+            position INTEGER NOT NULL CHECK(position > 0),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE(dimension_id, request_id)
+          ) STRICT;
+          CREATE INDEX life_goals_dimension_position ON life_goals(dimension_id, position, id);
+          PRAGMA user_version = 3;
         `);
       }
       db.exec("COMMIT");

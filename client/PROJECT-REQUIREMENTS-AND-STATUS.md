@@ -82,7 +82,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | Take a source-grounded quiz by topic | **Implemented** | Choose a saved source and a topic from its approved videos, or open Take quiz from a processed video’s Sources menu or the Review approval confirmation. The shortcut preselects the source and video. Answers show supporting transcript excerpts and time links when available. | Add optional quiz history and broader comprehension question formats. |
 | Save quiz scores and use them for topic analysis | **Implemented** | Check answers submits the selected choices to the server. Quiz shows the saved result and source evidence. Sources shows the latest completed quiz percentage as a bold badge beside the transcript version for that source. Scores from 0–49% are red, 50–74% are orange, 75–90% are blue, and 91–100% are green. Life uses completed attempts for topic history and review. Retaking starts a separate attempt, and a failed save can be retried. | Add analysis of recurring misses across attempts. |
 | Mark knowledge as already know, know/do, know/not consistently apply, new, irrelevant, disagree, explore, or remember | **Not implemented** | No user knowledge controls exist. | Add clear controls and bind them to a UserKnowledge API. |
-| Keep personal notes, goals, actions, and conclusions separate from source knowledge | **Not implemented** | No personal knowledge workflow exists. | Add separate creation, linking, browsing, and history interfaces. |
+| Keep personal notes, goals, actions, and conclusions separate from source knowledge | **Partial** | Life goals are edited within personal dimensions and stored separately from source content. | Add personal notes, actions, conclusions, and history. |
 | Allow correction of creator/source classification | **Partial** | The creator profile form is editable during source setup. | Persist changes, show evidence and source of each field, and expose later editing. |
 
 ### Life, ownership, and settings
@@ -93,6 +93,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | Customize Life Balance dimensions | **Implemented** | Life shows an equal-slice donut chart above Quiz analyses, with the 15 reference dimensions on first use. Add a dimension, edit its name or slice color, or confirm deletion. The chart and legend reflect the saved list, including an empty list. | Add dimension-specific observations and history. |
 | Open saved Life dimensions as ID-linked accordion sections | **Implemented** | Each saved dimension has an accordion below Life Balance that shows its database ID and opens the existing editor. Adding or deleting a dimension updates the chart and its sections together. Renaming a dimension keeps its ID and its expanded state. | Use the IDs to attach dimension-specific observations and history. |
 | Set the display priority of Life dimensions | **Implemented** | Reorder under Life dimensions lets users move dimensions up or down, save their order, or cancel. The saved order controls the chart slices, legend, and accordion sections and is restored on reload. | Use dimension IDs to associate future observations independently of priority. |
+| Manage goals within a Life dimension | **Implemented** | Expand a dimension to add, edit, delete, or reorder its goals. Each goal has a title, editable type and frequency, and an optional description. The twelve examples provide suggestions while accepting custom entries. The saved order follows stable goal and dimension IDs. | Add completion history and optional scheduling. |
 | Track visits and content activity in a dashboard | **Implemented** | Tracker shows all-time app sessions, unique discovered and reviewed videos, completed quizzes, a 7- or 30-day activity chart with exact daily counts, and the current library status. | Add authenticated sign-in counts when the app supports accounts. |
 | Reflective Life view without a universal score | **Partial** | Life shows personal dimensions as an equal-slice chart and covers learning through saved quizzes. Quiz scores and evidence are scoped to the selected source and topic. | Build descriptive timelines and trends with observed, user-reported, estimated, or AI provenance. |
 | Local data visibility and control | **Partial** | Sources and processing data come from the local server. A source or an individual saved transcript can be permanently removed after a specific confirmation. | Add storage location/status, export, backup, restore, retention, and full-account deletion controls. |
@@ -111,7 +112,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | `/review` | Lists pending and skipped videos by source and supports transcript approval, skip, and restore. |
 | `/compare` | Not defined; sidebar navigation ultimately falls back to `/ask`. |
 | `/quiz` | Builds a source-only quiz from an approved video transcript. A link with `source` and `topic` parameters preselects those items when they are still eligible. |
-| `/life` | Shows the editable Life Balance chart, the saved priority order across the chart, legend, and dimension accordions, and the responsive quiz analysis grid. Quiz cards show the latest score and attempt count. |
+| `/life` | Shows the editable Life Balance chart, dimension accordions with their own ordered goals, and the responsive quiz analysis grid. Quiz cards show the latest score and attempt count. |
 | `/life/topic/:sourceKey/:videoId` | Opens one topic’s analysis with a transcript version, latest score, best score on that version, change when comparable attempts exist, missed questions with source evidence, and attempt history. |
 | `/tracker` | Shows app sessions, discovery, review, and quiz totals with interactive daily charts, a current status breakdown, and a shortcut to Review. |
 | `/settings` | Not defined. |
@@ -154,10 +155,12 @@ The root route redirects to `/ask`, and unknown routes also redirect to `/ask`.
 
 1. Open Life from the sidebar. The Life Balance chart shows your saved dimensions and uses equal slices. Select Add dimension to create one or select a legend entry to edit its name and color.
 2. Select Reorder under Life dimensions, move higher priorities up, and select Save order. The chart, legend, and sections update together. Cancel discards the draft order.
-3. Expand a Life dimensions section below the chart to see its stable database ID or open its editor. Select Delete dimension in the editor and confirm to remove the slice and its section. Cancel keeps the dimension.
-4. Below the dimension sections, completed quizzes appear in the thumbnail grid, grouped by source and video and ordered by when the latest attempt was completed.
-5. Open a quiz card to see the latest score and attempt history. Best score and change since the first attempt use attempts from the latest result’s transcript version.
-6. Review missed questions from the latest attempt, including your answer, the correct answer, and the supporting transcript excerpt with a timestamp link when available. Use Retake quiz when the analyzed version is still the approved transcript.
+3. Expand a Life dimensions section to see its stable database ID and goals. Use Add goal to set a title, type, frequency, and optional description. Choose a suggestion or enter a custom type or frequency.
+4. Use Edit to change a goal or confirm its deletion. Use Reorder goals to move goals up or down and save their priority. Each dimension keeps its own list.
+5. Confirm Delete dimension in the dimension editor to remove the slice, section, and associated goals. Cancel keeps the dimension and goals.
+6. Below the dimension sections, completed quizzes appear in the thumbnail grid, grouped by source and video and ordered by when the latest attempt was completed.
+7. Open a quiz card to see the latest score and attempt history. Best score and change since the first attempt use attempts from the latest result’s transcript version.
+8. Review missed questions from the latest attempt, including your answer, the correct answer, and the supporting transcript excerpt with a timestamp link when available. Use Retake quiz when the analyzed version is still the approved transcript.
 
 ### Working Tracker experience
 
@@ -197,7 +200,7 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 - A quiz covers one approved video transcript at a time. A link to an ineligible or removed video prompts the user to choose an available topic. Short or repetitive transcripts may have too few complete passages. Quiz shows the current saved result. Sources shows one whole-number percentage per video, from the latest completed attempt for the selected source and current transcript version. Life shows all saved attempts for a topic, while its missed-question analysis covers the latest attempt.
 - Removing a source deletes the quiz scores taken through it. Removing a transcript deletes scores linked to its versions. Both confirmations describe this behavior.
 - There is no claim/concept editor, ambiguity review, novelty/contradiction display, or confidence/verification workflow.
-- User knowledge states, personal notes, goals, actions, conclusions, and external research are still pending. Life Balance shows equal slices in the saved display order, with new dimensions added at the end. Observation, weighting, and dimension-specific trend data are future work.
+- User knowledge states, personal notes, actions, conclusions, and external research are still pending. Life Balance shows equal slices in the saved display order, with new dimensions added at the end. Goal frequencies are planning text. Completion tracking, scheduling, weighting, and dimension-specific trends are future work.
 - There are no background progress updates, notification center, offline/reconnect treatment, or scheduled monitoring controls.
 - The API base URL is hard-coded to `http://localhost:3000/api` instead of using environment configuration.
 - Conversation rename, search, pagination beyond the 30-item Recent list, and retention controls are not implemented.
@@ -212,7 +215,7 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 5. **Extend Review:** add source identity, failed content, uncertain claims, conflicts, and missing evidence alongside the transcript queues. Add decision reasons and review history.
 6. **Connect Ask to retrieval:** replace mock answers with real local queries, citations, timestamps, and retrieval explanations. Use transcript topics to enrich suggestions and retain the implemented persistent session flow.
 7. **Build Knowledge and Compare:** browse concepts/claims/themes, inspect relationships, compare sources, and show position changes over time.
-8. **Add user judgment:** implement the full knowledge-state vocabulary and separate notes, goals, actions, and conclusions. Extend Quiz with more comprehension question formats.
+8. **Add user judgment:** implement the full knowledge-state vocabulary and separate notes, actions, and conclusions. Extend Life goals with completion history and Quiz with more comprehension question formats.
 9. **Build monitoring feedback:** background sync and processing progress, completion and failure notices, and new-content summaries. Extend Tracker to authenticated sign-in counts once accounts exist.
 10. **Extend Life:** show recurring gaps across attempts and record observations and history for custom Life dimensions, with provenance and user correction.
 11. **Complete Settings and ownership:** environment/server configuration, export, full-account deletion, backup/restore, optional Drive connection, secret handling, provider choice, and cost controls. Keep source deletion synchronized with future source-owned entities.
@@ -222,9 +225,10 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 
 At this reconciliation point:
 
-- All **78 client tests** pass, including reorder save and cancellation, synchronized views, recovery after the dimension list changes, and accordion identity across edits.
+- All **80 client tests** pass, including scoped Life goal loading, custom fields, editing, reorder, delete confirmation, and dimension priority handling.
 - The Angular production build passes.
-- The production bundle is approximately **468.55 kB raw** and **115.59 kB estimated transfer**. Life and Tracker load in separate route bundles of **37.32 kB raw** and **12.97 kB raw**, respectively.
+- The production bundle is approximately **469.06 kB raw** and **115.73 kB estimated transfer**. Life and Tracker load in separate route bundles of **55.76 kB raw** and **12.97 kB raw**, respectively.
+- The browser created, edited, reordered, and deleted goals on a temporary Life database. Reload preserved the order, and a different dimension kept its own list.
 - The browser moved a dimension to the first position and verified that the chart, legend, and accordion order matched after reload. The test used a temporary database copy.
 - The browser showed 15 accordion sections with unique IDs, displayed the database ID and edit action on expansion, and collapsed the first section when another was opened.
 - The browser verified the 15-slice chart above Quiz analyses, a new slice appearing, a rename and color change persisting after reload, and cancellation and confirmation of deletion on temporary data.
@@ -278,6 +282,7 @@ At this reconciliation point:
 | 22 December 2026 | Added the Life Balance donut chart and the ability to add, rename, recolor, and delete dimensions. | Slices are equal and follow creation order. Dimension observations and scoring remain future work. | All 76 client tests and the production build passed. The browser verified chart updates, persistence after reload, and delete confirmation and cancellation. |
 | 22 December 2026 | Added an accordion below Life Balance for each saved dimension, keyed by its database ID. | Sections show the ID and editor. Dimension-specific observations remain future work. | All 76 client tests and the production build passed. The browser verified the unique IDs and accordion behavior. |
 | 22 December 2026 | Added saved priority ordering for Life Balance slices, legend entries, and dimension accordions. | Priority affects display order. Slices remain equal in size. | All 78 client tests and the production build passed. The browser verified that the saved order survived reload. |
+| 22 December 2026 | Added custom goals and saved goal order within each Life dimension accordion. | Frequency is planning text. Completion tracking and scheduling are future work. | All 80 client tests, the production build, and the browser workflow passed. |
 
 ## Source documents reconciled
 

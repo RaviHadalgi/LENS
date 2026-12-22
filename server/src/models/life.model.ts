@@ -11,6 +11,20 @@ export interface LifeDimension extends LifeDimensionInput {
   updatedAt: string;
 }
 
+export interface LifeGoalInput {
+  title: string;
+  type: string;
+  frequency: string;
+  description: string;
+}
+
+export interface LifeGoal extends LifeGoalInput {
+  id: number;
+  dimensionId: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface QuizAnalysisTopic {
   sourceKey: string;
   sourceName: string;

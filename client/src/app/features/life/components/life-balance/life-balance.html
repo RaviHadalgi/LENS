@@ -71,7 +71,8 @@
       }
     </header>
     @for (dimension of dimensions(); track dimension.id) {
-      <details class="dimension-section" name="life-dimensions" [id]="'life-dimension-' + dimension.id">
+      <details #dimensionSection class="dimension-section" name="life-dimensions"
+        [id]="'life-dimension-' + dimension.id" (toggle)="dimensionSection.open && dimensionGoals.loadIfNeeded()">
         <summary>
           <span class="dimension-swatch" [style.background-color]="dimension.color" aria-hidden="true"></span>
           <span>{{ dimension.name }}</span>
@@ -85,6 +86,7 @@
             Edit dimension
           </app-lens-button>
         </div>
+        <app-life-dimension-goals #dimensionGoals [dimensionId]="dimension.id" />
       </details>
     }
   </section>
@@ -125,7 +127,7 @@
   @if (confirmingDelete()) {
     <div class="dialog-content">
       <h2 id="dimension-dialog-title">Delete dimension?</h2>
-      <p>Remove <strong>{{ editing()?.name }}</strong> from your Life Balance chart?</p>
+      <p>Remove <strong>{{ editing()?.name }}</strong> from your Life Balance chart? Its goals will also be deleted.</p>
       @if (error()) {
         <p class="dialog-error" role="alert">{{ error() }}</p>
       }
