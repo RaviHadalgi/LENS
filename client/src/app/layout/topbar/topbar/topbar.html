@@ -12,6 +12,7 @@
       <span class="status-dot"></span>
       Local-first
     </div>
+    <a class="change-password" routerLink="/change-password" [queryParams]="{ returnTo: router.url }">Change password</a>
     <app-lens-button variant="secondary" size="small" [loading]="signingOut()" (click)="signOut()">Sign out</app-lens-button>
   </div>
 </header>

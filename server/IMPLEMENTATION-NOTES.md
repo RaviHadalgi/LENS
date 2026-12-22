@@ -207,9 +207,9 @@ keeps its own working copy after recovery.
    future backups, clear `LENS_BACKUP_DIRECTORY` and restart LENS.
 
 Keep the Drive folder and key private. Git ignores the actual `server/.env` and
-tracks the example with blank values. The backups contain
-the initialized SQLite stores for Sources and Review, Ask, Quiz, Tracker, and
-Life. Older copies retain the records they contained when created. Manage those
+tracks the example with blank values. The backups contain the initialized SQLite
+stores for Sources and Review, Ask, Quiz, Tracker, Life, and the local login.
+Older copies retain the records they contained when created. Manage those
 copies in Drive when you want to remove older recovery points.
 
 ### Recover on another computer
@@ -231,27 +231,23 @@ checks the key and each database before placing the files in the new directory.
 
 ## Protect LENS with a password
 
-From the `server` directory, build and choose your password and reminder in an
-interactive terminal.
+Open [LENS](http://localhost:4200/login). The first-time username and password are
+both `admin`. Sign in and follow the Change password screen to choose a private
+password before entering the workspace. If you configured a password in the
+previous version, use that password with the username `admin`.
 
-```sh
-npm run build
-npm run auth:setup
-```
+Select **Change password** in the header anytime. Enter your current password,
+your new password, and the same new password again. Choose at least 15 characters.
+To add a reminder, fill in both **Hint question** and **Hint**. The question appears
+on the login screen. Anyone who opens that screen can select the question to
+reveal the hint. Save the form to apply the change immediately.
 
-The command asks for a password of at least 15 characters twice. It stores the
-password hash and encoded hint in `server/.env`, which Git ignores. Write a hint
-that helps you remember the password. Anyone who opens the login screen can select
-**Show password hint**.
+LENS saves the password hash and hint in `server/data/lens-auth.sqlite`, which Git
+ignores. Password changes invalidate earlier sessions and apply to future sign-ins.
+The hint is a reminder. Password recovery through the browser is future work.
 
-Restart the server, restart the Angular development server after updating to this
-release, and open [LENS](http://localhost:4200/login). The Angular project forwards
-`/api` requests to the loopback server. If you use a different local address or
-port in the browser, enter its exact origin in `LENS_APP_ORIGIN` and restart the
-server. A separate static deployment needs to forward `/api` from the same origin.
-
-Select **Sign out** in the header before sharing the browser. Sessions expire
-after eight hours or a server restart. If you forget the password, rerun the
-setup command and restart the server. Your saved data stays in the same local
-databases. The login controls access through the app. Use the computer's
-operating-system permissions to protect the database files.
+The Angular app forwards `/api` through the configured local origin. If you use a
+different local browser address or port, set its exact origin in `LENS_APP_ORIGIN`
+and restart the server. Select **Sign out** before sharing the browser. Sessions
+expire after eight hours or a server restart. Access to the files themselves follows
+the operating-system permissions.

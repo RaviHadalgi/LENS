@@ -5,4 +5,5 @@ export const databaseNames = {
   library: "youtube-sync.sqlite",
   conversations: "lens-conversations.sqlite",
   life: "lens-life.sqlite",
+  auth: "lens-auth.sqlite",
 } as const;

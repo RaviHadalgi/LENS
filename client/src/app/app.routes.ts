@@ -62,6 +62,11 @@ export const routes: Routes = [
       import('./features/auth/login-page/login-page').then((module) => module.LoginPage),
   },
   {
+    path: 'change-password',
+    loadComponent: () =>
+      import('./features/auth/change-password-page/change-password-page').then((module) => module.ChangePasswordPage),
+  },
+  {
     path: '**',
     redirectTo: 'ask',
   },

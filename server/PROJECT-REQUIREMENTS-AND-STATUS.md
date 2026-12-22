@@ -29,7 +29,7 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | Preserve source wording, context, uncertainty, and provenance | **Partial** | User-supplied segments and available public YouTube captions are stored verbatim as source statements with language, provider context, and optional timestamps. Automatic captions remain review drafts until approved. | Store structured provenance per statement, preserve ambiguity explicitly, and separate later LENS synthesis from source material. |
 | Keep source statements, LENS interpretation, and user judgment separate | **Partial** | The processing adapter produces only source statements and does not fabricate summaries. | Add separate stores and APIs for interpretations, verification, user classifications, notes, and conclusions. |
 | Avoid inventing creator credentials or identity claims | **Implemented** | Creator identity is returned as a conservative `needs-review` draft based on public source metadata. | Add reviewed creator records and evidence-backed identity fields. |
-| Local ownership, export, and deletion | **Partial** | Data is local by default. Sources and saved transcripts support scoped deletion. The server can back up all three SQLite stores and restore them to a new local data directory. | Add Markdown/JSON export, full-account deletion, and backup-retention controls. |
+| Local ownership, export, and deletion | **Partial** | Data is local by default. Sources and saved transcripts support scoped deletion. The server can back up the SQLite stores, including the local owner credentials, and restore them to a new local data directory. | Add Markdown/JSON export, full-account deletion, and backup-retention controls. |
 
 ### Source ingestion and inventory
 
@@ -103,8 +103,8 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | --- | --- | --- | --- |
 | Validate untrusted input | **Implemented** | Request and transcript data are validated, including automatically fetched drafts. Caption requests require an official YouTube HTTPS caption URL and block redirects. Transcript segment count, segment size, total size, and timestamp ordering are bounded. | Apply the same approach to all future endpoints. |
 | Protect ownership during updates | **Implemented** | Video operations require both source key and video ID, and transactional completion verifies the active processing state. | Add user-level authorization if the app becomes multi-user or remotely accessible. |
-| Secure secrets | **Partial** | The Git-ignored server environment holds provider keys, the backup key, and a salted scrypt password hash. The login setup command reads the password with terminal echo off and preserves existing environment settings. | Add managed secret storage and rotation for hosted deployments. |
-| Password protection for the local owner | **Implemented** | The loopback-only server requires a session for saved data and actions. Password setup runs locally, failed attempts are throttled, and sign-out revokes the session. A browser session expires after eight hours. | Add optional inactivity locking and authenticated sign-in reporting. |
+| Secure secrets | **Partial** | The Git-ignored server environment holds provider and backup keys. The owner database stores a salted scrypt password hash and a user-provided public display hint. An existing environment password can be imported once. | Add managed secret storage and rotation for hosted deployments. |
+| Password protection for the local owner | **Implemented** | The loopback-only server seeds the `admin` owner and limits the starter password to the change-password flow. Changing the password verifies the current one, saves the question and hint, and revokes earlier sessions. Failed attempts are throttled, and a browser session expires after eight hours. | Add recovery, optional inactivity locking, and authenticated sign-in reporting. |
 | Authentication and remote-access security | **Partial** | The single-owner password gate protects local API access, and the API accepts state changes from the configured app origin. | Design separately for hosted TLS, multiple accounts, per-user data ownership, and remote recovery. |
 | Cost-aware processing | **Partial** | No paid model or media processing is invoked; unchanged transcript input is deduplicated. | Add budgets, usage accounting, caching, model selection, and explicit consent before paid processing. |
 | Backup and recovery through Google Drive | **Implemented** | An opt-in server setting writes encrypted, dated SQLite snapshots to a Google Drive for desktop folder. Manual backup and restore commands are available. The server checks hourly while running and makes one automatic backup per UTC day. | Add backup status in Settings, retention controls, and optional hosted backup support. |
@@ -113,13 +113,13 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 
 ### Local sign-in
 
-- Set or reset the owner password and visible reminder with `npm run auth:setup` after building the server. Restart the server to apply it. Changing the password leaves the saved data in place. [Setup and recovery instructions](IMPLEMENTATION-NOTES.md#protect-lens-with-a-password).
+- The first sign-in uses `admin` / `admin` and requires a private password before the workspace opens. An existing environment password is preserved on import. Subsequent password changes and hint edits happen in the app. [Login and password instructions](IMPLEMENTATION-NOTES.md#protect-lens-with-a-password).
 - The Angular development server forwards `/api` from the app origin to the loopback server. The private API requires the session cookie and uses `Cache-Control: no-store`. The session cookie is HTTP-only, Secure, and SameSite Strict. [OWASP password storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) and [session management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html).
 
 ### Data backup and recovery
 
 - `LENS_BACKUP_DIRECTORY` is the full path to an existing folder in My Drive. Google Drive for desktop handles Google sign-in and uploads the encrypted snapshot when sync completes. `LENS_BACKUP_KEY` is a random 32-byte key stored as 64 hex characters. Both values belong in the ignored `server/.env`.
-- A dated backup contains snapshots of the initialized SQLite files for sources, transcripts, versions, review, quizzes, Tracker, Ask, and Life. SQLite snapshots include committed changes in the write-ahead log. The original app and data continue to run locally.
+- A dated backup contains snapshots of the initialized SQLite files for sources, transcripts, versions, review, quizzes, Tracker, Ask, Life, and the owner login. SQLite snapshots include committed changes in the write-ahead log. The original app and data continue to run locally.
 - Run `npm run backup` from `server` after a build to save immediately. Restore with `npm run backup:restore -- "<dated backup folder>" "<new data directory>"`. The server authenticates each file and checks SQLite integrity before restoring. [Setup and recovery instructions](IMPLEMENTATION-NOTES.md#back-up-lens-to-google-drive).
 
 ### HTTP API
@@ -127,8 +127,9 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | Method and route | Current purpose |
 | --- | --- |
 | `GET /api/health` | Basic service health response. |
-| `GET /api/auth/session` | Returns setup status, an authenticated session's expiry, or the display hint to a signed-out browser. |
-| `POST /api/auth/login` and `POST /api/auth/logout` | Verifies the owner password and issues an eight-hour session, or revokes the current session and clears its cookie. Only the configured browser origin can make these requests. |
+| `GET /api/auth/session` | Returns session expiry, whether the starter password still needs to change, and the saved hint question and reminder. |
+| `POST /api/auth/login` and `POST /api/auth/logout` | Verifies the username and password and issues an eight-hour session, or revokes the current session and clears its cookie. Starter sessions can change the password and sign out. |
+| `PUT /api/auth/password` | Requires a session and the current password. Validates confirmation and the optional hint pair, saves the new credentials, revokes prior sessions, and issues a replacement session. |
 | `GET /api/sources` | Lists saved source accounts with content counts and sync state. |
 | `DELETE /api/sources/:sourceKey` | Permanently deletes a source, its quiz attempts, and its exclusive videos, processing attempts, and content versions in one transaction. |
 | `POST /api/sources/analyze` | Previews the type and available metadata for a YouTube URL without modifying the library. |
@@ -182,6 +183,7 @@ The process request is synchronous. Conversation endpoints persist the current c
 | `life_dimensions` | Stable ID, saved display position, name, color, description, creation and update times, and optional create-request UUID in the local `data/lens-life.sqlite` database. The description migration seeds original starter IDs with matching names. |
 | `life_goals` | Stable goal ID, dimension foreign key, title, custom type and frequency, description, position, request UUID, and timestamps in the Life database. Deleting a dimension cascades to its goals. |
 | `life_check_ins` | Life schema version 5 adds check-in ID, timestamp, unique request UUID, and a JSON snapshot of answers, self-ratings, dimension IDs and labels, and selected source keys. Removing a dimension leaves its historical ratings available. |
+| `owner_credentials` | One owner row in `lens-auth.sqlite` stores the username, salted password hash, starter-password flag, hint question and reminder, and credential version. |
 | `conversations` | Local Ask session identity, first-question title, and created/updated timestamps. |
 | `conversation_turns` | Ordered questions, selected presentation modes, serialized client-generated answers, and timestamps for each session. |
 
@@ -223,7 +225,7 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 - The review queue covers video transcript workflow states. Priorities and non-video review items are future work.
 - User knowledge states, other personal history, and external research storage remain future work. Goal frequency is stored as text. Check-ins store self-reported ratings and answers. Recommendations are computed from current goals and keyword matches in up to 24 currently approved videos per selected source, with up to 20 sources. Edited goals, removed channels, and transcript changes can affect recommendations for past check-ins.
 - Tracker uses local browser session registrations and retained source data. Sessions before this release have no recorded timestamp. Videos without a discovery timestamp contribute to totals but have no dated discovery entry. Deleting content or its transcript changes the corresponding totals.
-- Login protects browser/API access for one local owner. Access to database files is governed by the operating system. Sessions clear on server restart, and authentication remains locked until the owner sets a password. Hosted access, separate accounts, Markdown/JSON export, full-account deletion, cross-device merging, and notifications remain future work. Drive recovery opens a saved point in time. Older backups can contain records deleted since that date and are retained until the owner removes them.
+- Login protects browser/API access for one local owner. Access to database files is governed by the operating system. Sessions clear on server restart. An older backup without the owner database starts with the local starter-password flow unless an earlier environment password is available for import. Hosted accounts, browser password recovery, Markdown/JSON export, full-account deletion, cross-device merging, and notifications remain future work.
 - The service URL/port and operational configuration are still development-oriented.
 
 ## Future enhancement order
@@ -244,8 +246,8 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 
 At this reconciliation point:
 
-- All **69 server tests** pass, including authentication setup gating, direct API access denial, origin checks, expiry, sign-out and failed-attempt throttling, plus encrypted backup and restore coverage.
-- The interactive setup and an isolated browser session verified hint display, incorrect-password handling, registered sign-in, page reload, and sign-out across two tabs.
+- All **70 server tests** pass, including the starter-password access restriction, password confirmation, current-password checks, hint persistence across database reopen, session invalidation, import of the previous environment password, and encrypted backup and restore coverage.
+- An isolated browser verified the first-sign-in password change, saved hint question and reveal, the signed-in Change password link, and sign-in with the replacement password. The running local app shows the starter sign-in instructions.
 - With an isolated Drive-style folder, the backup and restore commands recovered the fixture data and two scheduler starts produced one backup for the day. Git confirmed that the real environment file is ignored and untracked. Cloud upload requires a signed-in Drive installation.
 - An isolated browser check saved multiple check-ins and confirmed the recommendation endpoint exposed only the selected channel's approved excerpt, with its transcript version and timestamp. The updated local server loaded the dashboard with the existing library.
 - The temporary Life API retained a custom goal frequency and rejected deletion and reorder requests using the wrong dimension ID.
@@ -259,7 +261,7 @@ At this reconciliation point:
 - The live server generated five updated questions for each of the six local topics. The reported question had three standalone choices and retained its source excerpt.
 - A live public video check reached YouTube and found three listed caption tracks. Each returned HTTP 200 with an empty body, so the check confirmed failure handling. Successful retrieval was verified with test responses.
 - Tests cover conversation creation, multi-turn append, recent-session deduplication, restart persistence, complete conversation deletion with unrelated-session isolation, and rejection of unknown sessions, plus source analysis/sync foundations, latest-content refresh and repeated-refresh deduplication, public-caption discovery, unavailable-caption fallback, timestamped review-draft persistence and deletion, state transitions, ownership, transactional source deletion and isolation, processing success/failure, persisted source-statement retrieval, complete per-video transcript cleanup, idempotent unchanged content, changed-content versioning, retry, concurrent-attempt prevention, stale-attempt recovery, and transcript validation.
-- The default SQLite files are `server/data/youtube-sync.sqlite`, `server/data/lens-conversations.sqlite`, and `server/data/lens-life.sqlite`. Runtime data, WAL files, backups, and `server/.env` are excluded from version control.
+- The default SQLite files under `server/data` are `youtube-sync.sqlite`, `lens-conversations.sqlite`, `lens-life.sqlite`, and `lens-auth.sqlite`. Runtime data, WAL files, backups, and `server/.env` are excluded from version control.
 
 ## Change history
 
@@ -298,6 +300,7 @@ At this reconciliation point:
 | 22 December 2026 | Added manual and scheduled encrypted backups to a private Drive for desktop folder and restore to a fresh LENS data directory. | The folder and key are configured in an ignored environment file. Drive handles upload, and restore runs on one installation at a time. | All 66 server tests passed. An isolated command-line run verified backup, restore, and same-day scheduling. |
 | 22 December 2026 | Documented that Quiz analyses uses the existing completed-topic endpoints and stored attempts. | The API remains at `/api/life/topics` for compatibility. Recurring-miss analysis remains future work. | All 66 server tests passed, and the browser opened an existing saved result in Quiz. |
 | 22 December 2026 | Added a loopback-only password gate, a local setup command, a visible reminder and server-enforced sessions. | One owner signs in per installation. Hosted accounts, inactivity locking and sign-in analytics remain future work. | All 69 server tests and isolated terminal/browser sign-in tests passed. |
+| 22 December 2026 | Moved owner credentials into SQLite, added the starter admin login, and added in-app password and hint changes. | The starter password must change before saved data opens. The hint is a public reminder, and browser recovery remains future work. | All 70 server tests passed. Browser verification covered first sign-in, password change, and hint reveal. |
 
 ## Source documents reconciled
 

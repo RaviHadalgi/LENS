@@ -8,7 +8,6 @@
     "build": "tsc",
     "test": "npm run build && node --test dist/routes/auth.routes.test.js dist/services/conversation.store.test.js dist/services/data-backup.service.test.js dist/services/life-dimension.store.test.js dist/services/source.service.test.js dist/services/source-providers/youtube-source.provider.test.js dist/services/youtube-sync.service.test.js dist/services/video-processing.service.test.js",
     "start": "node --env-file-if-exists=.env dist/server.js",
-    "auth:setup": "node dist/auth-setup.js",
     "backup": "node --env-file-if-exists=.env dist/backup-cli.js create",
     "backup:restore": "node --env-file-if-exists=.env dist/backup-cli.js restore"
   },

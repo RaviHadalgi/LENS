@@ -4,8 +4,17 @@ import { Router } from '@angular/router';
 import { tap, timeout } from 'rxjs';
 
 export interface AuthStatus {
-  configured: boolean;
   expiresAt: number | null;
+  mustChangePassword: boolean;
+  hintQuestion: string;
+  hint: string;
+}
+
+export interface PasswordChange {
+  currentPassword: string;
+  newPassword: string;
+  confirmPassword: string;
+  hintQuestion: string;
   hint: string;
 }
 
@@ -34,8 +43,14 @@ export class AuthService {
     );
   }
 
-  signIn(password: string) {
-    return this.http.post<AuthStatus>('/api/auth/login', { password }).pipe(
+  signIn(username: string, password: string) {
+    return this.http.post<AuthStatus>('/api/auth/login', { username, password }).pipe(
+      timeout(10_000), tap(({ expiresAt }) => this.watchExpiry(expiresAt)),
+    );
+  }
+
+  changePassword(change: PasswordChange) {
+    return this.http.put<AuthStatus>('/api/auth/password', change).pipe(
       timeout(10_000), tap(({ expiresAt }) => this.watchExpiry(expiresAt)),
     );
   }
@@ -54,7 +69,9 @@ export class AuthService {
     clearTimeout(this.expiryTimer);
     const current = this.router.url;
     if (!/^\/login(?:[?#]|$)/.test(current)) {
-      void this.router.navigate(['/login'], { queryParams: { returnTo: current }, replaceUrl: true });
+      const returnTo = /^\/change-password(?:[?#]|$)/.test(current)
+        ? this.router.parseUrl(current).queryParams['returnTo'] : current;
+      void this.router.navigate(['/login'], { queryParams: { returnTo }, replaceUrl: true });
     }
   }
 

@@ -25,7 +25,8 @@
   font-size: 13px;
 }
 
-.topbar-actions { display: flex; align-items: center; gap: 10px; }
+.topbar-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
+.change-password { color: #443aa2; font-size: 13px; text-decoration: underline; }
 .sign-out-error { color: #a02024; font-size: 12px; }
 
 .status-pill {

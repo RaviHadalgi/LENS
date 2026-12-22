@@ -6,29 +6,30 @@
     @if (loading()) {
       <p role="status">Checking your session…</p>
     } @else if (status(); as current) {
-      @if (current.configured) {
-        <form (ngSubmit)="signIn()">
+      @if (current.mustChangePassword) {
+        <p class="starter-help">First sign-in? Use <code>admin</code> for both fields.</p>
+      }
+      <form (ngSubmit)="signIn()">
+        <div class="password-field">
+          <label for="username">Username</label>
+          <input id="username" class="lens-input" name="username" autocomplete="username" [(ngModel)]="username"
+            required maxlength="80" [readOnly]="signingIn()" />
+        </div>
+        <div class="password-field">
           <label for="password">Password</label>
           <input id="password" class="lens-input" name="password" type="password" autocomplete="current-password"
             [(ngModel)]="password" required maxlength="256" [readOnly]="signingIn()" />
-          @if (error()) { <p role="alert" class="error">{{ error() }}</p> }
-          <app-lens-button type="submit" [fullWidth]="true" [loading]="signingIn()" [disabled]="!password">
-            Sign in
-          </app-lens-button>
-        </form>
-        @if (current.hint) {
-          <button class="hint-button" type="button" aria-controls="password-hint"
-            [attr.aria-expanded]="hintVisible()" (click)="hintVisible.set(!hintVisible())">
-            {{ hintVisible() ? 'Hide password hint' : 'Show password hint' }}
-          </button>
-          <p id="password-hint" class="hint" [hidden]="!hintVisible()">{{ current.hint }}</p>
-        }
-      } @else {
-        <div class="setup">
-          <h2>Set up your password</h2>
-          <p>Run <code>npm run auth:setup</code> in the <code>server</code> folder, then restart the LENS server.</p>
-          <app-lens-button variant="secondary" size="small" (click)="load()">Check setup</app-lens-button>
         </div>
+        @if (error()) { <p role="alert" class="error">{{ error() }}</p> }
+        <app-lens-button type="submit" [fullWidth]="true" [loading]="signingIn()" [disabled]="!username.trim() || !password">
+          Sign in
+        </app-lens-button>
+      </form>
+      @if (current.hintQuestion && current.hint) {
+        <details class="hint">
+          <summary class="hint-button">{{ current.hintQuestion }}</summary>
+          <p>{{ current.hint }}</p>
+        </details>
       }
     } @else {
       <p role="alert" class="error">{{ error() }}</p>

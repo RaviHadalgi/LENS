@@ -20,7 +20,11 @@
 .brand span { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: #171b22; color: #fff; }
 h1 { margin: 18px 0; font-size: 26px; font-weight: 750; letter-spacing: -.035em; }
 h2, label { font-size: 14px; font-weight: 700; }
-form, .setup { display: grid; gap: 10px; }
+form { display: grid; gap: 10px; }
+.password-field { display: grid; gap: 5px; }
+.starter-help { margin: -6px 0 16px; }
+.password-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.password-actions a { color: #443aa2; font-size: 13px; text-decoration: underline; }
 p { font-size: 14px; line-height: 1.5; color: #526073; }
 .error { color: #a02024; }
 .hint-button { margin-top: 14px; color: #443aa2; font-size: 13px; text-decoration: underline; cursor: pointer; }
