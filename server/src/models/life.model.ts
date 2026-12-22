@@ -1,5 +1,16 @@
 import type { QuizResult, SourceQuiz } from "./source.model";
 
+export interface LifeDimensionInput {
+  name: string;
+  color: string;
+}
+
+export interface LifeDimension extends LifeDimensionInput {
+  id: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface QuizAnalysisTopic {
   sourceKey: string;
   sourceName: string;

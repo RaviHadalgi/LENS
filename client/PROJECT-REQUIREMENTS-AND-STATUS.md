@@ -90,8 +90,9 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | Requirement from the shared documents | Status | Current client behavior | Remaining work |
 | --- | --- | --- | --- |
 | Browse Life analyses as an image grid and open each analysis separately | **Implemented** | Life shows one video thumbnail card per completed quiz topic and source. Each card opens a separate analysis with the latest score, version-matched comparisons, attempt history, and missed questions from the latest attempt with transcript evidence. | Add visual filters as the number of topics grows. |
+| Customize Life Balance dimensions | **Implemented** | Life shows an equal-slice donut chart above Quiz analyses, with the 15 reference dimensions on first use. Add a dimension, edit its name or slice color, or confirm deletion. The chart and legend reflect the saved list, including an empty list. | Add dimension-specific observations and history. |
 | Track visits and content activity in a dashboard | **Implemented** | Tracker shows all-time app sessions, unique discovered and reviewed videos, completed quizzes, a 7- or 30-day activity chart with exact daily counts, and the current library status. | Add authenticated sign-in counts when the app supports accounts. |
-| Reflective Life view without a universal score | **Partial** | The Life page currently covers learning through saved quizzes. Scores and evidence are scoped to the selected source and topic. | Build descriptive timelines and trends with observed, user-reported, estimated, or AI provenance. |
+| Reflective Life view without a universal score | **Partial** | Life shows personal dimensions as an equal-slice chart and covers learning through saved quizzes. Quiz scores and evidence are scoped to the selected source and topic. | Build descriptive timelines and trends with observed, user-reported, estimated, or AI provenance. |
 | Local data visibility and control | **Partial** | Sources and processing data come from the local server. A source or an individual saved transcript can be permanently removed after a specific confirmation. | Add storage location/status, export, backup, restore, retention, and full-account deletion controls. |
 | Markdown/JSON export and optional Google Drive backup | **Not implemented** | No export or backup UI exists. | Add previewable local export first, then an explicitly connected Drive option. |
 | Secure provider/model settings and cost controls | **Not implemented** | There is no settings workflow for secrets, providers, budgets, or usage. | Add secure configuration, estimated/actual usage, processing consent, and model/provider choices. |
@@ -108,7 +109,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | `/review` | Lists pending and skipped videos by source and supports transcript approval, skip, and restore. |
 | `/compare` | Not defined; sidebar navigation ultimately falls back to `/ask`. |
 | `/quiz` | Builds a source-only quiz from an approved video transcript. A link with `source` and `topic` parameters preselects those items when they are still eligible. |
-| `/life` | Shows saved quiz topics as a responsive grid of source video thumbnails, with the latest score and attempt count. |
+| `/life` | Shows the editable Life Balance chart above the responsive quiz analysis grid. Quiz cards show the latest score and attempt count. |
 | `/life/topic/:sourceKey/:videoId` | Opens one topic’s analysis with a transcript version, latest score, best score on that version, change when comparable attempts exist, missed questions with source evidence, and attempt history. |
 | `/tracker` | Shows app sessions, discovery, review, and quiz totals with interactive daily charts, a current status breakdown, and a shortcut to Review. |
 | `/settings` | Not defined. |
@@ -149,9 +150,11 @@ The root route redirects to `/ask`, and unknown routes also redirect to `/ask`.
 
 ### Working Life experience
 
-1. Open Life from the sidebar. Completed quizzes appear in the thumbnail grid, grouped by source and video and ordered by when the latest attempt was completed.
-2. Open a card to see the latest score and attempt history. Best score and change since the first attempt use attempts from the latest result’s transcript version.
-3. Review missed questions from the latest attempt, including your answer, the correct answer, and the supporting transcript excerpt with a timestamp link when available. Use Retake quiz when the analyzed version is still the approved transcript.
+1. Open Life from the sidebar. The Life Balance chart shows your saved dimensions and uses equal slices. Select Add dimension to create one or select a legend entry to edit its name and color.
+2. Select Delete dimension in the editor and confirm to remove that slice. Cancel keeps the dimension. Changes are saved to the local server and appear immediately.
+3. Below the chart, completed quizzes appear in the thumbnail grid, grouped by source and video and ordered by when the latest attempt was completed.
+4. Open a quiz card to see the latest score and attempt history. Best score and change since the first attempt use attempts from the latest result’s transcript version.
+5. Review missed questions from the latest attempt, including your answer, the correct answer, and the supporting transcript excerpt with a timestamp link when available. Use Retake quiz when the analyzed version is still the approved transcript.
 
 ### Working Tracker experience
 
@@ -191,7 +194,7 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 - A quiz covers one approved video transcript at a time. A link to an ineligible or removed video prompts the user to choose an available topic. Short or repetitive transcripts may have too few complete passages. Quiz shows the current saved result. Sources shows one whole-number percentage per video, from the latest completed attempt for the selected source and current transcript version. Life shows all saved attempts for a topic, while its missed-question analysis covers the latest attempt.
 - Removing a source deletes the quiz scores taken through it. Removing a transcript deletes scores linked to its versions. Both confirmations describe this behavior.
 - There is no claim/concept editor, ambiguity review, novelty/contradiction display, or confidence/verification workflow.
-- User knowledge states, personal notes, goals, actions, conclusions, and external research are still pending. Life currently analyzes completed quizzes.
+- User knowledge states, personal notes, goals, actions, conclusions, and external research are still pending. Life Balance shows dimensions in creation order with equal slices. Observation, weighting, and dimension-specific trend data are future work.
 - There are no background progress updates, notification center, offline/reconnect treatment, or scheduled monitoring controls.
 - The API base URL is hard-coded to `http://localhost:3000/api` instead of using environment configuration.
 - Conversation rename, search, pagination beyond the 30-item Recent list, and retention controls are not implemented.
@@ -208,7 +211,7 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 7. **Build Knowledge and Compare:** browse concepts/claims/themes, inspect relationships, compare sources, and show position changes over time.
 8. **Add user judgment:** implement the full knowledge-state vocabulary and separate notes, goals, actions, and conclusions. Extend Quiz with more comprehension question formats.
 9. **Build monitoring feedback:** background sync and processing progress, completion and failure notices, and new-content summaries. Extend Tracker to authenticated sign-in counts once accounts exist.
-10. **Extend Life:** show recurring gaps across attempts and add descriptive non-quiz timelines with provenance and user correction.
+10. **Extend Life:** show recurring gaps across attempts and record observations and history for custom Life dimensions, with provenance and user correction.
 11. **Complete Settings and ownership:** environment/server configuration, export, full-account deletion, backup/restore, optional Drive connection, secret handling, provider choice, and cost controls. Keep source deletion synchronized with future source-owned entities.
 12. **Harden the experience:** accessibility, keyboard navigation, responsive QA, offline/reconnect behavior, filtering, and large-library performance.
 
@@ -216,9 +219,10 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 
 At this reconciliation point:
 
-- All **73 client tests** pass, including Life navigation and source evidence plus Tracker session registration, reload ID reuse, date and metric controls, and request retry.
+- All **76 client tests** pass, including Life Balance create and edit updates, delete confirmation and cancellation, empty state, creation retry, topic analysis navigation, and Tracker activity controls.
 - The Angular production build passes.
-- The production bundle is approximately **467.03 kB raw** and **115.44 kB estimated transfer**. Tracker loads in a separate **12.97 kB raw** route bundle.
+- The production bundle is approximately **468.45 kB raw** and **115.48 kB estimated transfer**. Life and Tracker load in separate route bundles of **29.74 kB raw** and **12.97 kB raw**, respectively.
+- The browser verified the 15-slice chart above Quiz analyses, a new slice appearing, a rename and color change persisting after reload, and cancellation and confirmation of deletion on temporary data.
 - The browser opened Tracker from the sidebar, rendered saved library counts, switched to the 30-day session chart, and confirmed that reloading kept the same session count. The check used an isolated data copy.
 - The local browser loaded the saved topic thumbnail, opened its **80%** Version 8 analysis, verified attempt history and missed-question evidence, and checked Back to Life and the preselected Retake quiz link.
 - The local browser showed the bold blue **Quiz score 80%** badge beside **Version 8** on a video with a saved result. The four badge text and background pairs have contrast ratios above 5:1.
@@ -266,6 +270,7 @@ At this reconciliation point:
 | 22 December 2026 | Styled the Sources quiz percentage as a bold red, orange, blue, or green badge based on the displayed score. | The badge reflects the latest completed score for the current transcript version. Quiz history remains future work. | All 66 client tests and the production build passed. The browser confirmed the bold blue badge on a saved 80% score. |
 | 22 December 2026 | Added the Life thumbnail grid and a separate page for each topic’s quiz analysis. | Life currently covers quiz progress, with missed-question analysis for the latest attempt. Other reflective timelines remain future work. | All 69 client tests and the production build passed. The local browser verified the saved thumbnail, 80% topic analysis, and Retake quiz navigation. |
 | 22 December 2026 | Added Tracker to the sidebar with totals, switchable daily charts, and current library status. | Sessions reflect browser visits starting with this release. Tracked content totals reflect retained data. | All 73 client tests and the production build passed. The browser verified chart filters and an unchanged session total after reload. |
+| 22 December 2026 | Added the Life Balance donut chart and the ability to add, rename, recolor, and delete dimensions. | Slices are equal and follow creation order. Dimension observations and scoring remain future work. | All 76 client tests and the production build passed. The browser verified chart updates, persistence after reload, and delete confirmation and cancellation. |
 
 ## Source documents reconciled
 

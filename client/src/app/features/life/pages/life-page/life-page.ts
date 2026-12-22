@@ -10,6 +10,7 @@ import {
   type QuizAnalysisTopic,
 } from '../../../../core/services/lens-api.service';
 import { LensButton } from '../../../../shared/components/lens-button/lens-button';
+import { LifeBalance } from '../../components/life-balance/life-balance';
 import {
   formatStatementTimestamp,
   getStatementSourceUrl,
@@ -26,7 +27,7 @@ type LifeView =
 
 @Component({
   selector: 'app-life-page',
-  imports: [DatePipe, LensButton, RouterLink],
+  imports: [DatePipe, LensButton, LifeBalance, RouterLink],
   templateUrl: './life-page.html',
   styleUrl: './life-page.css',
 })

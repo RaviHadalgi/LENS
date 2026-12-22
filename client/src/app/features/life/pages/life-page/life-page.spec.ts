@@ -51,11 +51,12 @@ const analysis: QuizAnalysis = {
 };
 
 describe('LifePage', () => {
-  const api = { listQuizAnalyses: vi.fn(), getQuizAnalysis: vi.fn() };
+  const api = { listQuizAnalyses: vi.fn(), getQuizAnalysis: vi.fn(), listLifeDimensions: vi.fn() };
 
   beforeEach(() => {
     api.listQuizAnalyses.mockReset();
     api.getQuizAnalysis.mockReset();
+    api.listLifeDimensions.mockReturnValue(of({ dimensions: [] }));
     TestBed.configureTestingModule({
       providers: [
         provideRouter([

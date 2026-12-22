@@ -89,7 +89,8 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | Personal notes, goals, actions, and conclusions | **Not implemented** | No personal-state entities or APIs exist. | Store these separately from source knowledge with history and provenance. |
 | External research as a separate source class | **Not implemented** | Only YouTube source analysis exists. | Add web/document research with a distinct store and clear labeling. |
 | List and analyze completed quiz topics by source and video | **Implemented** | Life lists completed topics with their latest score and reads a selected topic’s attempt history, transcript versions, and missed questions with evidence from the latest saved quiz snapshot. | Add search and filtering for large result histories. |
-| Life-event and reflective analytics data | **Partial** | Life reads source-scoped quiz attempt history and question evidence from SQLite. | Build Life events and user-controlled observations with provenance. |
+| Persist customizable Life Balance dimensions | **Implemented** | The local Life database installs 15 starter dimensions once and persists custom dimensions, edits, and deletions with stable IDs. Repeated create requests with the same ID return the same dimension. An intentionally empty list remains empty. | Associate Life observations and history with dimension IDs. |
+| Life-event and reflective analytics data | **Partial** | Life stores editable dimensions and reads source-scoped quiz attempt history and question evidence from SQLite. | Build Life events and user-controlled observations with provenance. |
 | Record app sessions and report content activity | **Implemented** | Tracker counts distinct app session IDs, discovered library videos, videos with a retained approved transcript, and completed quiz attempts. It reports 30 UTC days of activity and the current library status. | Collect authenticated sign-ins when accounts and authentication exist. |
 
 ### Safety, operations, and cost controls
@@ -126,6 +127,10 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | `PUT /api/sources/:sourceKey/videos/:videoId/quiz-attempts/:attemptId` | Accepts one option index per question, scores and saves the attempt, and returns the score and evidence. Repeat submissions return the original saved result. |
 | `GET /api/life/topics` | Lists one card per source and video with a completed quiz, ordered by latest completion. Returns the latest score, transcript version, source label, video metadata, and completed-attempt count. |
 | `GET /api/life/topics/:sourceKey/:videoId` | Returns one topic’s completed attempt history with version and score, plus missed questions and source evidence from the latest attempt. Returns `404` when the selected source and video have no completed results. |
+| `GET /api/life/dimensions` | Lists the saved Life Balance dimensions in creation order. A new Life database installs the 15 defaults once. |
+| `POST /api/life/dimensions` | Creates a dimension with a non-empty name and a six-digit hex slice color. A client request UUID deduplicates retries. |
+| `PUT /api/life/dimensions/:dimensionId` | Updates the saved name and color, retaining the original ID and creation timestamp. Returns `404` if the dimension was removed. |
+| `DELETE /api/life/dimensions/:dimensionId` | Removes a dimension. Repeating a successful deletion returns `204`. |
 | `GET /api/tracker` | Returns all-time totals from retained data, 30 UTC day buckets, and current library counts by video status. Shared videos count once. Review activity is dated to the first retained approval. |
 | `PUT /api/tracker/sessions/:sessionId` | Validates the UUID and records the first server timestamp for that app session. Duplicate registrations return `204` without incrementing the count. |
 | `DELETE /api/sources/:sourceKey/videos/:videoId/transcript` | Removes all saved transcript versions, processing attempts, and quiz attempts tied to those versions. A skipped video keeps its status. Other videos return to `needs-review`. |
@@ -149,6 +154,7 @@ The process request is synchronous. Conversation endpoints persist the current c
 | `content_versions` | Immutable content hash, adapter/provider, processor version, serialized source statements, and creation state. |
 | `quiz_attempts` | Source, video, transcript version, topic title, questions, chosen options, score numerator and denominator, and start/completion timestamps. Completed rows power the Life topic grid and analysis. Source or transcript-version deletion removes dependent attempts. |
 | `tracker_sessions` | Browser-generated session ID and first recorded server timestamp for visit counting. |
+| `life_dimensions` | Stable ID, name, color, creation and update times, and optional create-request UUID in the local `data/lens-life.sqlite` database. Schema version records that the starter list has been installed. |
 | `conversations` | Local Ask session identity, first-question title, and created/updated timestamps. |
 | `conversation_turns` | Ordered questions, selected presentation modes, serialized client-generated answers, and timestamps for each session. |
 
@@ -188,7 +194,7 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 - Quiz generation uses local passage selection and explicit definitions in one approved transcript. Scoring uses the saved question snapshot. Older browser-only scores cannot be recovered, and unfinished attempts have no completed score. The inventory includes only the latest completed score for the selected source and current version. Life reads completed scores across retained versions and includes question evidence from the latest attempt for that topic and source.
 - Conversation rename, search, pagination beyond the 30-item Recent list, export, and configurable retention are not implemented.
 - The review queue covers video transcript workflow states. Priorities and non-video review items are future work.
-- User knowledge states, other personal history, and external research storage remain future work.
+- User knowledge states, other personal history, and external research storage remain future work. Life dimensions are stored as categories with colors and timestamps. The server does not store scores, weights, observations, or trend data for dimensions.
 - Tracker uses local browser session registrations and retained source data. Sessions before this release have no recorded timestamp. Videos without a discovery timestamp contribute to totals but have no dated discovery entry. Deleting content or its transcript changes the corresponding totals.
 - There is no authentication, per-user boundary, restricted CORS policy, export service, full-account deletion, backup, monitoring dashboard, or notification system.
 - The service URL/port and operational configuration are still development-oriented.
@@ -205,13 +211,14 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 8. **Add personal knowledge:** user knowledge states, notes, goals, actions, conclusions, and versioned user history in separate tables. Extend Quiz to approved multi-video topics.
 9. **Add background operation:** durable queue, worker leases, scheduled source monitoring, notifications, retry policies, and observability. Extend Tracker’s session reporting when account sign-in is implemented.
 10. **Complete data ownership:** extend source deletion to future knowledge entities, then add Markdown/JSON export, full-account deletion, backup/restore, optional Google Drive backup, secure secrets, and production access controls.
-11. **Extend Life data and add external research:** add analysis across quiz attempts and descriptive Life events while retaining distinct provenance.
+11. **Extend Life data and add external research:** add analysis across quiz attempts and descriptive Life events associated with saved dimensions while retaining distinct provenance.
 
 ## Verification evidence
 
 At this reconciliation point:
 
-- All **56 server tests** pass, including quiz score persistence, source and version isolation, and Tracker session deduplication, shared-video counts, UTC day buckets, and deletion cleanup.
+- All **58 server tests** pass, including Life dimension defaults, editing and creation retries across reopen, and persistence of an intentionally empty dimension list.
+- Local HTTP verified the 15 starter dimensions, validation, retry deduplication, and handling of removed dimensions. The regular server initialized the local Life database after the isolated browser check.
 - The isolated Tracker API check reported 30 daily buckets, kept one visit after a browser reload, and returned `400` for an invalid session ID.
 - Life regression coverage checks that unfinished attempts stay out of the grid, linked sources keep separate results, historical versions remain readable, and deleting source data removes the corresponding analysis. Local HTTP checks returned the saved 80% result with one missed question and verified a missing topic returns `404`.
 - An isolated HTTP check verified server scoring, saved topic metadata, concurrent duplicate submission, and separate retake records.
@@ -250,6 +257,7 @@ At this reconciliation point:
 | 22 December 2026 | Exposed the latest completed quiz percentage in video inventory, detail, and successful transcript processing responses. | The percentage is scoped to the selected source and current transcript version. Life analytics remain future work. | All 55 server tests passed. Local HTTP checks confirmed the saved 80% score in inventory and detail. |
 | 22 December 2026 | Added read-only Life endpoints for completed quiz cards and topic analysis with original transcript evidence. | Life analytics currently use completed quizzes and show misses from the latest attempt. Non-quiz Life data remains future work. | All 55 server tests passed. Local HTTP confirmed a saved topic, its score and missed question, and a 404 for a missing topic. |
 | 22 December 2026 | Added durable session registration and dashboard totals for discovery, review, quiz completion, and library status. | Session history starts with this release. The dashboard reflects retained content and uses UTC day buckets. | All 56 server tests passed. The isolated HTTP check confirmed deduplication, 30 day buckets, and invalid ID handling. |
+| 22 December 2026 | Added a local Life dimensions database and create, list, update, and delete endpoints. | The 15 defaults are installed once. Dimension observations and scoring remain future work. | All 58 server tests passed. Local HTTP verified validation and retry handling. |
 
 ## Source documents reconciled
 

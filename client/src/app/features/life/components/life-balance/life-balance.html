@@ -1,0 +1,110 @@
+<section class="balance-card" aria-labelledby="life-balance-title">
+  <header class="balance-header">
+    <div>
+      <h2 id="life-balance-title">Life Balance</h2>
+      <p>Choose a dimension to edit its name or color.</p>
+    </div>
+    <app-lens-button #addButton size="small" [disabled]="loadState() !== 'ready'" (click)="openEditor()">
+      Add dimension
+    </app-lens-button>
+  </header>
+
+  @switch (loadState()) {
+    @case ('loading') {
+      <p class="balance-state" role="status">Loading dimensions…</p>
+    }
+    @case ('error') {
+      <div class="balance-state" role="alert">
+        <p>Could not load your life dimensions.</p>
+        <app-lens-button variant="secondary" size="small" (click)="load()">Try again</app-lens-button>
+      </div>
+    }
+    @case ('ready') {
+      @let chart = wheel();
+      @if (chart.entries.length) {
+        <div class="balance-content">
+          <div class="wheel-wrap">
+            <div class="wheel" role="img"
+              [attr.aria-label]="'Life Balance chart with ' + chart.entries.length + (chart.entries.length === 1 ? ' slice' : ' equal slices')"
+              [style.background]="chart.gradient" [style.--slice-step]="chart.step">
+              @if (chart.entries.length > 1) {
+                <div class="wheel-dividers" aria-hidden="true"></div>
+              }
+              <div class="wheel-center" aria-hidden="true"><strong>Life</strong><span>Balance</span></div>
+              @if (chart.entries.length <= 24) {
+                @for (entry of chart.entries; track entry.id) {
+                  <span class="wheel-number" aria-hidden="true" [style.left.%]="entry.left"
+                    [style.top.%]="entry.top" [style.color]="entry.ink">{{ entry.number }}</span>
+                }
+              }
+            </div>
+          </div>
+
+          <ol class="dimensions" aria-label="Life dimensions">
+            @for (entry of chart.entries; track entry.id) {
+              <li>
+                <button class="dimension" type="button" [attr.aria-label]="'Edit ' + entry.name"
+                  (click)="openEditor(entry)">
+                  <span class="dimension-number" aria-hidden="true" [style.background-color]="entry.color"
+                    [style.color]="entry.ink">{{ entry.number }}</span>
+                  <span class="dimension-name">{{ entry.name }}</span>
+                  <span class="edit-mark" aria-hidden="true">✎</span>
+                </button>
+              </li>
+            }
+          </ol>
+        </div>
+      } @else {
+        <p class="balance-state">No dimensions yet. Select Add dimension to start your chart.</p>
+      }
+    }
+  }
+  <span class="sr-only" role="status">{{ notice() }}</span>
+</section>
+
+<dialog #dialog class="dimension-dialog" aria-labelledby="dimension-dialog-title" (cancel)="cancelDialog($event)">
+  @if (confirmingDelete()) {
+    <div class="dialog-content">
+      <h2 id="dimension-dialog-title">Delete dimension?</h2>
+      <p>Remove <strong>{{ editing()?.name }}</strong> from your Life Balance chart?</p>
+      @if (error()) {
+        <p class="dialog-error" role="alert">{{ error() }}</p>
+      }
+      <div class="dialog-actions">
+        <button #cancelDeleteButton class="quiet-button" type="button" [disabled]="busy()" (click)="cancelDelete()">
+          Cancel
+        </button>
+        <app-lens-button variant="danger" [loading]="busy()" (click)="remove()">Delete dimension</app-lens-button>
+      </div>
+    </div>
+  } @else {
+    <form class="dialog-content" (ngSubmit)="save()">
+      <h2 id="dimension-dialog-title">{{ editing() ? 'Edit dimension' : 'Add dimension' }}</h2>
+      <app-lens-form-field label="Name" forId="life-dimension-name" [required]="true">
+        <input #nameField id="life-dimension-name" class="lens-input" name="dimensionName" type="text"
+          [ngModel]="name()" (ngModelChange)="name.set($event)" maxlength="100" required [disabled]="busy()" />
+      </app-lens-form-field>
+      <app-lens-form-field label="Slice color" forId="life-dimension-color">
+        <div class="color-field">
+          <input id="life-dimension-color" name="dimensionColor" type="color" [ngModel]="color()"
+            (ngModelChange)="color.set($event)" [disabled]="busy()" />
+          <code aria-hidden="true">{{ color() }}</code>
+        </div>
+      </app-lens-form-field>
+      @if (error()) {
+        <p class="dialog-error" role="alert">{{ error() }}</p>
+      }
+      <div class="dialog-actions">
+        @if (editing()) {
+          <button class="text-delete" type="button" [disabled]="busy()" (click)="askToDelete()">
+            Delete dimension
+          </button>
+        }
+        <app-lens-button variant="secondary" [disabled]="busy()" (click)="close()">Cancel</app-lens-button>
+        <app-lens-button type="submit" [loading]="busy()" [disabled]="!name().trim()">
+          {{ editing() ? 'Save changes' : 'Add dimension' }}
+        </app-lens-button>
+      </div>
+    </form>
+  }
+</dialog>

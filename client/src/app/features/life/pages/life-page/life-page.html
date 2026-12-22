@@ -5,10 +5,11 @@
 
   <header class="page-intro">
     <h1 #heading tabindex="-1">{{ isTopicPage ? 'Topic analysis' : 'Life' }}</h1>
-    @if (!isTopicPage) {
-      <p>Explore your quiz results and revisit the ideas you want to understand better.</p>
-    }
   </header>
+
+  @if (!isTopicPage) {
+    <app-life-balance />
+  }
 
   @let current = view();
   @switch (current.kind) {

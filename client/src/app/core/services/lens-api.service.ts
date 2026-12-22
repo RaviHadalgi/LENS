@@ -268,6 +268,17 @@ export interface QuizAnalysis {
   > & { selectedAnswer: string }>;
 }
 
+export interface LifeDimensionInput {
+  name: string;
+  color: string;
+}
+
+export interface LifeDimension extends LifeDimensionInput {
+  id: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface TrackerCounts {
   sessions: number;
   discovered: number;
@@ -459,6 +470,28 @@ export class LensApiService {
     return this.http.get<QuizAnalysis>(
       `${this.baseUrl}/life/topics/${encodeURIComponent(sourceKey)}/${encodeURIComponent(videoId)}`,
     );
+  }
+
+  listLifeDimensions(): Observable<{ dimensions: LifeDimension[] }> {
+    return this.http.get<{ dimensions: LifeDimension[] }>(`${this.baseUrl}/life/dimensions`);
+  }
+
+  createLifeDimension(
+    dimension: LifeDimensionInput,
+    requestId: string,
+  ): Observable<{ dimension: LifeDimension }> {
+    return this.http.post<{ dimension: LifeDimension }>(`${this.baseUrl}/life/dimensions`, {
+      ...dimension,
+      requestId,
+    });
+  }
+
+  updateLifeDimension(id: number, dimension: LifeDimensionInput): Observable<{ dimension: LifeDimension }> {
+    return this.http.put<{ dimension: LifeDimension }>(`${this.baseUrl}/life/dimensions/${id}`, dimension);
+  }
+
+  deleteLifeDimension(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/life/dimensions/${id}`);
   }
 
   getTrackerOverview(): Observable<TrackerOverview> {
