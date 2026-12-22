@@ -27,10 +27,11 @@ import {
   getStatementSourceUrl,
   getVideoTitle,
 } from '../../../sources/source-video';
+import { QuizTabs } from '../../components/quiz-tabs/quiz-tabs';
 
 @Component({
   selector: 'app-quiz-page',
-  imports: [RouterLink, LensButton],
+  imports: [RouterLink, LensButton, QuizTabs],
   templateUrl: './quiz-page.html',
   styleUrl: './quiz-page.css',
 })

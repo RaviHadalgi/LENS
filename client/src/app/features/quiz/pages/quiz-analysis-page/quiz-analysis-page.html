@@ -1,15 +1,11 @@
-<div class="life-page">
-  @if (isTopicPage) {
-    <a class="back-link" routerLink="/life"><span aria-hidden="true">←</span> Back to Life</a>
-  }
-
+<div class="quiz-analysis-page">
   <header class="page-intro">
-    <h1 #heading tabindex="-1">{{ isTopicPage ? 'Topic analysis' : 'Life' }}</h1>
+    <h1 #heading tabindex="-1">{{ isTopicPage ? 'Topic analysis' : 'Quiz' }}</h1>
   </header>
+  <app-quiz-tabs />
 
-  @if (!isTopicPage) {
-    <app-life-tabs />
-    <app-life-balance />
+  @if (isTopicPage) {
+    <a class="back-link" routerLink="/quiz/analysis"><span aria-hidden="true">←</span> Back to quiz analyses</a>
   }
 
   @let current = view();
@@ -38,7 +34,7 @@
           <ul class="topic-grid">
             @for (topic of current.topics; track topic.sourceKey + '/' + topic.videoId) {
               <li>
-                <a class="topic-card" [routerLink]="['/life/topic', topic.sourceKey, topic.videoId]">
+                <a class="topic-card" [routerLink]="['/quiz/analysis', topic.sourceKey, topic.videoId]">
                   <div class="thumbnail">
                     <span class="thumbnail-fallback" aria-hidden="true">◒</span>
                     <img [src]="getVideoThumbnail(topic.videoId)" alt="" loading="lazy"
@@ -60,7 +56,7 @@
         } @else {
           <div class="page-state">
             <p>Complete a quiz to see its topic and results here.</p>
-            <a class="action-link" routerLink="/quiz">Go to Quiz <span aria-hidden="true">→</span></a>
+            <a class="action-link" routerLink="/quiz">Take a quiz <span aria-hidden="true">→</span></a>
           </div>
         }
       </section>

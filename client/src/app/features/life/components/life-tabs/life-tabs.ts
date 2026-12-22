@@ -12,12 +12,6 @@ import { RouterLink, RouterLinkActive } from '@angular/router';
         ariaCurrentWhenActive="page">Life balance dashboard</a>
     </nav>
   `,
-  styles: `
-    nav { display:flex; flex-wrap:wrap; gap:4px 8px; margin:14px 0 20px; border-bottom:1px solid #e1e5ea; }
-    a { padding:9px 12px; border-bottom:2px solid transparent; color:#596577; font-size:14px; font-weight:600; }
-    a:hover { background:#f5f5fa; }
-    a.active { border-color:#5149b8; color:#443aa2; }
-    a:focus-visible { outline:2px solid #5149b8; outline-offset:2px; }
-  `,
+  styleUrl: '../../../../shared/components/view-tabs.css',
 })
 export class LifeTabs {}

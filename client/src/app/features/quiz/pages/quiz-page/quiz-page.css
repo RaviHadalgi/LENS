@@ -111,6 +111,14 @@
   font-size: 13px;
 }
 
+.quiz-result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+}
+
 .quiz-questions {
   display: grid;
   gap: 16px;

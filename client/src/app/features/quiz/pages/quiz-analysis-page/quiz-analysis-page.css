@@ -3,32 +3,27 @@
   color: #17202a;
 }
 
-.life-page {
-  width: min(1100px, calc(100% - 48px));
+.quiz-analysis-page {
+  width: min(980px, calc(100% - 48px));
   margin: 0 auto;
   padding: 36px 0 60px;
 }
 
 .page-intro h1 {
   width: fit-content;
-  font-size: 30px;
+  font-size: 28px;
   font-weight: 700;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.03em;
 }
 
 .page-intro h1:focus {
   outline: none;
 }
 
-.page-intro p,
 .muted {
   color: #626d7c;
   font-size: 14px;
   line-height: 1.5;
-}
-
-.page-intro p {
-  margin-top: 5px;
 }
 
 .back-link,
@@ -42,16 +37,12 @@
   font-weight: 650;
 }
 
-.back-link {
-  margin-bottom: 12px;
-}
-
 .back-link:hover,
 .action-link:hover {
   text-decoration: underline;
 }
 
-.life-page a:focus-visible {
+.quiz-analysis-page a:focus-visible {
   outline: 2px solid #5049be;
   outline-offset: 3px;
 }
@@ -340,7 +331,7 @@
 }
 
 @media (max-width: 720px) {
-  .life-page {
+  .quiz-analysis-page {
     width: calc(100% - 28px);
     padding-top: 22px;
   }

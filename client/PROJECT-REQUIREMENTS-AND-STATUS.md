@@ -79,8 +79,9 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | --- | --- | --- | --- |
 | Review pending and skipped videos by source | **Implemented** | Review shows thumbnail cards on separate To review and Skipped tabs. Choose All sources or one saved source. Approve a transcript to remove its video from the queue, skip it to move it to Skipped, or restore it to To review. | Add review reasons, priority, and decision history. |
 | Central review queue | **Partial** | Review handles source video transcripts and uses their persisted workflow status. | Add creator identity, claims, conflicts, failures, and missing evidence where those workflows exist. |
-| Take a source-grounded quiz by topic | **Implemented** | Choose a saved source and a topic from its approved videos, or open Take quiz from a processed video’s Sources menu or the Review approval confirmation. The shortcut preselects the source and video. Answers show supporting transcript excerpts and time links when available. | Add optional quiz history and broader comprehension question formats. |
-| Save quiz scores and use them for topic analysis | **Implemented** | Check answers submits the selected choices to the server. Quiz shows the saved result and source evidence. Sources shows the latest completed quiz percentage as a bold badge beside the transcript version for that source. Scores from 0–49% are red, 50–74% are orange, 75–90% are blue, and 91–100% are green. Life uses completed attempts for topic history and review. Retaking starts a separate attempt, and a failed save can be retried. | Add analysis of recurring misses across attempts. |
+| Take a source-grounded quiz by topic | **Implemented** | Choose a saved source and a topic from its approved videos, or open Take quiz from a processed video’s Sources menu or the Review approval confirmation. The shortcut preselects the source and video. Answers show supporting transcript excerpts and time links when available. | Add broader comprehension question formats. |
+| Save quiz scores and use them for topic analysis | **Implemented** | Check answers submits the selected choices to the server. Quiz shows the saved result and links to its analysis. Sources shows the latest completed quiz percentage as a bold badge beside the transcript version for that source. Scores from 0–49% are red, 50–74% are orange, 75–90% are blue, and 91–100% are green. Retaking starts a separate attempt, and a failed save can be retried. | Add analysis of recurring misses across attempts. |
+| Browse completed quiz analyses as an image grid and open each separately | **Implemented** | The Quiz analyses tab shows one video thumbnail card per completed topic and source. Each card opens the latest score, version-matched comparisons, attempt history, and missed questions from the latest attempt with transcript evidence. | Add visual filters as the number of topics grows. |
 | Mark knowledge as already know, know/do, know/not consistently apply, new, irrelevant, disagree, explore, or remember | **Not implemented** | No user knowledge controls exist. | Add clear controls and bind them to a UserKnowledge API. |
 | Keep personal notes, goals, actions, and conclusions separate from source knowledge | **Partial** | Life goals are edited within personal dimensions and stored separately from source content. | Add personal notes, actions, conclusions, and history. |
 | Allow correction of creator/source classification | **Partial** | The creator profile form is editable during source setup. | Persist changes, show evidence and source of each field, and expose later editing. |
@@ -89,13 +90,12 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 
 | Requirement from the shared documents | Status | Current client behavior | Remaining work |
 | --- | --- | --- | --- |
-| Browse Life analyses as an image grid and open each analysis separately | **Implemented** | Life shows one video thumbnail card per completed quiz topic and source. Each card opens a separate analysis with the latest score, version-matched comparisons, attempt history, and missed questions from the latest attempt with transcript evidence. | Add visual filters as the number of topics grows. |
 | Customize Life Balance dimensions | **Implemented** | Life shows an equal-slice donut chart with the 15 reference dimensions on first use. Starter dimensions come with descriptions. The pencil editor lets users change the name, slice color, and optional description or confirm deletion. | Add dimension-specific observations and history. |
 | Open saved Life dimensions as ID-linked accordion sections | **Implemented** | Clicking a numbered slice or a legend entry scrolls to and expands the matching accordion by its stable database ID. The right side of each header shows the current Order ID and a pencil for editing. The dimension name toggles its goals independently of the pencil. | Use database IDs to attach dimension-specific observations and history. |
 | Set the display priority of Life dimensions | **Implemented** | Reorder under Life dimensions lets users move dimensions up or down, save their order, or cancel. The saved order controls the chart slices, legend, and accordion sections and is restored on reload. | Use dimension IDs to associate future observations independently of priority. |
 | Manage goals within a Life dimension | **Implemented** | Expand a dimension to add, edit, delete, or reorder its goals. Each goal has a title, editable type and frequency, and an optional description. The twelve examples provide suggestions while accepting custom entries. The saved order follows stable goal and dimension IDs. | Add completion history and optional scheduling. |
 | Track visits and content activity in a dashboard | **Implemented** | Tracker shows all-time app sessions, unique discovered and reviewed videos, completed quizzes, a 7- or 30-day activity chart with exact daily counts, and the current library status. | Add authenticated sign-in counts when the app supports accounts. |
-| Reflective Life view without a universal score | **Partial** | Life shows personal dimensions as an equal-slice wheel, topic-specific quiz evidence, and a dashboard with self-reported current and desired ratings. Averages cover only the rated dimensions in that check-in. | Build longer-term trends and add other types of source-attributed observations. |
+| Reflective Life view without a universal score | **Partial** | Life shows personal dimensions as an equal-slice wheel and a dashboard with self-reported current and desired ratings. Averages cover only the rated dimensions in that check-in. | Build longer-term trends and add other types of source-attributed observations. |
 | Repeat Life check-ins and compare current and desired satisfaction | **Implemented** | Life has Wheel of dimensions and Life balance dashboard tabs. The dashboard starts after the user saves reflection answers and rates at least one dimension. It displays a radar chart, a ratings table, the largest positive gaps, and changes from the previous saved check-in by dimension ID. | Add trend charts across multiple check-ins and optional reminders. |
 | Recommend weekly actions from reflections and selected sources | **Partial** | The dashboard suggests steps for the largest gaps using saved goals when available. It shows the user's own improvement idea and can link relevant excerpts from approved transcripts in the selected sources. | Improve matching for personal constraints and related ideas expressed with different words. |
 | Local data visibility and control | **Partial** | Sources and processing data come from the local server. A source or an individual saved transcript can be permanently removed after a specific confirmation. Encrypted snapshots can be restored from the server command line. | Add storage location/status, export, backup, restore, retention, and full-account deletion controls in Settings. |
@@ -114,9 +114,11 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | `/review` | Lists pending and skipped videos by source and supports transcript approval, skip, and restore. |
 | `/compare` | Not defined; sidebar navigation ultimately falls back to `/ask`. |
 | `/quiz` | Builds a source-only quiz from an approved video transcript. A link with `source` and `topic` parameters preselects those items when they are still eligible. |
-| `/life` | Opens Wheel of dimensions with chart shortcuts, dimension accordions, expandable goals, order IDs, and the responsive quiz analysis grid. Quiz cards show the latest score and attempt count. |
+| `/quiz/analysis` | Shows the completed quiz thumbnail grid with the latest score and attempt count for each source and topic. |
+| `/quiz/analysis/:sourceKey/:videoId` | Opens one topic’s scores, version-matched comparison, attempt history, and latest missed questions with source evidence. |
+| `/life` | Opens Wheel of dimensions with chart shortcuts, dimension accordions, expandable goals, and order IDs. |
 | `/life/dashboard` | Starts a Life check-in or opens saved reflections, current and desired ratings, gaps, and weekly recommendations. |
-| `/life/topic/:sourceKey/:videoId` | Opens one topic’s analysis with a transcript version, latest score, best score on that version, change when comparable attempts exist, missed questions with source evidence, and attempt history. |
+| `/life/topic/:sourceKey/:videoId` | Redirects older bookmarks to the matching quiz analysis route. |
 | `/tracker` | Shows app sessions, discovery, review, and quiz totals with interactive daily charts, a current status breakdown, and a shortcut to Review. |
 | `/settings` | Not defined. |
 
@@ -153,6 +155,9 @@ The root route redirects to `/ask`, and unknown routes also redirect to `/ask`.
 2. Select a topic from the source’s videos with approved transcripts. Take quiz preselects the source and video. Skipped videos stay out of the topic list.
 3. Start the quiz and choose the statement or definition that answers each question. Check answers to save the score and see the correct choices and transcript excerpts.
 4. Retake the quiz to record another result for the topic. If a save fails, retry from the same attempt.
+5. Open Quiz analyses to browse completed quizzes by source and video, or choose View topic analysis from a saved result.
+6. Open a quiz card to see the latest score and attempt history. Best score and change since the first attempt use attempts from the latest result’s transcript version.
+7. Review missed questions from the latest attempt and open the timestamped supporting excerpt when available. Use Retake quiz when the analyzed version is still the approved transcript.
 
 ### Working Life experience
 
@@ -161,11 +166,8 @@ The root route redirects to `/ask`, and unknown routes also redirect to `/ask`.
 3. Find the Order ID and edit pencil at the right of each header. The Order ID is the current position in the saved priority order. Select the dimension name to expand its description and goals. Add, change, or clear a dimension description in the pencil editor. Use Add goal to set a goal’s title, type, frequency, and optional description.
 4. Use Edit to change a goal or confirm its deletion. Use Reorder goals to move goals up or down and save their priority. Each dimension keeps its own list.
 5. Confirm Delete dimension in the dimension editor to remove the slice, section, and associated goals. Cancel keeps the dimension and goals.
-6. Below the dimension sections, completed quizzes appear in the thumbnail grid, grouped by source and video and ordered by when the latest attempt was completed.
-7. Open a quiz card to see the latest score and attempt history. Best score and change since the first attempt use attempts from the latest result’s transcript version.
-8. Review missed questions from the latest attempt, including your answer, the correct answer, and the supporting transcript excerpt with a timestamp link when available. Use Retake quiz when the analyzed version is still the approved transcript.
-9. Open Life balance dashboard and start a check-in. Answer any of the eight reflection prompts, enter current and desired ratings from 0 to 10 for the dimensions you want to track, and select the saved sources to use for suggestions.
-10. Save to see the radar chart, ratings and changes, largest gaps, and weekly recommendations. Choose an earlier check-in from the report or start a new one. A new check-in carries forward the latest ratings and selections for editing and starts with blank answers.
+6. Open Life balance dashboard and start a check-in. Answer any of the eight reflection prompts, enter current and desired ratings from 0 to 10 for the dimensions you want to track, and select the saved sources to use for suggestions.
+7. Save to see the radar chart, ratings and changes, largest gaps, and weekly recommendations. Choose an earlier check-in from the report or start a new one. A new check-in carries forward the latest ratings and selections for editing and starts with blank answers.
 
 ### Working Tracker experience
 
@@ -202,7 +204,7 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 - The transcript editor preserves plain text and accepts up to 200,000 characters. Previously split transcripts can be replaced by pasting the original text.
 - Current saved statements and basic context can be browsed, replaced as a complete transcript, or deleted. Individual statement/timestamp editing, rich provenance, attempt history, prior-version browsing, and version comparisons are not yet available. My Notes and Version History remain hidden.
 - Transcript summaries select excerpts from the available text in the browser. Very short transcripts can produce a single excerpt. The summary depends on caption quality and is available after a transcript has loaded.
-- A quiz covers one approved video transcript at a time. A link to an ineligible or removed video prompts the user to choose an available topic. Short or repetitive transcripts may have too few complete passages. Quiz shows the current saved result. Sources shows one whole-number percentage per video, from the latest completed attempt for the selected source and current transcript version. Life shows all saved attempts for a topic, while its missed-question analysis covers the latest attempt.
+- A quiz covers one approved video transcript at a time. A link to an ineligible or removed video prompts the user to choose an available topic. Short or repetitive transcripts may have too few complete passages. Sources shows one whole-number percentage per video, from the latest completed attempt for the selected source and current transcript version. Quiz analysis shows all saved attempts for a topic and missed questions from the latest attempt. Recurring-miss analysis and grid filters remain future work.
 - Removing a source deletes the quiz scores taken through it. Removing a transcript deletes scores linked to its versions. Both confirmations describe this behavior.
 - There is no claim/concept editor, ambiguity review, novelty/contradiction display, or confidence/verification workflow.
 - User knowledge states, personal notes, actions, conclusions, and external research are still pending. The Life wheel shows equal slices in the saved order. Goal frequencies are planning text. Check-ins are started manually, and the dashboard compares each rating with the preceding check-in. Recommendation excerpts depend on keyword matches in retained approved transcripts from up to 20 selected sources. Time, energy, budget, and access can be described in the reflection. Suggestions do not independently verify those constraints.
@@ -230,18 +232,18 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 
 At this reconciliation point:
 
-- All **82 client tests** pass. The dashboard tests cover unrated dimensions, a saved rating of zero, matching changes by dimension ID, and carrying ratings into a fresh reflection.
+- All **83 client tests** pass. Quiz regression tests cover the analysis grid, detail, legacy redirects, the link from a saved result, and Life loading independently of quiz results.
 - The isolated server backup and restore check confirmed that LENS data can be recovered for a new installation. Backup and recovery use the server environment and command line.
 - The Angular production build passes.
-- The production bundle is approximately **471.34 kB raw** and **116.02 kB estimated transfer**. The wheel and dashboard are separate lazy route bundles of **58.29 kB** and **22.75 kB** raw.
+- The production bundle is approximately **471.75 kB raw** and **116.03 kB estimated transfer**. The wheel, Life dashboard, and Quiz analyses are separate lazy route bundles of **44.02 kB**, **22.75 kB**, and **15.26 kB** raw.
 - An isolated browser preview verified the empty state, all eight prompts, saving and reloading two check-ins, changes between check-ins, earlier history, navigation back to the wheel, and a selected source's versioned and timestamped excerpt.
 - The browser verified that the starter description appeared below the expanded header, was prefilled in the pencil editor, and was absent from the chart and the collapsed accordion.
 - The browser created, edited, reordered, and deleted goals on a temporary Life database. Reload preserved the order, and a different dimension kept its own list.
 - The browser moved a dimension to the first position and verified that the chart, legend, and accordion order matched after reload. The test used a temporary database copy.
 - The browser verified that a chart number scrolled to and focused the matching accordion, a legend entry opened its own goals, and the pencil opened the editor. In the reordered list, dimension 2 displayed Order ID 1.
-- The browser verified the 15-slice chart above Quiz analyses, a new slice appearing, a rename and color change persisting after reload, and cancellation and confirmation of deletion on temporary data.
+- The browser verified the 15-slice wheel, a new slice appearing, a rename and color change persisting after reload, and cancellation and confirmation of deletion on temporary data.
 - The browser opened Tracker from the sidebar, rendered saved library counts, switched to the 30-day session chart, and confirmed that reloading kept the same session count. The check used an isolated data copy.
-- The local browser loaded the saved topic thumbnail, opened its **80%** Version 8 analysis, verified attempt history and missed-question evidence, and checked Back to Life and the preselected Retake quiz link.
+- The local browser loaded the saved topic thumbnail in Quiz, opened its **80%** analysis, and verified attempt history, back navigation, an old Life bookmark redirect, retake preselection, and the separate Life wheel.
 - The local browser showed the bold blue **Quiz score 80%** badge beside **Version 8** on a video with a saved result. The four badge text and background pairs have contrast ratios above 5:1.
 - The local browser followed Take quiz from the processed video’s Sources menu, verified both preselected fields, and started the five-question quiz.
 - The local browser opened Quiz from the sidebar, displayed six topics for the selected source, and completed a five-question quiz with a score and five transcript excerpts.
@@ -296,6 +298,7 @@ At this reconciliation point:
 | 22 December 2026 | Added Life dimension descriptions below expanded headers and made them editable through the pencil. | Custom dimensions start with a blank description. The chart and legend show names and numbers. | All 80 client tests and the production build passed. The browser verified placement and editor prefill. |
 | 22 December 2026 | Added Wheel of dimensions and Life balance dashboard tabs with reflection check-ins, satisfaction ratings, gaps, history, and weekly recommendations. | Check-ins are started manually. Suggestions link to approved excerpts when matching text is available. | All 82 client tests and the production build passed. An isolated browser check verified saving, reload, historical comparison, and tab navigation. |
 | 22 December 2026 | Documented recovery of LENS data from an encrypted Google Drive snapshot on another installation. | Setup and recovery use the server command line. Backup controls in Settings remain future work. | The isolated backup and restore commands recovered the saved test data. |
+| 22 December 2026 | Moved the completed quiz grid and topic analyses from Life into Quiz, linked saved results to their analysis, and redirected existing bookmarks. | Grid filters and analysis across repeated misses remain future work. | All 83 client tests and the production build passed. The local browser verified the saved analysis, redirect, and retake. |
 
 ## Source documents reconciled
 

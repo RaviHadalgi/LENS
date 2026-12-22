@@ -1,15 +1,15 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { routes } from '../../../../app.routes';
 import {
   LensApiService,
   type QuizAnalysis,
   type QuizAnalysisTopic,
 } from '../../../../core/services/lens-api.service';
-import { LifePage } from './life-page';
 
 const topic: QuizAnalysisTopic = {
   sourceKey: 'youtube:channel-id:cars',
@@ -50,7 +50,7 @@ const analysis: QuizAnalysis = {
   ],
 };
 
-describe('LifePage', () => {
+describe('Quiz analysis', () => {
   const api = { listQuizAnalyses: vi.fn(), getQuizAnalysis: vi.fn(), listLifeDimensions: vi.fn() };
 
   beforeEach(() => {
@@ -59,10 +59,7 @@ describe('LifePage', () => {
     api.listLifeDimensions.mockReturnValue(of({ dimensions: [] }));
     TestBed.configureTestingModule({
       providers: [
-        provideRouter([
-          { path: 'life', component: LifePage },
-          { path: 'life/topic/:sourceKey/:videoId', component: LifePage },
-        ]),
+        provideRouter(routes[0].children!.filter(({ path }) => path === 'quiz' || path === 'life')),
         { provide: LensApiService, useValue: api },
       ],
     });
@@ -73,7 +70,7 @@ describe('LifePage', () => {
       of({ topics: [topic, { ...topic, videoId: 'brakes', title: 'Brake care' }] }),
     );
     api.getQuizAnalysis.mockReturnValue(of(analysis));
-    const harness = await RouterTestingHarness.create('/life');
+    const harness = await RouterTestingHarness.create('/quiz/analysis');
     const cards = harness.routeNativeElement!.querySelectorAll<HTMLAnchorElement>('.topic-card');
     expect(cards).toHaveLength(2);
     expect(cards[0].querySelector('img')?.src).toContain('/vi/battery/');
@@ -84,6 +81,8 @@ describe('LifePage', () => {
     await harness.fixture.whenStable();
     harness.detectChanges();
     const page = harness.routeNativeElement!;
+    expect(TestBed.inject(Router).url).toMatch(/^\/quiz\/analysis\/.+\/battery$/);
+    expect(page.querySelector('[aria-current="page"]')?.textContent?.trim()).toBe('Quiz analyses');
     expect(api.getQuizAnalysis).toHaveBeenCalledExactlyOnceWith(topic.sourceKey, 'battery');
     expect(page.querySelector('#topic-title')?.textContent).toBe('Battery care');
     expect(page.querySelector('.metrics')?.textContent).toMatch(/Best on this version\s*50%/);
@@ -96,17 +95,31 @@ describe('LifePage', () => {
 
   it('shows how to get started when there are no completed quizzes', async () => {
     api.listQuizAnalyses.mockReturnValue(of({ topics: [] }));
-    const harness = await RouterTestingHarness.create('/life');
+    const harness = await RouterTestingHarness.create('/quiz/analysis');
     expect(harness.routeNativeElement!.querySelector('.topic-card')).toBeNull();
-    expect(harness.routeNativeElement!.querySelector('a[href="/quiz"]')?.textContent).toContain('Go to Quiz');
+    expect(harness.routeNativeElement!.querySelector('.page-state a[href="/quiz"]')?.textContent).toContain('Take a quiz');
   });
 
-  it('returns users to Life when a linked result has been removed', async () => {
+  it('returns users to quiz analyses when a linked result has been removed', async () => {
     api.getQuizAnalysis.mockReturnValue(throwError(() => ({ status: 404 })));
-    const harness = await RouterTestingHarness.create('/life/topic/deleted/battery');
+    const harness = await RouterTestingHarness.create('/quiz/analysis/deleted/battery');
     const page = harness.routeNativeElement!;
     expect(page.querySelector('[role="alert"]')?.textContent).toContain('no longer has saved quiz results');
-    expect(page.querySelector('a[href="/life"]')?.textContent).toContain('Back to Life');
+    expect(page.querySelector('.back-link')?.getAttribute('href')).toBe('/quiz/analysis');
     expect(page.querySelector('button')).toBeNull();
+  });
+
+  it('redirects existing topic links and leaves the Life wheel independent of quiz results', async () => {
+    api.getQuizAnalysis.mockReturnValue(of(analysis));
+    const original = `/life/topic/${encodeURIComponent(topic.sourceKey)}/${topic.videoId}`;
+    const harness = await RouterTestingHarness.create(original);
+    expect(TestBed.inject(Router).url).toMatch(/^\/quiz\/analysis\/.+\/battery$/);
+    expect(api.getQuizAnalysis).toHaveBeenCalledExactlyOnceWith(topic.sourceKey, topic.videoId);
+
+    await harness.navigateByUrl('/life');
+    const page = harness.routeNativeElement!;
+    expect(page.querySelector('app-life-balance')).not.toBeNull();
+    expect(page.querySelector('.quiz-analyses')).toBeNull();
+    expect(api.listQuizAnalyses).not.toHaveBeenCalled();
   });
 });

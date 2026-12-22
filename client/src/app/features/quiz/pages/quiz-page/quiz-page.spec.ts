@@ -145,6 +145,7 @@ describe('QuizPage', () => {
     expect(api.completeQuizAttempt).toHaveBeenCalledWith(attempt, [0, 0]);
     expect(root.querySelector('.quiz-result')?.textContent).toContain('1 of 2 correct');
     expect(root.querySelector('.quiz-result')?.textContent).toContain('Score saved.');
+    expect(root.querySelector('.quiz-result a')?.getAttribute('href')).toBe('/quiz/analysis/cars/battery');
     expect(root.querySelectorAll('.answer-evidence')).toHaveLength(2);
     expect(root.querySelector('.answer-evidence blockquote')?.textContent).toBe(
       quiz.questions[0].evidence.text,
@@ -207,6 +208,7 @@ describe('QuizPage', () => {
     const harness = await RouterTestingHarness.create('/quiz?source=cars&topic=battery');
     const page = harness.routeNativeElement!;
 
+    expect(page.querySelector('nav [aria-current="page"]')?.textContent?.trim()).toBe('Take a quiz');
     expect(page.querySelector<HTMLSelectElement>('#quiz-source')?.value).toBe('cars');
     expect(page.querySelector<HTMLSelectElement>('#quiz-topic')?.value).toBe('battery');
     expect(api.startQuizAttempt).not.toHaveBeenCalled();

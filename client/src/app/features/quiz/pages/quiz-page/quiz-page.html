@@ -3,6 +3,7 @@
     <h1>Quiz</h1>
     <p>Test what you understood from an approved transcript in your saved sources.</p>
   </header>
+  <app-quiz-tabs />
 
   @if (sourcesLoading()) {
     <p class="quiz-state" role="status">Loading sources…</p>
@@ -100,9 +101,12 @@
             <strong>{{ score.correctCount }} of {{ score.questionCount }} correct</strong>
             <p>Score saved. Check each answer against the original transcript excerpt below.</p>
           </div>
-          <app-lens-button variant="secondary" size="small" (click)="startQuiz()"
-            >Retake quiz</app-lens-button
-          >
+          <div class="quiz-result-actions">
+            <a class="quiz-link" [routerLink]="['/quiz/analysis', current.sourceKey, current.topic.videoId]">
+              View topic analysis
+            </a>
+            <app-lens-button variant="secondary" size="small" (click)="startQuiz()">Retake quiz</app-lens-button>
+          </div>
         </div>
       }
 

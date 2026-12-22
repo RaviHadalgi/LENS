@@ -3,8 +3,8 @@ import { AppShell } from './layout/app-shell/app-shell/app-shell';
 import { AskPage } from './features/ask/pages/ask-page/ask-page';
 import { SourcesPage } from './features/sources/pages/sources-page/sources-page';
 
-const loadLifePage = () =>
-  import('./features/life/pages/life-page/life-page').then((module) => module.LifePage);
+const loadQuizAnalysisPage = () =>
+  import('./features/quiz/pages/quiz-analysis-page/quiz-analysis-page').then((module) => module.QuizAnalysisPage);
 
 export const routes: Routes = [
   {
@@ -31,15 +31,20 @@ export const routes: Routes = [
       },
       {
         path: 'quiz',
-        loadComponent: () =>
-          import('./features/quiz/pages/quiz-page/quiz-page').then((module) => module.QuizPage),
+        children: [
+          { path: '', pathMatch: 'full', loadComponent: () =>
+            import('./features/quiz/pages/quiz-page/quiz-page').then((module) => module.QuizPage) },
+          { path: 'analysis', pathMatch: 'full', loadComponent: loadQuizAnalysisPage },
+          { path: 'analysis/:sourceKey/:videoId', loadComponent: loadQuizAnalysisPage },
+        ],
       },
       {
         path: 'life',
         children: [
-          { path: '', pathMatch: 'full', loadComponent: loadLifePage },
+          { path: '', pathMatch: 'full', loadComponent: () =>
+            import('./features/life/pages/life-page/life-page').then((module) => module.LifePage) },
           { path: 'dashboard', loadComponent: () => import('./features/life/pages/life-dashboard/life-dashboard').then((module) => module.LifeDashboard) },
-          { path: 'topic/:sourceKey/:videoId', loadComponent: loadLifePage },
+          { path: 'topic/:sourceKey/:videoId', redirectTo: '/quiz/analysis/:sourceKey/:videoId' },
         ],
       },
       {
