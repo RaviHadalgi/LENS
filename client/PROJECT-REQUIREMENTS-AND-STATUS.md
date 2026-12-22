@@ -26,6 +26,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | --- | --- | --- | --- |
 | Calm, non-technical interface around Listen, Extract, Navigate, and Synthesize | **Partial** | A consistent application shell, sidebar, top bar, cards, badges, buttons, fields, and modal patterns are present. Technical ingestion details are mostly hidden. | Complete the core product pages and replace placeholder content with real knowledge workflows. |
 | Main areas: Ask, Sources, Knowledge, Review, Compare, Quiz, Life, Tracker, and Settings | **Partial** | Ask, Sources, Review, Quiz, Life, and Tracker have working sidebar routes. The sidebar shows the broader information architecture. | Implement Knowledge, Compare, and Settings. |
+| Protect saved data behind a password login | **Implemented** | The signed-out app shows the password form and a user-configured hint on request. Private routes prompt for sign-in, then reopen the requested page. Sign-out and session expiry return the browser to the login screen. | Add optional inactivity locking and authenticated sign-in analytics. |
 | Responsive desktop-first experience | **Partial** | The shell, source modal, compact video cards, week navigation, overflow actions, and knowledge panels adapt across desktop and mobile layouts. | Test and refine all final workflows at supported desktop/tablet sizes and define accessibility targets. |
 | Shared reusable UI components | **Implemented** | The client uses shared `LensButton`, `LensCard`, `LensBadge`, `LensFormField`, `LensModal`, and temporary `LensToast` components plus reusable Ask components. | Expand the system with tables, empty/error states, evidence displays, review controls, and notifications. |
 | Make source material, LENS synthesis, and user judgment visually distinct | **Partial** | Saved transcript panels explicitly label verbatim source material, while Ask cards and perspective labels demonstrate the intended synthesis presentation. | Bind Ask to real data and add explicit labels for verification and user notes. |
@@ -108,6 +109,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 
 | Route | Current state |
 | --- | --- |
+| `/login` | Shows the signed-out password screen, an optional reminder, or local setup instructions while a password is unset. |
 | `/ask` | Working persistent multi-turn interface. `?chat=<conversationId>` restores a saved session; answers are still mock and no real retrieval occurs. |
 | `/sources` | Working local-server integration for analysis, channel sync, latest-content refresh, newest-first weekly inventory pages, compact knowledge-first video cards with version and a bold, color-coded quiz score when available, expandable Transcript knowledge, transcript replacement/deletion, video status, processing, and confirmed source deletion. |
 | `/knowledge` | Not defined; sidebar navigation ultimately falls back to `/ask`. |
@@ -122,7 +124,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | `/tracker` | Shows app sessions, discovery, review, and quiz totals with interactive daily charts, a current status breakdown, and a shortcut to Review. |
 | `/settings` | Not defined. |
 
-The root route redirects to `/ask`, and unknown routes also redirect to `/ask`.
+The root and unknown routes redirect to `/ask`. Workspace routes require a valid server session and redirect signed-out users to `/login`. The header offers Sign out.
 
 ### Working Sources flow
 
@@ -194,7 +196,8 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 - Ask calls the server to persist and restore conversation history, but it does not search source knowledge or generate grounded answers.
 - Suggested questions use local source names and a sample of recent video titles. Titles that lack useful context can yield broader source-based prompts.
 - Ask, Sources, Review, Quiz, Life, and Tracker are routable. Knowledge, Compare, and Settings remain navigation placeholders.
-- Tracker counts browser-tab sessions starting with this release. Reloading or navigating keeps the same session ID when browser storage is available. Account sign-in history requires authentication. Activity totals cover retained content and the daily series uses UTC.
+- Tracker counts browser-tab sessions. Reloading or navigating keeps the same session ID when browser storage is available. The single-owner login has no separate sign-in count yet. Activity totals cover retained content and the daily series uses UTC.
+- The password and hint are set through the server setup command. Anyone who can open the login screen can request the hint. An eight-hour session limit applies, and restart clears existing sessions.
 - Review currently handles videos in `needs-review` and `skipped`. Newly discovered videos enter the queue when a caption draft is saved or the user chooses Move to review in Sources. Failed processing can be retried from Sources.
 - Playlist import requires a working server API key. Without a usable key, channel history depends on YouTube's recent public feed and standalone video metadata falls back to public oEmbed.
 - History loads in batches. A user continues through Older week. The modal does not list a channel's videos or playlists for bulk selection.
@@ -232,10 +235,11 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 
 At this reconciliation point:
 
-- All **83 client tests** pass. Quiz regression tests cover the analysis grid, detail, legacy redirects, the link from a saved result, and Life loading independently of quiz results.
+- All **83 client tests** pass. API tests now target the app's same-origin `/api` path.
 - The isolated server backup and restore check confirmed that LENS data can be recovered for a new installation. Backup and recovery use the server environment and command line.
 - The Angular production build passes.
-- The production bundle is approximately **471.75 kB raw** and **116.03 kB estimated transfer**. The wheel, Life dashboard, and Quiz analyses are separate lazy route bundles of **44.02 kB**, **22.75 kB**, and **15.26 kB** raw.
+- The production bundle is approximately **471.13 kB raw** and **118.31 kB estimated transfer**. The login page loads separately at **5.32 kB** raw.
+- An isolated browser verified the signed-out redirect, hint, wrong-password message, return to the original Life page after sign-in, session persistence on reload, and sign-out across two tabs. The restarted local app displayed password setup when a private bookmark was opened.
 - An isolated browser preview verified the empty state, all eight prompts, saving and reloading two check-ins, changes between check-ins, earlier history, navigation back to the wheel, and a selected source's versioned and timestamped excerpt.
 - The browser verified that the starter description appeared below the expanded header, was prefilled in the pencil editor, and was absent from the chart and the collapsed accordion.
 - The browser created, edited, reordered, and deleted goals on a temporary Life database. Reload preserved the order, and a different dimension kept its own list.
@@ -299,6 +303,7 @@ At this reconciliation point:
 | 22 December 2026 | Added Wheel of dimensions and Life balance dashboard tabs with reflection check-ins, satisfaction ratings, gaps, history, and weekly recommendations. | Check-ins are started manually. Suggestions link to approved excerpts when matching text is available. | All 82 client tests and the production build passed. An isolated browser check verified saving, reload, historical comparison, and tab navigation. |
 | 22 December 2026 | Documented recovery of LENS data from an encrypted Google Drive snapshot on another installation. | Setup and recovery use the server command line. Backup controls in Settings remain future work. | The isolated backup and restore commands recovered the saved test data. |
 | 22 December 2026 | Moved the completed quiz grid and topic analyses from Life into Quiz, linked saved results to their analysis, and redirected existing bookmarks. | Grid filters and analysis across repeated misses remain future work. | All 83 client tests and the production build passed. The local browser verified the saved analysis, redirect, and retake. |
+| 22 December 2026 | Added the password screen, revealable hint, private route guard, and Sign out. | The owner sets the password and hint locally. Account sign-in reporting and optional inactivity locking remain future work. | All 83 client tests and the build passed. An isolated browser verified the sign-in and sign-out flow. |
 
 ## Source documents reconciled
 

@@ -25,6 +25,9 @@
   font-size: 13px;
 }
 
+.topbar-actions { display: flex; align-items: center; gap: 10px; }
+.sign-out-error { color: #a02024; font-size: 12px; }
+
 .status-pill {
   display: inline-flex;
   align-items: center;

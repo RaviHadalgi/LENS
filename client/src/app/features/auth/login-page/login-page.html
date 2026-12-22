@@ -1,0 +1,38 @@
+<main class="login">
+  <section class="login-card" aria-labelledby="login-title">
+    <div class="brand"><span aria-hidden="true">L</span> LENS</div>
+    <h1 id="login-title">Sign in to LENS</h1>
+
+    @if (loading()) {
+      <p role="status">Checking your session…</p>
+    } @else if (status(); as current) {
+      @if (current.configured) {
+        <form (ngSubmit)="signIn()">
+          <label for="password">Password</label>
+          <input id="password" class="lens-input" name="password" type="password" autocomplete="current-password"
+            [(ngModel)]="password" required maxlength="256" [readOnly]="signingIn()" />
+          @if (error()) { <p role="alert" class="error">{{ error() }}</p> }
+          <app-lens-button type="submit" [fullWidth]="true" [loading]="signingIn()" [disabled]="!password">
+            Sign in
+          </app-lens-button>
+        </form>
+        @if (current.hint) {
+          <button class="hint-button" type="button" aria-controls="password-hint"
+            [attr.aria-expanded]="hintVisible()" (click)="hintVisible.set(!hintVisible())">
+            {{ hintVisible() ? 'Hide password hint' : 'Show password hint' }}
+          </button>
+          <p id="password-hint" class="hint" [hidden]="!hintVisible()">{{ current.hint }}</p>
+        }
+      } @else {
+        <div class="setup">
+          <h2>Set up your password</h2>
+          <p>Run <code>npm run auth:setup</code> in the <code>server</code> folder, then restart the LENS server.</p>
+          <app-lens-button variant="secondary" size="small" (click)="load()">Check setup</app-lens-button>
+        </div>
+      }
+    } @else {
+      <p role="alert" class="error">{{ error() }}</p>
+      <app-lens-button variant="secondary" size="small" (click)="load()">Try again</app-lens-button>
+    }
+  </section>
+</main>

@@ -228,3 +228,30 @@ If `server/data` already exists, restore to a new folder such as
 `data` folder aside, rename the restored folder to `data`, and start LENS.
 Keep the previous folder until you have verified the restored library. Restore
 checks the key and each database before placing the files in the new directory.
+
+## Protect LENS with a password
+
+From the `server` directory, build and choose your password and reminder in an
+interactive terminal.
+
+```sh
+npm run build
+npm run auth:setup
+```
+
+The command asks for a password of at least 15 characters twice. It stores the
+password hash and encoded hint in `server/.env`, which Git ignores. Write a hint
+that helps you remember the password. Anyone who opens the login screen can select
+**Show password hint**.
+
+Restart the server, restart the Angular development server after updating to this
+release, and open [LENS](http://localhost:4200/login). The Angular project forwards
+`/api` requests to the loopback server. If you use a different local address or
+port in the browser, enter its exact origin in `LENS_APP_ORIGIN` and restart the
+server. A separate static deployment needs to forward `/api` from the same origin.
+
+Select **Sign out** in the header before sharing the browser. Sessions expire
+after eight hours or a server restart. If you forget the password, rerun the
+setup command and restart the server. Your saved data stays in the same local
+databases. The login controls access through the app. Use the computer's
+operating-system permissions to protect the database files.

@@ -2,6 +2,7 @@ import { Routes } from '@angular/router';
 import { AppShell } from './layout/app-shell/app-shell/app-shell';
 import { AskPage } from './features/ask/pages/ask-page/ask-page';
 import { SourcesPage } from './features/sources/pages/sources-page/sources-page';
+import { requireSignIn } from './core/auth/auth-access';
 
 const loadQuizAnalysisPage = () =>
   import('./features/quiz/pages/quiz-analysis-page/quiz-analysis-page').then((module) => module.QuizAnalysisPage);
@@ -10,6 +11,7 @@ export const routes: Routes = [
   {
     path: '',
     component: AppShell,
+    canActivateChild: [requireSignIn],
     children: [
       {
         path: '',
@@ -53,6 +55,11 @@ export const routes: Routes = [
           import('./features/tracker/pages/tracker-page/tracker-page').then((module) => module.TrackerPage),
       },
     ],
+  },
+  {
+    path: 'login',
+    loadComponent: () =>
+      import('./features/auth/login-page/login-page').then((module) => module.LoginPage),
   },
   {
     path: '**',

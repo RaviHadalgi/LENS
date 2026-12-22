@@ -36,7 +36,7 @@ describe('LensApiService', () => {
       expect(result.conversations[0]?.title).toBe('Saved conversation');
     });
 
-    const request = httpMock.expectOne('http://localhost:3000/api/conversations');
+    const request = httpMock.expectOne('/api/conversations');
     expect(request.request.method).toBe('GET');
     request.flush({
       conversations: [
@@ -58,7 +58,7 @@ describe('LensApiService', () => {
       expect(result.conversation.turns).toHaveLength(1);
     });
 
-    const request = httpMock.expectOne(`http://localhost:3000/api/conversations/${conversationId}`);
+    const request = httpMock.expectOne(`/api/conversations/${conversationId}`);
     expect(request.request.method).toBe('GET');
     request.flush({
       conversation: {
@@ -107,7 +107,7 @@ describe('LensApiService', () => {
         expect(result.created).toBe(true);
       });
 
-    const request = httpMock.expectOne('http://localhost:3000/api/conversations/turns');
+    const request = httpMock.expectOne('/api/conversations/turns');
     expect(request.request.method).toBe('POST');
     expect(request.request.body).toEqual({
       conversationId: null,
@@ -129,7 +129,7 @@ describe('LensApiService', () => {
 
     service.deleteConversation(conversationId).subscribe();
     const deleteRequest = httpMock.expectOne(
-      `http://localhost:3000/api/conversations/${conversationId}`,
+      `/api/conversations/${conversationId}`,
     );
     expect(deleteRequest.request.method).toBe('DELETE');
     deleteRequest.flush(null, { status: 204, statusText: 'No Content' });
@@ -181,7 +181,7 @@ describe('LensApiService', () => {
       expect(result).toEqual(response);
     });
 
-    const request = httpMock.expectOne('http://localhost:3000/api/sources/analyze');
+    const request = httpMock.expectOne('/api/sources/analyze');
 
     expect(request.request.method).toBe('POST');
     expect(request.request.body).toEqual({
@@ -218,7 +218,7 @@ describe('LensApiService', () => {
       expect(result).toEqual(response);
     });
 
-    const request = httpMock.expectOne('http://localhost:3000/api/sources/youtube/sync');
+    const request = httpMock.expectOne('/api/sources/youtube/sync');
 
     expect(request.request.method).toBe('POST');
     expect(request.request.body).toEqual({
@@ -236,7 +236,7 @@ describe('LensApiService', () => {
     });
 
     const request = httpMock.expectOne(
-      'http://localhost:3000/api/sources/youtube%3Achannel-id%3Auc-test/sync',
+      '/api/sources/youtube%3Achannel-id%3Auc-test/sync',
     );
 
     expect(request.request.method).toBe('POST');
@@ -282,7 +282,7 @@ describe('LensApiService', () => {
       expect(result).toEqual(response);
     });
 
-    const request = httpMock.expectOne('http://localhost:3000/api/sources');
+    const request = httpMock.expectOne('/api/sources');
 
     expect(request.request.method).toBe('GET');
     expect(request.request.body).toBeNull();
@@ -299,7 +299,7 @@ describe('LensApiService', () => {
     });
 
     const request = httpMock.expectOne(
-      'http://localhost:3000/api/sources/youtube%3Achannel-id%3Auc-test',
+      '/api/sources/youtube%3Achannel-id%3Auc-test',
     );
 
     expect(request.request.method).toBe('DELETE');
@@ -322,7 +322,7 @@ describe('LensApiService', () => {
     });
 
     const request = httpMock.expectOne(
-      `http://localhost:3000/api/sources/${encodeURIComponent(sourceKey)}/videos`,
+      `/api/sources/${encodeURIComponent(sourceKey)}/videos`,
     );
 
     expect(request.request.method).toBe('GET');
@@ -359,7 +359,7 @@ describe('LensApiService', () => {
       });
 
     const request = httpMock.expectOne(
-      'http://localhost:3000/api/sources/youtube%3Achannel-id%3Auc-test/videos/VIDEO-123/status',
+      '/api/sources/youtube%3Achannel-id%3Auc-test/videos/VIDEO-123/status',
     );
 
     expect(request.request.method).toBe('PATCH');
@@ -379,7 +379,7 @@ describe('LensApiService', () => {
     service.processSourceVideo('source/a', 'video-1', text).subscribe();
 
     const request = httpMock.expectOne(
-      'http://localhost:3000/api/sources/source%2Fa/videos/video-1/process',
+      '/api/sources/source%2Fa/videos/video-1/process',
     );
     expect(request.request.method).toBe('POST');
     expect(request.request.body).toEqual({
@@ -417,7 +417,7 @@ describe('LensApiService', () => {
       .subscribe();
 
     const request = httpMock.expectOne(
-      'http://localhost:3000/api/sources/source%2Fa/videos/video-1/process',
+      '/api/sources/source%2Fa/videos/video-1/process',
     );
     expect(request.request.body).toEqual({
       transcript: {
@@ -441,7 +441,7 @@ describe('LensApiService', () => {
     });
 
     const request = httpMock.expectOne(
-      'http://localhost:3000/api/sources/source%2Fa/videos/video%201/transcript',
+      '/api/sources/source%2Fa/videos/video%201/transcript',
     );
     expect(request.request.method).toBe('DELETE');
     request.flush({

@@ -382,7 +382,7 @@ export interface ProcessVideoResponse {
 export class LensApiService {
   private readonly http = inject(HttpClient);
 
-  private readonly baseUrl = 'http://localhost:3000/api';
+  private readonly baseUrl = '/api';
 
   listConversations(): Observable<{ conversations: ConversationSummary[] }> {
     return this.http.get<{ conversations: ConversationSummary[] }>(`${this.baseUrl}/conversations`);

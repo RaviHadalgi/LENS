@@ -6,8 +6,12 @@
     </div>
   </div>
 
-  <div class="status-pill">
-    <span class="status-dot"></span>
-    Local-first
+  <div class="topbar-actions">
+    @if (signOutError()) { <span role="alert" class="sign-out-error">{{ signOutError() }}</span> }
+    <div class="status-pill">
+      <span class="status-dot"></span>
+      Local-first
+    </div>
+    <app-lens-button variant="secondary" size="small" [loading]="signingOut()" (click)="signOut()">Sign out</app-lens-button>
   </div>
 </header>
