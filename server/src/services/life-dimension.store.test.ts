@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import test, { type TestContext } from "node:test";
 
 import { LifeDimensionStore } from "./life-dimension.store";
+import { recommendLifeActivities } from "./life-recommendations.service";
 
 async function fixture(t: TestContext): Promise<LifeDimensionStore> {
   const directory = await mkdtemp(join(tmpdir(), "lens-life-"));
@@ -163,4 +164,66 @@ test("keeps custom goals and priority scoped to stable dimension IDs", async t =
   assert.equal(store.updateGoal(personal.id, first.id, habit), null);
   assert.equal(store.deleteGoal(personal.id, first.id), false);
   assert.deepEqual(store.listGoals(health.id)?.map(({ id }) => id), [other.id]);
+});
+
+test("keeps historical check-in ratings by stable ID after edits, deletion, and retries", async t => {
+  const store = await fixture(t);
+  const [growth, health] = store.list();
+  const requestId = "7d081937-eba2-46b5-8273-a0aa6f844448";
+  const input = {
+    answers: ["I want to make time for learning.", "", "", "", "", "", "", ""],
+    sourceKeys: ["youtube:channel-id:learning"],
+    ratings: [{ dimensionId: health.id, current: 4, desired: 6 }, { dimensionId: growth.id, current: 0, desired: 8 }],
+  };
+  const first = store.saveCheckIn(input, requestId)!;
+  assert.deepEqual(first.ratings.map(({ dimensionId, current }) => [dimensionId, current]), [[growth.id, 0], [health.id, 4]]);
+  store.update(growth.id, { name: "Learning", color: growth.color });
+  store.delete(health.id);
+  store.close();
+  assert.equal(store.saveCheckIn(input, "1c6ad168-9809-497f-b117-df61386b233e"), null);
+  assert.equal(store.saveCheckIn({ ...input, ratings: [input.ratings[1], input.ratings[1]] },
+    "ec31f9c5-b652-49c8-9dfc-651d8e1c1403"), null);
+  assert.deepEqual(store.saveCheckIn(input, requestId), first);
+  const second = store.saveCheckIn({ ...input, ratings: [{ ...input.ratings[1], current: 2 }] },
+    "b1d2a21b-05e0-4207-b0ce-50f0513b8baf")!;
+  assert.equal(first.ratings[0].name, "Personal growth");
+  assert.equal(second.ratings[0].name, "Learning");
+  assert.deepEqual(store.listCheckIns(), [second, first]);
+  assert.deepEqual(store.getCheckIn(first.id), first);
+});
+
+test("ranks gaps and recommends a saved goal with relevant transcript evidence", async t => {
+  const store = await fixture(t);
+  const [growth, health, mental] = store.list();
+  const goal = store.createGoal(health.id, {
+    title: "Practice swimming", type: "Routine", frequency: "Weekly", description: "",
+  }, "7d081937-eba2-46b5-8273-a0aa6f844448")!;
+  const checkIn = store.saveCheckIn({
+    answers: ["", "", "", "I can practice swimming in shallow water.", "", "", "", ""],
+    sourceKeys: ["youtube:channel-id:fitness"],
+    ratings: [
+      { dimensionId: growth.id, current: 5, desired: 7 },
+      { dimensionId: health.id, current: 1, desired: 7 },
+      { dimensionId: mental.id, current: 8, desired: 7 },
+    ],
+  }, "1c6ad168-9809-497f-b117-df61386b233e")!;
+  const statement = (text: string) => ({ text, context: "", startSeconds: 12, endSeconds: 16 });
+  const swimming = "Practice swimming in shallow water before moving to deeper water.";
+  const recommendations = recommendLifeActivities(checkIn, new Map([[health.id, [goal]]]), [
+    {
+      videoId: "unrelated", title: "Physical health", url: "https://www.youtube.com/watch?v=unrelated",
+      currentVersionId: 4, sourceName: "Fitness", sourceStatements: [statement("Welcome back to the channel.")],
+    },
+    {
+      videoId: "swimming", title: "Swimming practice", url: "https://www.youtube.com/watch?v=swimming",
+      currentVersionId: 6, sourceName: "Fitness", sourceStatements: [statement(swimming)],
+    },
+  ]);
+  assert.deepEqual(recommendations.map(({ dimensionId }) => dimensionId), [health.id, growth.id]);
+  assert.match(recommendations[0].action, /Practice swimming/);
+  assert.equal(recommendations[0].frequency, "Weekly");
+  assert.equal(recommendations[0].evidence?.excerpt, swimming);
+  assert.equal(recommendations[0].evidence?.versionId, 6);
+  assert.equal(recommendations[0].evidence?.startSeconds, 12);
+  assert.equal(recommendations[1].evidence, null);
 });

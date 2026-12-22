@@ -26,6 +26,18 @@ export interface LifeGoal extends LifeGoalInput {
   updatedAt: string;
 }
 
+export interface LifeCheckInInput {
+  answers: string[];
+  ratings: Array<{ dimensionId: number; current: number; desired: number }>;
+  sourceKeys: string[];
+}
+
+export interface LifeCheckIn extends Omit<LifeCheckInInput, "ratings"> {
+  id: number;
+  createdAt: string;
+  ratings: Array<LifeCheckInInput["ratings"][number] & { name: string }>;
+}
+
 export interface QuizAnalysisTopic {
   sourceKey: string;
   sourceName: string;

@@ -38,6 +38,7 @@ export const routes: Routes = [
         path: 'life',
         children: [
           { path: '', pathMatch: 'full', loadComponent: loadLifePage },
+          { path: 'dashboard', loadComponent: () => import('./features/life/pages/life-dashboard/life-dashboard').then((module) => module.LifeDashboard) },
           { path: 'topic/:sourceKey/:videoId', loadComponent: loadLifePage },
         ],
       },

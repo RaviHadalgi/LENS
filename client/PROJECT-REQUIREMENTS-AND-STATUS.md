@@ -95,7 +95,9 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | Set the display priority of Life dimensions | **Implemented** | Reorder under Life dimensions lets users move dimensions up or down, save their order, or cancel. The saved order controls the chart slices, legend, and accordion sections and is restored on reload. | Use dimension IDs to associate future observations independently of priority. |
 | Manage goals within a Life dimension | **Implemented** | Expand a dimension to add, edit, delete, or reorder its goals. Each goal has a title, editable type and frequency, and an optional description. The twelve examples provide suggestions while accepting custom entries. The saved order follows stable goal and dimension IDs. | Add completion history and optional scheduling. |
 | Track visits and content activity in a dashboard | **Implemented** | Tracker shows all-time app sessions, unique discovered and reviewed videos, completed quizzes, a 7- or 30-day activity chart with exact daily counts, and the current library status. | Add authenticated sign-in counts when the app supports accounts. |
-| Reflective Life view without a universal score | **Partial** | Life shows personal dimensions as an equal-slice chart and covers learning through saved quizzes. Quiz scores and evidence are scoped to the selected source and topic. | Build descriptive timelines and trends with observed, user-reported, estimated, or AI provenance. |
+| Reflective Life view without a universal score | **Partial** | Life shows personal dimensions as an equal-slice wheel, topic-specific quiz evidence, and a dashboard with self-reported current and desired ratings. Averages cover only the rated dimensions in that check-in. | Build longer-term trends and add other types of source-attributed observations. |
+| Repeat Life check-ins and compare current and desired satisfaction | **Implemented** | Life has Wheel of dimensions and Life balance dashboard tabs. The dashboard starts after the user saves reflection answers and rates at least one dimension. It displays a radar chart, a ratings table, the largest positive gaps, and changes from the previous saved check-in by dimension ID. | Add trend charts across multiple check-ins and optional reminders. |
+| Recommend weekly actions from reflections and selected sources | **Partial** | The dashboard suggests steps for the largest gaps using saved goals when available. It shows the user's own improvement idea and can link relevant excerpts from approved transcripts in the selected sources. | Improve matching for personal constraints and related ideas expressed with different words. |
 | Local data visibility and control | **Partial** | Sources and processing data come from the local server. A source or an individual saved transcript can be permanently removed after a specific confirmation. | Add storage location/status, export, backup, restore, retention, and full-account deletion controls. |
 | Markdown/JSON export and optional Google Drive backup | **Not implemented** | No export or backup UI exists. | Add previewable local export first, then an explicitly connected Drive option. |
 | Secure provider/model settings and cost controls | **Not implemented** | There is no settings workflow for secrets, providers, budgets, or usage. | Add secure configuration, estimated/actual usage, processing consent, and model/provider choices. |
@@ -112,7 +114,8 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | `/review` | Lists pending and skipped videos by source and supports transcript approval, skip, and restore. |
 | `/compare` | Not defined; sidebar navigation ultimately falls back to `/ask`. |
 | `/quiz` | Builds a source-only quiz from an approved video transcript. A link with `source` and `topic` parameters preselects those items when they are still eligible. |
-| `/life` | Shows the Life Balance chart with shortcuts to dimension accordions, expandable goals and priority-based Order IDs, and the responsive quiz analysis grid. Quiz cards show the latest score and attempt count. |
+| `/life` | Opens Wheel of dimensions with chart shortcuts, dimension accordions, expandable goals, order IDs, and the responsive quiz analysis grid. Quiz cards show the latest score and attempt count. |
+| `/life/dashboard` | Starts a Life check-in or opens saved reflections, current and desired ratings, gaps, and weekly recommendations. |
 | `/life/topic/:sourceKey/:videoId` | Opens one topic’s analysis with a transcript version, latest score, best score on that version, change when comparable attempts exist, missed questions with source evidence, and attempt history. |
 | `/tracker` | Shows app sessions, discovery, review, and quiz totals with interactive daily charts, a current status breakdown, and a shortcut to Review. |
 | `/settings` | Not defined. |
@@ -161,6 +164,8 @@ The root route redirects to `/ask`, and unknown routes also redirect to `/ask`.
 6. Below the dimension sections, completed quizzes appear in the thumbnail grid, grouped by source and video and ordered by when the latest attempt was completed.
 7. Open a quiz card to see the latest score and attempt history. Best score and change since the first attempt use attempts from the latest result’s transcript version.
 8. Review missed questions from the latest attempt, including your answer, the correct answer, and the supporting transcript excerpt with a timestamp link when available. Use Retake quiz when the analyzed version is still the approved transcript.
+9. Open Life balance dashboard and start a check-in. Answer any of the eight reflection prompts, enter current and desired ratings from 0 to 10 for the dimensions you want to track, and select the saved sources to use for suggestions.
+10. Save to see the radar chart, ratings and changes, largest gaps, and weekly recommendations. Choose an earlier check-in from the report or start a new one. A new check-in carries forward the latest ratings and selections for editing and starts with blank answers.
 
 ### Working Tracker experience
 
@@ -200,7 +205,7 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 - A quiz covers one approved video transcript at a time. A link to an ineligible or removed video prompts the user to choose an available topic. Short or repetitive transcripts may have too few complete passages. Quiz shows the current saved result. Sources shows one whole-number percentage per video, from the latest completed attempt for the selected source and current transcript version. Life shows all saved attempts for a topic, while its missed-question analysis covers the latest attempt.
 - Removing a source deletes the quiz scores taken through it. Removing a transcript deletes scores linked to its versions. Both confirmations describe this behavior.
 - There is no claim/concept editor, ambiguity review, novelty/contradiction display, or confidence/verification workflow.
-- User knowledge states, personal notes, actions, conclusions, and external research are still pending. Life Balance shows equal slices in the saved display order, with new dimensions added at the end. Goal frequencies are planning text. Completion tracking, scheduling, weighting, and dimension-specific trends are future work.
+- User knowledge states, personal notes, actions, conclusions, and external research are still pending. The Life wheel shows equal slices in the saved order. Goal frequencies are planning text. Check-ins are started manually, and the dashboard compares each rating with the preceding check-in. Recommendation excerpts depend on keyword matches in retained approved transcripts from up to 20 selected sources. Time, energy, budget, and access can be described in the reflection. Suggestions do not independently verify those constraints.
 - There are no background progress updates, notification center, offline/reconnect treatment, or scheduled monitoring controls.
 - The API base URL is hard-coded to `http://localhost:3000/api` instead of using environment configuration.
 - Conversation rename, search, pagination beyond the 30-item Recent list, and retention controls are not implemented.
@@ -217,7 +222,7 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 7. **Build Knowledge and Compare:** browse concepts/claims/themes, inspect relationships, compare sources, and show position changes over time.
 8. **Add user judgment:** implement the full knowledge-state vocabulary and separate notes, actions, and conclusions. Extend Life goals with completion history and Quiz with more comprehension question formats.
 9. **Build monitoring feedback:** background sync and processing progress, completion and failure notices, and new-content summaries. Extend Tracker to authenticated sign-in counts once accounts exist.
-10. **Extend Life:** show recurring gaps across attempts and record observations and history for custom Life dimensions, with provenance and user correction.
+10. **Extend Life:** chart dimension ratings across multiple check-ins, offer optional reminders, support revising or removing past check-ins, and improve recommendation matching for terms and practical constraints.
 11. **Complete Settings and ownership:** environment/server configuration, export, full-account deletion, backup/restore, optional Drive connection, secret handling, provider choice, and cost controls. Keep source deletion synchronized with future source-owned entities.
 12. **Harden the experience:** accessibility, keyboard navigation, responsive QA, offline/reconnect behavior, filtering, and large-library performance.
 
@@ -225,9 +230,10 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 
 At this reconciliation point:
 
-- All **80 client tests** pass, including editing a description from the pencil, rendering it only within its open accordion, and keeping it out of the chart and legend.
+- All **82 client tests** pass. The dashboard tests cover unrated dimensions, a saved rating of zero, matching changes by dimension ID, and carrying ratings into a fresh reflection.
 - The Angular production build passes.
-- The production bundle is approximately **469.16 kB raw** and **115.61 kB estimated transfer**. Life and Tracker load in separate route bundles of **58.23 kB raw** and **12.98 kB raw**, respectively.
+- The production bundle is approximately **471.34 kB raw** and **116.02 kB estimated transfer**. The wheel and dashboard are separate lazy route bundles of **58.29 kB** and **22.75 kB** raw.
+- An isolated browser preview verified the empty state, all eight prompts, saving and reloading two check-ins, changes between check-ins, earlier history, navigation back to the wheel, and a selected source's versioned and timestamped excerpt.
 - The browser verified that the starter description appeared below the expanded header, was prefilled in the pencil editor, and was absent from the chart and the collapsed accordion.
 - The browser created, edited, reordered, and deleted goals on a temporary Life database. Reload preserved the order, and a different dimension kept its own list.
 - The browser moved a dimension to the first position and verified that the chart, legend, and accordion order matched after reload. The test used a temporary database copy.
@@ -287,6 +293,7 @@ At this reconciliation point:
 | 22 December 2026 | Moved the Dimension ID and Edit dimension to the right of the accordion header. | The dimension name expands one goals panel at a time. | All 80 client tests and the production build passed. The browser verified collapsed editing and keyboard expansion. |
 | 22 December 2026 | Connected the chart numbers and legend entries to their accordions, reserved editing for pencils, and displayed saved priority positions as Order IDs. | Chart numbers appear when the chart has up to 24 dimensions. The legend provides navigation for every dimension. | All 80 client tests and the production build passed. The browser verified scrolling, expansion, priority labels, and editing. |
 | 22 December 2026 | Added Life dimension descriptions below expanded headers and made them editable through the pencil. | Custom dimensions start with a blank description. The chart and legend show names and numbers. | All 80 client tests and the production build passed. The browser verified placement and editor prefill. |
+| 22 December 2026 | Added Wheel of dimensions and Life balance dashboard tabs with reflection check-ins, satisfaction ratings, gaps, history, and weekly recommendations. | Check-ins are started manually. Suggestions link to approved excerpts when matching text is available. | All 82 client tests and the production build passed. An isolated browser check verified saving, reload, historical comparison, and tab navigation. |
 
 ## Source documents reconciled
 

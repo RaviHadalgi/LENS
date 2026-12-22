@@ -1,6 +1,7 @@
 import { json, Router } from "express";
 
 import { getLifeQuizAnalysis, listLifeQuizAnalyses } from "../controllers/source.controller";
+import { createLifeCheckIn, getLifeCheckInActivities, listLifeCheckIns } from "../controllers/life-check-in.controller";
 import {
   createLifeDimension,
   createLifeGoal,
@@ -16,6 +17,9 @@ import {
 
 const router = Router();
 
+router.get("/check-ins", listLifeCheckIns);
+router.post("/check-ins", json(), createLifeCheckIn);
+router.get("/check-ins/:checkInId/activities", getLifeCheckInActivities);
 router.get("/topics", listLifeQuizAnalyses);
 router.get("/topics/:sourceKey/:videoId", getLifeQuizAnalysis);
 router.get("/dimensions", listLifeDimensions);

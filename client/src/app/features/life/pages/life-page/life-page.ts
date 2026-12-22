@@ -11,6 +11,7 @@ import {
 } from '../../../../core/services/lens-api.service';
 import { LensButton } from '../../../../shared/components/lens-button/lens-button';
 import { LifeBalance } from '../../components/life-balance/life-balance';
+import { LifeTabs } from '../../components/life-tabs/life-tabs';
 import {
   formatStatementTimestamp,
   getStatementSourceUrl,
@@ -27,7 +28,7 @@ type LifeView =
 
 @Component({
   selector: 'app-life-page',
-  imports: [DatePipe, LensButton, LifeBalance, RouterLink],
+  imports: [DatePipe, LensButton, LifeBalance, LifeTabs, RouterLink],
   templateUrl: './life-page.html',
   styleUrl: './life-page.css',
 })

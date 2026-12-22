@@ -280,6 +280,28 @@ export interface LifeDimension extends LifeDimensionInput {
   updatedAt: string;
 }
 
+export interface LifeCheckInInput {
+  answers: string[];
+  ratings: Array<{ dimensionId: number; current: number; desired: number }>;
+  sourceKeys: string[];
+}
+
+export interface LifeCheckIn extends Omit<LifeCheckInInput, 'ratings'> {
+  id: number;
+  createdAt: string;
+  ratings: Array<LifeCheckInInput['ratings'][number] & { name: string }>;
+}
+
+export interface LifeActivity {
+  dimensionId: number;
+  dimensionName: string;
+  action: string;
+  frequency: string | null;
+  evidence: {
+    title: string; sourceName: string; url: string; excerpt: string; versionId: number | null; startSeconds: number | null;
+  } | null;
+}
+
 export interface LifeGoalInput {
   title: string;
   type: string;
@@ -489,6 +511,18 @@ export class LensApiService {
 
   listLifeDimensions(): Observable<{ dimensions: LifeDimension[] }> {
     return this.http.get<{ dimensions: LifeDimension[] }>(`${this.baseUrl}/life/dimensions`);
+  }
+
+  listLifeCheckIns(): Observable<{ checkIns: LifeCheckIn[] }> {
+    return this.http.get<{ checkIns: LifeCheckIn[] }>(`${this.baseUrl}/life/check-ins`);
+  }
+
+  saveLifeCheckIn(input: LifeCheckInInput, requestId: string): Observable<{ checkIn: LifeCheckIn }> {
+    return this.http.post<{ checkIn: LifeCheckIn }>(`${this.baseUrl}/life/check-ins`, { ...input, requestId });
+  }
+
+  getLifeActivities(checkInId: number): Observable<{ activities: LifeActivity[] }> {
+    return this.http.get<{ activities: LifeActivity[] }>(`${this.baseUrl}/life/check-ins/${checkInId}/activities`);
   }
 
   reorderLifeDimensions(ids: number[]): Observable<{ dimensions: LifeDimension[] }> {

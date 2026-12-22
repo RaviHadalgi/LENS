@@ -772,6 +772,7 @@ export class YouTubeSyncStore {
   async listSourceVideos(
     sourceKey: string,
     videoId?: string,
+    approvedLimit?: number,
   ): Promise<SourceVideo[]> {
     const rows = this.database()
       .prepare(
@@ -796,14 +797,17 @@ export class YouTubeSyncStore {
       LEFT JOIN content_versions cv ON cv.id = yv.current_version_id
       WHERE yv.video_id IN (SELECT video_id FROM source_video_memberships WHERE source_key = ?)
       ${videoId === undefined ? "" : "AND yv.video_id = ?"}
+      ${approvedLimit === undefined ? "" : "AND yv.status = 'processed' AND cv.id IS NOT NULL"}
       ORDER BY
         yv.published_at DESC,
         yv.discovered_at DESC,
         yv.video_id ASC
+      ${approvedLimit === undefined ? "" : "LIMIT ?"}
       `,
       )
       .all(
         ...(videoId === undefined ? [sourceKey, sourceKey] : [sourceKey, sourceKey, videoId]),
+        ...(approvedLimit === undefined ? [] : [approvedLimit]),
       ) as unknown as Array<
       Omit<SourceVideo, "claimCount" | "sourceStatements"> & {
         resultJson: string | null;

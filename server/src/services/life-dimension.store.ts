@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-import type { LifeDimension, LifeDimensionInput, LifeGoal, LifeGoalInput } from "../models/life.model";
+import type { LifeCheckIn, LifeCheckInInput, LifeDimension, LifeDimensionInput, LifeGoal, LifeGoalInput } from "../models/life.model";
 
 const DEFAULT_PATH = resolve(process.cwd(), "data/lens-life.sqlite");
 const columns = "id, name, color, description, created_at AS createdAt, updated_at AS updatedAt";
@@ -78,6 +78,45 @@ export class LifeDimensionStore {
     return db.prepare(
       `SELECT ${goalColumns} FROM life_goals WHERE dimension_id = ? ORDER BY position, id`,
     ).all(dimensionId) as unknown as LifeGoal[];
+  }
+
+  private checkInFromRow(row: { id: number; createdAt: string; data: string }): LifeCheckIn {
+    const { data, ...metadata } = row;
+    return { ...(JSON.parse(data) as Omit<LifeCheckIn, "id" | "createdAt">), ...metadata };
+  }
+
+  listCheckIns(): LifeCheckIn[] {
+    const rows = this.database().prepare(
+      "SELECT id, created_at AS createdAt, data FROM life_check_ins ORDER BY id DESC",
+    ).all() as unknown as Array<{ id: number; createdAt: string; data: string }>;
+    return rows.map((row) => this.checkInFromRow(row));
+  }
+
+  getCheckIn(id: number): LifeCheckIn | null {
+    const row = this.database().prepare(
+      "SELECT id, created_at AS createdAt, data FROM life_check_ins WHERE id = ?",
+    ).get(id) as { id: number; createdAt: string; data: string } | undefined;
+    return row ? this.checkInFromRow(row) : null;
+  }
+
+  saveCheckIn(input: LifeCheckInInput, requestId: string): LifeCheckIn | null {
+    return this.writeTransaction((db) => {
+      const previous = db.prepare(
+        "SELECT id, created_at AS createdAt, data FROM life_check_ins WHERE request_id = ?",
+      ).get(requestId) as { id: number; createdAt: string; data: string } | undefined;
+      if (previous) return this.checkInFromRow(previous);
+      const byId = new Map(input.ratings.map((rating) => [rating.dimensionId, rating]));
+      const ratings = this.list().flatMap(({ id, name }) => {
+        const rating = byId.get(id);
+        return rating ? [{ ...rating, name }] : [];
+      });
+      if (ratings.length !== input.ratings.length) return null;
+      const data = JSON.stringify({ ...input, ratings });
+      const row = db.prepare(
+        "INSERT INTO life_check_ins (created_at, data, request_id) VALUES (?, ?, ?) RETURNING id, created_at AS createdAt, data",
+      ).get(new Date().toISOString(), data, requestId) as unknown as { id: number; createdAt: string; data: string };
+      return this.checkInFromRow(row);
+    });
   }
 
   createGoal(dimensionId: number, goal: LifeGoalInput, requestId: string): LifeGoal | null {
@@ -208,6 +247,17 @@ export class LifeDimensionStore {
         `);
         const describeStarter = db.prepare("UPDATE life_dimensions SET description = ? WHERE id = ? AND name = ?");
         starterDimensions.forEach(([name, , description], index) => describeStarter.run(description, index + 1, name));
+      }
+      if (version < 5) {
+        db.exec(`
+          CREATE TABLE life_check_ins (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            created_at TEXT NOT NULL,
+            data TEXT NOT NULL CHECK(json_valid(data)),
+            request_id TEXT NOT NULL UNIQUE
+          ) STRICT;
+          PRAGMA user_version = 5;
+        `);
       }
       db.exec("COMMIT");
       this.db = db;
