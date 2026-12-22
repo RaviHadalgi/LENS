@@ -1,7 +1,8 @@
 import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 const options = { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 };
 const hashFormat = /^scrypt-v1:([0-9a-f]{32}):([0-9a-f]{64})$/;
-export const minimumPasswordLength = 15;
+export const minimumNewPasswordLength = 5;
+export const maximumNewPasswordLength = 15;
 export const maximumPasswordLength = 256;
 export const maximumHintLength = 160;
 

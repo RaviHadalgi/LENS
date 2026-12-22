@@ -82,6 +82,15 @@ test("imports an existing password, grants an expiring session, and revokes it o
   const expiringCookie = await login();
   now += 8 * 60 * 60 * 1000;
   assert.equal((await request("/private-test", { headers: { cookie: expiringCookie } })).status, 401);
+  const changed = await request("/auth/password", {
+    method: "PUT",
+    headers: { origin: browser, "content-type": "application/json", cookie: await login() },
+    body: JSON.stringify({
+      currentPassword: password, newPassword: "abcdefghijklmno", confirmPassword: "abcdefghijklmno",
+      hintQuestion: "", hint: "",
+    }),
+  });
+  assert.equal(changed.status, 200);
 });
 
 test("temporarily throttles repeated incorrect passwords", async (t) => {
@@ -105,8 +114,9 @@ test("requires changing the starter password, saves the hint in SQLite, and inva
   assert.equal((await starter.json()).mustChangePassword, true);
   assert.equal((await request("/private-test", { headers: { cookie } })).status, 403);
   const otherCookie = cookieFrom(await request("/auth/login", signIn("admin")));
+  const newPassword = "abcde";
   const change = {
-    currentPassword: "admin", newPassword: password, confirmPassword: password,
+    currentPassword: "admin", newPassword, confirmPassword: newPassword,
     hintQuestion: "Which desk was it?", hint,
   };
   const update = (fields = change, session?: string) => request("/auth/password", {
@@ -118,7 +128,12 @@ test("requires changing the starter password, saves the hint in SQLite, and inva
   assert.equal((await update({ ...change, currentPassword: "wrong" }, cookie)).status, 401);
   assert.equal((await update({ ...change, confirmPassword: "does not match" }, cookie)).status, 400);
   assert.equal((await update({ ...change, hint: "" }, cookie)).status, 400);
-  assert.equal((await update({ ...change, hint: password }, cookie)).status, 400);
+  assert.equal((await update({ ...change, hint: newPassword }, cookie)).status, 400);
+  for (const invalid of ["abcd", "abcdefghijklmnop"]) {
+    const rejected = await update({ ...change, newPassword: invalid, confirmPassword: invalid }, cookie);
+    assert.equal(rejected.status, 400);
+    assert.match((await rejected.json()).message, /5–15 characters/);
+  }
   const changed = await update(change, cookie);
   assert.equal(changed.status, 200);
   assert.equal((await changed.json()).mustChangePassword, false);
@@ -127,13 +142,13 @@ test("requires changing the starter password, saves the hint in SQLite, and inva
     assert.equal((await request("/private-test", { headers: { cookie: oldCookie } })).status, 401);
   }
   assert.equal((await request("/auth/login", signIn("admin"))).status, 401);
-  assert.equal((await request("/auth/login", signIn(password))).status, 200);
+  assert.equal((await request("/auth/login", signIn(newPassword))).status, 200);
 
   const reopened = new AuthStore(path, {});
   try {
     const owner = await reopened.getOwner();
     assert.equal(owner.username, "admin");
-    assert.notEqual(owner.passwordHash, password);
+    assert.notEqual(owner.passwordHash, newPassword);
     assert.equal(owner.hintQuestion, change.hintQuestion);
     assert.equal(owner.hint, change.hint);
     assert.equal(owner.mustChangePassword, 0);

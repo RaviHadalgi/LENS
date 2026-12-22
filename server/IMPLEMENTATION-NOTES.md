@@ -237,7 +237,7 @@ password before entering the workspace. If you configured a password in the
 previous version, use that password with the username `admin`.
 
 Select **Change password** in the header anytime. Enter your current password,
-your new password, and the same new password again. Choose at least 15 characters.
+choose a new password of 5–15 characters, and enter it again to confirm.
 To add a reminder, fill in both **Hint question** and **Hint**. The question appears
 on the login screen. Anyone who opens that screen can select the question to
 reveal the hint. Save the form to apply the change immediately.

@@ -26,7 +26,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | --- | --- | --- | --- |
 | Calm, non-technical interface around Listen, Extract, Navigate, and Synthesize | **Partial** | A consistent application shell, sidebar, top bar, cards, badges, buttons, fields, and modal patterns are present. Technical ingestion details are mostly hidden. | Complete the core product pages and replace placeholder content with real knowledge workflows. |
 | Main areas: Ask, Sources, Knowledge, Review, Compare, Quiz, Life, Tracker, and Settings | **Partial** | Ask, Sources, Review, Quiz, Life, and Tracker have working sidebar routes. The sidebar shows the broader information architecture. | Implement Knowledge, Compare, and Settings. |
-| Protect saved data behind a password login | **Implemented** | Sign in with a username and password. On a fresh installation, use `admin` / `admin` to choose a private password before opening saved data. Signed-in users can change their password and choose a hint question and reminder. On the login page, clicking the saved question reveals the reminder. | Add browser password recovery, optional inactivity locking, and authenticated sign-in analytics. |
+| Protect saved data behind a password login | **Implemented** | Sign in with a username and password. On a fresh installation, use `admin` / `admin` to choose a private password before opening saved data. The Change password form accepts new passwords of 5–15 characters and an optional hint question and reminder. On the login page, clicking the saved question reveals the reminder. | Add browser password recovery, optional inactivity locking, and authenticated sign-in analytics. |
 | Responsive desktop-first experience | **Partial** | The shell, source modal, compact video cards, week navigation, overflow actions, and knowledge panels adapt across desktop and mobile layouts. | Test and refine all final workflows at supported desktop/tablet sizes and define accessibility targets. |
 | Shared reusable UI components | **Implemented** | The client uses shared `LensButton`, `LensCard`, `LensBadge`, `LensFormField`, `LensModal`, and temporary `LensToast` components plus reusable Ask components. | Expand the system with tables, empty/error states, evidence displays, review controls, and notifications. |
 | Make source material, LENS synthesis, and user judgment visually distinct | **Partial** | Saved transcript panels explicitly label verbatim source material, while Ask cards and perspective labels demonstrate the intended synthesis presentation. | Bind Ask to real data and add explicit labels for verification and user notes. |
@@ -110,7 +110,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | Route | Current state |
 | --- | --- |
 | `/login` | Shows the username and password fields. First-time users see the starter credentials, and anyone can select a saved hint question to reveal its reminder. |
-| `/change-password` | Lets a signed-in owner enter the current password, the new password twice, and the optional hint question and reminder. The first sign-in opens this form before the workspace. |
+| `/change-password` | Lets a signed-in owner enter the current password, a new password of 5–15 characters twice, and the optional hint question and reminder. The first sign-in opens this form before the workspace. |
 | `/ask` | Working persistent multi-turn interface. `?chat=<conversationId>` restores a saved session; answers are still mock and no real retrieval occurs. |
 | `/sources` | Working local-server integration for analysis, channel sync, latest-content refresh, newest-first weekly inventory pages, compact knowledge-first video cards with version and a bold, color-coded quiz score when available, expandable Transcript knowledge, transcript replacement/deletion, video status, processing, and confirmed source deletion. |
 | `/knowledge` | Not defined; sidebar navigation ultimately falls back to `/ask`. |
@@ -239,7 +239,7 @@ At this reconciliation point:
 - All **83 client tests** pass. API tests now target the app's same-origin `/api` path.
 - The isolated server backup and restore check confirmed that LENS data can be recovered for a new installation. Backup and recovery use the server environment and command line.
 - The Angular production build passes.
-- The production bundle is approximately **472.71 kB raw** and **118.64 kB estimated transfer**. Login and Change password have separate lazy route bundles of **5.58 kB** and **7.84 kB** raw.
+- The production bundle is approximately **472.69 kB raw** and **118.66 kB estimated transfer**. Login and Change password have separate lazy route bundles of **5.58 kB** and **7.91 kB** raw.
 - Browser verification covers initial sign-in, changing the starter password, the question and hint, sign-out, and reopening saved data with the new password.
 - An isolated browser preview verified the empty state, all eight prompts, saving and reloading two check-ins, changes between check-ins, earlier history, navigation back to the wheel, and a selected source's versioned and timestamped excerpt.
 - The browser verified that the starter description appeared below the expanded header, was prefilled in the pencil editor, and was absent from the chart and the collapsed accordion.
@@ -306,6 +306,7 @@ At this reconciliation point:
 | 22 December 2026 | Moved the completed quiz grid and topic analyses from Life into Quiz, linked saved results to their analysis, and redirected existing bookmarks. | Grid filters and analysis across repeated misses remain future work. | All 83 client tests and the production build passed. The local browser verified the saved analysis, redirect, and retake. |
 | 22 December 2026 | Added the password screen, revealable hint, private route guard, and Sign out. | The owner sets the password and hint locally. Account sign-in reporting and optional inactivity locking remain future work. | All 83 client tests and the build passed. An isolated browser verified the sign-in and sign-out flow. |
 | 22 December 2026 | Added starter admin sign-in, the Change password page, and a clickable personal hint question. | The first sign-in requires changing the starter password. The hint serves as a reminder. | All 83 client tests and the build passed. The browser verified changing the password, revealing the saved hint, and re-entering the workspace. |
+| 22 December 2026 | Set the new and confirmation password fields to accept 5–15 characters. | Current-password and sign-in fields still accept existing passwords. | All 83 client tests and the production build passed. |
 
 ## Source documents reconciled
 

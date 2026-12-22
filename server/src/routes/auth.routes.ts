@@ -2,7 +2,10 @@ import { randomBytes } from "node:crypto";
 import { json, Router, type CookieOptions, type ErrorRequestHandler, type Request, type RequestHandler, type Response } from "express";
 import { z } from "zod";
 import { AuthStore, type OwnerCredentials } from "../services/auth.store";
-import { hashPassword, maximumHintLength, maximumPasswordLength, minimumPasswordLength, passwordMatches, readPasswordHash } from "../services/password.service";
+import {
+  hashPassword, maximumHintLength, maximumNewPasswordLength, maximumPasswordLength,
+  minimumNewPasswordLength, passwordMatches, readPasswordHash,
+} from "../services/password.service";
 
 const cookieName = "__Secure-lens-session";
 const cookieOptions: CookieOptions = { path: "/api", secure: true, httpOnly: true, sameSite: "strict" };
@@ -162,8 +165,12 @@ export function createAuth(env: NodeJS.ProcessEnv = process.env, now = Date.now,
       res.status(400).json({ message: "The new passwords don’t match." });
       return;
     }
-    if (newPassword.trim().length < minimumPasswordLength || newPassword === currentPassword) {
-      res.status(400).json({ message: `Choose a different password with at least ${minimumPasswordLength} characters.` });
+    if (newPassword.trim().length < minimumNewPasswordLength || newPassword.length > maximumNewPasswordLength) {
+      res.status(400).json({ message: `Use ${minimumNewPasswordLength}–${maximumNewPasswordLength} characters for the new password.` });
+      return;
+    }
+    if (newPassword === currentPassword) {
+      res.status(400).json({ message: "Choose a password different from your current one." });
       return;
     }
     if (Boolean(hintQuestion) !== Boolean(hint)) {
