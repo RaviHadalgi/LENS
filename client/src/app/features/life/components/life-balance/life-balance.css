@@ -70,6 +70,7 @@
   font-weight: 600;
   text-align: left;
   cursor: pointer;
+  scroll-margin-block-start: 12px;
 }
 
 .dimension-toggle::after {
@@ -212,6 +213,14 @@
   font-size: clamp(10px, 1.5vw, 16px);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  min-width: 20px;
+  min-height: 20px;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.wheel-number:hover {
+  background: #ffffff40;
 }
 
 .dimensions {
@@ -223,11 +232,18 @@
   list-style: none;
 }
 
+.legend-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px;
+}
+
 .dimension {
   display: grid;
   width: 100%;
   height: 100%;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 8px;
   padding: 5px 6px;
@@ -257,9 +273,19 @@
   overflow-wrap: anywhere;
 }
 
-.edit-mark {
+.dimension-pencil {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 6px;
   color: #657287;
-  font-size: 14px;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.dimension-pencil:hover {
+  background: #f0f2f8;
 }
 
 .dimension-dialog {
@@ -403,7 +429,7 @@
   color: #a51d14;
 }
 
-:is(.dimension, .dimension-dialog button, .color-field input):focus-visible {
+:is(.dimension, .dimension-pencil, .wheel-number, .dimension-dialog button, .color-field input):focus-visible {
   outline: 2px solid #5149b8;
   outline-offset: 2px;
 }

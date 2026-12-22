@@ -1,5 +1,5 @@
 import {
-  afterNextRender, Component, computed, DestroyRef, ElementRef, inject, Injector, OnInit, signal, viewChild,
+  afterNextRender, Component, computed, DestroyRef, ElementRef, inject, Injector, OnInit, signal, viewChild, viewChildren,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -32,6 +32,8 @@ export class LifeBalance implements OnInit {
   private readonly api = inject(LensApiService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly goalPanels = viewChildren(LifeDimensionGoals);
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private readonly orderDialog = viewChild.required<ElementRef<HTMLDialogElement>>('orderDialog');
   private readonly nameField = viewChild<ElementRef<HTMLInputElement>>('nameField');
@@ -89,13 +91,26 @@ export class LifeBalance implements OnInit {
     });
   }
 
-  toggleDimension(id: number, goals: LifeDimensionGoals): void {
+  toggleDimension(id: number): void {
     if (this.openDimensionId() === id) {
       this.openDimensionId.set(null);
     } else {
-      this.openDimensionId.set(id);
-      goals.loadIfNeeded();
+      this.expandDimension(id);
     }
+  }
+
+  jumpToDimension(id: number): void {
+    this.expandDimension(id);
+    afterNextRender(() => {
+      const target = this.host.nativeElement.querySelector<HTMLButtonElement>(`#life-dimension-${id} .dimension-toggle`);
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView?.({ block: 'start' });
+    }, { injector: this.injector });
+  }
+
+  private expandDimension(id: number): void {
+    this.openDimensionId.set(id);
+    this.goalPanels().find((goals) => goals.dimensionId() === id)?.loadIfNeeded();
   }
 
   openReorder(): void {

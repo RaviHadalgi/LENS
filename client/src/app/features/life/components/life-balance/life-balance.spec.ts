@@ -51,8 +51,8 @@ describe('LifeBalance', () => {
     )!;
   }
 
-  it('shows the ID and editor when collapsed and keeps the accordion state on edit', async () => {
-    expect(page.querySelector('[role="img"]')?.getAttribute('aria-label')).toContain('1 slice');
+  it('opens an accordion from its number or legend while only the pencil opens the editor', async () => {
+    expect(page.querySelector('.wheel')?.getAttribute('aria-label')).toContain('1 slice');
     expect(page.querySelector('#life-dimension-1 .dimension-toggle')?.textContent).toContain('Personal growth');
     const newDimension = { ...personalGrowth, id: 16, name: 'Music', color: '#a419d1' };
     api.createLifeDimension.mockReturnValue(of({ dimension: newDimension }));
@@ -71,13 +71,14 @@ describe('LifeBalance', () => {
     fixture.detectChanges();
 
     expect(api.createLifeDimension).toHaveBeenCalledWith({ name: 'Music', color: '#a419d1' }, expect.any(String));
-    expect(page.querySelector('[role="img"]')?.getAttribute('aria-label')).toContain('2 equal slices');
+    expect(page.querySelector('.wheel')?.getAttribute('aria-label')).toContain('2 equal slices');
     expect(dialog.open).toBe(false);
     const section = page.querySelector('#life-dimension-16')!;
     const toggle = section.querySelector<HTMLButtonElement>('.dimension-toggle')!;
     const edit = section.querySelector<HTMLButtonElement>('.dimension-section-actions button')!;
     const goalsPanel = section.querySelector<HTMLElement>('#life-dimension-goals-16')!;
-    expect(section.querySelector('.dimension-section-header code')?.textContent).toBe('16');
+    expect(section.querySelector('.dimension-section-header dt')?.textContent).toBe('Order ID');
+    expect(section.querySelector('.dimension-section-header code')?.textContent).toBe('2');
     expect(goalsPanel.hidden).toBe(true);
     edit.click();
     fixture.detectChanges();
@@ -87,10 +88,11 @@ describe('LifeBalance', () => {
     button('Cancel', dialog).click();
     fixture.detectChanges();
 
-    toggle.click();
+    page.querySelector<HTMLButtonElement>('[aria-label="Open Music, order 2"]')!.click();
     fixture.detectChanges();
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(goalsPanel.hidden).toBe(false);
+    expect(dialog.open).toBe(false);
     expect(api.listLifeGoals).toHaveBeenCalledExactlyOnceWith(16);
 
     api.updateLifeDimension.mockReturnValue(of({ dimension: { ...newDimension, name: 'Playing music' } }));
@@ -108,9 +110,11 @@ describe('LifeBalance', () => {
     expect(page.querySelector('#life-dimension-16')).toBe(section);
     expect(toggle.textContent).toContain('Playing music');
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    page.querySelector<HTMLButtonElement>('#life-dimension-1 .dimension-toggle')!.click();
+    page.querySelector<HTMLButtonElement>('[aria-label="Open Personal growth"]')!.click();
     fixture.detectChanges();
     expect(goalsPanel.hidden).toBe(true);
+    expect(page.querySelector('#life-dimension-1 .dimension-toggle')?.getAttribute('aria-expanded')).toBe('true');
+    expect(dialog.open).toBe(false);
   });
 
   it('keeps a dimension on cancel and removes the last slice after confirmation', () => {
@@ -130,7 +134,7 @@ describe('LifeBalance', () => {
     button('Delete dimension', dialog).click();
     fixture.detectChanges();
     expect(api.deleteLifeDimension).toHaveBeenCalledExactlyOnceWith(1);
-    expect(page.querySelector('[role="img"]')).toBeNull();
+    expect(page.querySelector('.wheel')).toBeNull();
     expect(page.querySelector('#life-dimension-1')).toBeNull();
     expect(page.textContent).toContain('No dimensions yet');
   });
@@ -178,6 +182,8 @@ describe('LifeBalance', () => {
     expect(api.reorderLifeDimensions).toHaveBeenCalledExactlyOnceWith([2, 1]);
     expect(orderDialog.open).toBe(false);
     expect(page.querySelector('.dimension-section')?.id).toBe('life-dimension-2');
+    expect(page.querySelector('#life-dimension-2 code')?.textContent).toBe('1');
+    expect(page.querySelector('#life-dimension-1 code')?.textContent).toBe('2');
     expect(page.querySelector('.dimensions .dimension-name')?.textContent).toBe('Physical health');
     expect(fixture.componentInstance.wheel().entries.map(({ id }) => id)).toEqual([2, 1]);
   });

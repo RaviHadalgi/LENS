@@ -2,7 +2,7 @@
   <header class="balance-header">
     <div>
       <h2 id="life-balance-title">Life Balance</h2>
-      <p>Choose a dimension to edit its name or color.</p>
+      <p>Select a chart number or a legend entry to open its goals.</p>
     </div>
     <app-lens-button #addButton size="small" [disabled]="loadState() !== 'ready'" (click)="openEditor()">
       Add dimension
@@ -24,7 +24,7 @@
       @if (chart.entries.length) {
         <div class="balance-content">
           <div class="wheel-wrap">
-            <div class="wheel" role="img"
+            <div class="wheel" role="group"
               [attr.aria-label]="'Life Balance chart with ' + chart.entries.length + (chart.entries.length === 1 ? ' slice' : ' equal slices')"
               [style.background]="chart.gradient" [style.--slice-step]="chart.step">
               @if (chart.entries.length > 1) {
@@ -33,8 +33,9 @@
               <div class="wheel-center" aria-hidden="true"><strong>Life</strong><span>Balance</span></div>
               @if (chart.entries.length <= 24) {
                 @for (entry of chart.entries; track entry.id) {
-                  <span class="wheel-number" aria-hidden="true" [style.left.%]="entry.left"
-                    [style.top.%]="entry.top" [style.color]="entry.ink">{{ entry.number }}</span>
+                  <button class="wheel-number" type="button" [attr.aria-label]="'Open ' + entry.name + ', order ' + entry.number"
+                    [style.left.%]="entry.left" [style.top.%]="entry.top" [style.color]="entry.ink"
+                    (click)="jumpToDimension(entry.id)">{{ entry.number }}</button>
                 }
               }
             </div>
@@ -42,14 +43,15 @@
 
           <ol class="dimensions" aria-label="Chart legend">
             @for (entry of chart.entries; track entry.id) {
-              <li>
-                <button class="dimension" type="button" [attr.aria-label]="'Edit ' + entry.name"
-                  (click)="openEditor(entry)">
+              <li class="legend-entry">
+                <button class="dimension" type="button" [attr.aria-label]="'Open ' + entry.name"
+                  (click)="jumpToDimension(entry.id)">
                   <span class="dimension-number" aria-hidden="true" [style.background-color]="entry.color"
                     [style.color]="entry.ink">{{ entry.number }}</span>
                   <span class="dimension-name">{{ entry.name }}</span>
-                  <span class="edit-mark" aria-hidden="true">✎</span>
                 </button>
+                <button class="dimension-pencil" type="button" [attr.aria-label]="'Edit ' + entry.name"
+                  [attr.title]="'Edit ' + entry.name" (click)="openEditor(entry)">✎</button>
               </li>
             }
           </ol>
@@ -76,22 +78,21 @@
           <button class="dimension-toggle" type="button"
             [attr.aria-expanded]="openDimensionId() === dimension.id"
             [attr.aria-controls]="'life-dimension-goals-' + dimension.id"
-            (click)="toggleDimension(dimension.id, dimensionGoals)">
+            (click)="toggleDimension(dimension.id)">
             <span class="dimension-swatch" [style.background-color]="dimension.color" aria-hidden="true"></span>
             <span>{{ dimension.name }}</span>
           </button>
           <div class="dimension-section-actions">
             <dl>
-              <dt>Dimension ID</dt>
-              <dd><code>{{ dimension.id }}</code></dd>
+              <dt>Order ID</dt>
+              <dd><code>{{ $index + 1 }}</code></dd>
             </dl>
-            <app-lens-button variant="secondary" size="small" (click)="openEditor(dimension)">
-              Edit dimension<span class="sr-only"> {{ dimension.name }}</span>
-            </app-lens-button>
+            <button class="dimension-pencil" type="button" [attr.aria-label]="'Edit dimension ' + dimension.name"
+              [attr.title]="'Edit ' + dimension.name" (click)="openEditor(dimension)">✎</button>
           </div>
         </div>
         <div [id]="'life-dimension-goals-' + dimension.id" [hidden]="openDimensionId() !== dimension.id">
-          <app-life-dimension-goals #dimensionGoals [dimensionId]="dimension.id" />
+          <app-life-dimension-goals [dimensionId]="dimension.id" />
         </div>
       </div>
     }
