@@ -32,6 +32,7 @@ export class LifeBalance implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
+  private readonly orderDialog = viewChild.required<ElementRef<HTMLDialogElement>>('orderDialog');
   private readonly nameField = viewChild<ElementRef<HTMLInputElement>>('nameField');
   private readonly cancelDeleteButton = viewChild<ElementRef<HTMLButtonElement>>('cancelDeleteButton');
   private readonly addButton = viewChild.required<LensButton, ElementRef<HTMLElement>>('addButton', { read: ElementRef });
@@ -46,6 +47,11 @@ export class LifeBalance implements OnInit {
   readonly busy = signal(false);
   readonly error = signal('');
   readonly notice = signal('');
+  readonly orderDraft = signal<LifeDimension[]>([]);
+  readonly orderAnnouncement = signal('');
+  readonly orderChanged = computed(() =>
+    this.orderDraft().some(({ id }, index) => id !== this.dimensions()[index]?.id),
+  );
 
   readonly wheel = computed(() => {
     const dimensions = this.dimensions();
@@ -79,6 +85,64 @@ export class LifeBalance implements OnInit {
       },
       error: () => this.loadState.set('error'),
     });
+  }
+
+  openReorder(): void {
+    this.orderDraft.set(this.dimensions());
+    this.orderAnnouncement.set('');
+    this.error.set('');
+    this.notice.set('');
+    this.orderDialog().nativeElement.showModal();
+  }
+
+  moveDimension(index: number, step: -1 | 1, event: Event): void {
+    const draft = this.orderDraft();
+    const destination = index + step;
+    if (this.busy() || destination < 0 || destination >= draft.length) return;
+
+    const moved = draft[index];
+    const reordered = [...draft];
+    reordered[index] = reordered[destination];
+    reordered[destination] = moved;
+    this.orderDraft.set(reordered);
+    this.orderAnnouncement.set(`${moved.name} moved to position ${destination + 1}.`);
+
+    const button = event.currentTarget as HTMLButtonElement;
+    afterNextRender(() => {
+      const next = button.disabled ? button.parentElement?.querySelector<HTMLButtonElement>('button:not(:disabled)') : button;
+      next?.focus();
+    }, { injector: this.injector });
+  }
+
+  saveOrder(): void {
+    if (this.busy() || !this.orderChanged()) return;
+    this.busy.set(true);
+    this.error.set('');
+    this.api.reorderLifeDimensions(this.orderDraft().map(({ id }) => id)).pipe(
+      timeout(10_000), takeUntilDestroyed(this.destroyRef), finalize(() => this.busy.set(false)),
+    ).subscribe({
+      next: ({ dimensions }) => {
+        this.dimensions.set(dimensions);
+        this.notice.set('Dimension order saved.');
+        this.orderDialog().nativeElement.close();
+      },
+      error: (error) => {
+        if (error?.status === 409 && Array.isArray(error.error?.dimensions)) {
+          const dimensions: LifeDimension[] = error.error.dimensions;
+          const desiredOrder = new Map(this.orderDraft().map(({ id }, index) => [id, index]));
+          const appendAt = desiredOrder.size;
+          this.dimensions.set(dimensions);
+          this.orderDraft.set([...dimensions].sort((a, b) =>
+            (desiredOrder.get(a.id) ?? appendAt) - (desiredOrder.get(b.id) ?? appendAt),
+          ));
+        }
+        this.error.set(error?.error?.message ?? 'Could not save the dimension order. Try again.');
+      },
+    });
+  }
+
+  closeReorder(): void {
+    if (!this.busy()) this.orderDialog().nativeElement.close();
   }
 
   openEditor(dimension: LifeDimension | null = null): void {

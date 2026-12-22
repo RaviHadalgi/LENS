@@ -34,7 +34,12 @@
   margin-top: 22px;
 }
 
-.dimension-sections h2 {
+.dimension-sections-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
   margin-bottom: 3px;
 }
 
@@ -270,6 +275,69 @@
 
 .dimension-dialog::backdrop {
   background: #17202a66;
+}
+
+.order-dialog {
+  width: min(520px, calc(100% - 32px));
+}
+
+.order-list {
+  display: grid;
+  max-height: min(50vh, 360px);
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #e1e5ea;
+  border-radius: 9px;
+  list-style: none;
+}
+
+.order-list li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+}
+
+.order-list li + li {
+  border-top: 1px solid #e1e5ea;
+}
+
+.order-position {
+  color: #596577;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.order-name {
+  color: #343e4e;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.order-moves {
+  display: flex;
+  gap: 4px;
+}
+
+.order-moves button {
+  width: 32px;
+  height: 32px;
+  border: 1px solid #e1e5ea;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.order-moves button:hover:not(:disabled) {
+  background: #f0f2f8;
+}
+
+.order-moves button:disabled {
+  color: #8a95a6;
+  opacity: 0.55;
+  cursor: default;
 }
 
 .dialog-content {

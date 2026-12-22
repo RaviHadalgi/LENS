@@ -9,9 +9,27 @@ const dimensionInput = z.object({
   color: z.string().regex(/^#[0-9a-f]{6}$/i, "Choose a valid color."),
 });
 const dimensionId = z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(z.number().int());
+const dimensionOrder = z.object({ ids: z.array(z.number().int().positive()) });
 
 export function listLifeDimensions(_req: Request, res: Response): void {
   res.json({ dimensions: store.list() });
+}
+
+export function reorderLifeDimensions(req: Request, res: Response): void {
+  const input = dimensionOrder.safeParse(req.body);
+  if (!input.success) {
+    res.status(400).json({ message: "Provide the dimension IDs in priority order." });
+    return;
+  }
+  const { dimensions, applied } = store.reorder(input.data.ids);
+  if (!applied) {
+    res.status(409).json({
+      message: "The order needs every current dimension exactly once. Review the list and try again.",
+      dimensions,
+    });
+    return;
+  }
+  res.json({ dimensions });
 }
 
 export function createLifeDimension(req: Request, res: Response): void {

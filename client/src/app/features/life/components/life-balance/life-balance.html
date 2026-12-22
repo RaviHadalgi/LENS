@@ -64,7 +64,12 @@
 
 @if (loadState() === 'ready' && dimensions().length) {
   <section class="dimension-sections" aria-labelledby="life-dimensions-title">
-    <h2 id="life-dimensions-title">Life dimensions</h2>
+    <header class="dimension-sections-header">
+      <h2 id="life-dimensions-title">Life dimensions</h2>
+      @if (dimensions().length > 1) {
+        <app-lens-button variant="secondary" size="small" (click)="openReorder()">Reorder</app-lens-button>
+      }
+    </header>
     @for (dimension of dimensions(); track dimension.id) {
       <details class="dimension-section" name="life-dimensions" [id]="'life-dimension-' + dimension.id">
         <summary>
@@ -84,6 +89,37 @@
     }
   </section>
 }
+
+<dialog #orderDialog class="dimension-dialog order-dialog" aria-labelledby="order-dialog-title" (cancel)="cancelDialog($event)">
+  <div class="dialog-content">
+    <div>
+      <h2 id="order-dialog-title">Reorder dimensions</h2>
+      <p>Move your highest priorities to the top.</p>
+    </div>
+    <ol class="order-list" role="list" aria-label="Dimension priority order">
+      @for (dimension of orderDraft(); track dimension.id) {
+        <li>
+          <span class="order-position" aria-hidden="true">{{ $index + 1 }}</span>
+          <span class="order-name">{{ dimension.name }}</span>
+          <div class="order-moves">
+            <button type="button" [attr.aria-label]="'Move ' + dimension.name + ' up'"
+              [disabled]="$first || busy()" (click)="moveDimension($index, -1, $event)">↑</button>
+            <button type="button" [attr.aria-label]="'Move ' + dimension.name + ' down'"
+              [disabled]="$last || busy()" (click)="moveDimension($index, 1, $event)">↓</button>
+          </div>
+        </li>
+      }
+    </ol>
+    <span class="sr-only" role="status">{{ orderAnnouncement() }}</span>
+    @if (error()) {
+      <p class="dialog-error" role="alert">{{ error() }}</p>
+    }
+    <div class="dialog-actions">
+      <app-lens-button variant="secondary" [disabled]="busy()" (click)="closeReorder()">Cancel</app-lens-button>
+      <app-lens-button [disabled]="!orderChanged()" [loading]="busy()" (click)="saveOrder()">Save order</app-lens-button>
+    </div>
+  </div>
+</dialog>
 
 <dialog #dialog class="dimension-dialog" aria-labelledby="dimension-dialog-title" (cancel)="cancelDialog($event)">
   @if (confirmingDelete()) {

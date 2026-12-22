@@ -5,6 +5,7 @@ import {
   createLifeDimension,
   deleteLifeDimension,
   listLifeDimensions,
+  reorderLifeDimensions,
   updateLifeDimension,
 } from "../controllers/life-dimension.controller";
 
@@ -14,6 +15,7 @@ router.get("/topics", listLifeQuizAnalyses);
 router.get("/topics/:sourceKey/:videoId", getLifeQuizAnalysis);
 router.get("/dimensions", listLifeDimensions);
 router.post("/dimensions", json(), createLifeDimension);
+router.put("/dimensions/order", json(), reorderLifeDimensions);
 router.put("/dimensions/:dimensionId", json(), updateLifeDimension);
 router.delete("/dimensions/:dimensionId", deleteLifeDimension);
 

@@ -32,15 +32,15 @@ export class LifeDimensionStore {
 
   list(): LifeDimension[] {
     return this.database().prepare(
-      `SELECT ${columns} FROM life_dimensions ORDER BY id`,
+      `SELECT ${columns} FROM life_dimensions ORDER BY position, id`,
     ).all() as unknown as LifeDimension[];
   }
 
   create(dimension: LifeDimensionInput, requestId: string): LifeDimension {
     const now = new Date().toISOString();
     return this.database().prepare(
-      `INSERT INTO life_dimensions (name, color, created_at, updated_at, request_id)
-       VALUES (?, ?, ?, ?, ?)
+      `INSERT INTO life_dimensions (name, color, created_at, updated_at, request_id, position)
+       VALUES (?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM life_dimensions))
        ON CONFLICT(request_id) DO UPDATE SET request_id = excluded.request_id
        RETURNING ${columns}`,
     ).get(dimension.name, dimension.color, now, now, requestId) as unknown as LifeDimension;
@@ -56,6 +56,28 @@ export class LifeDimensionStore {
 
   delete(id: number): boolean {
     return this.database().prepare("DELETE FROM life_dimensions WHERE id = ?").run(id).changes === 1;
+  }
+
+  reorder(ids: readonly number[]): { dimensions: LifeDimension[]; applied: boolean } {
+    const db = this.database();
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const current = this.list();
+      const requested = new Set(ids);
+      if (requested.size !== ids.length || ids.length !== current.length ||
+          current.some(({ id }) => !requested.has(id))) {
+        db.exec("COMMIT");
+        return { dimensions: current, applied: false };
+      }
+      const update = db.prepare("UPDATE life_dimensions SET position = ? WHERE id = ?");
+      ids.forEach((id, index) => update.run(index + 1, id));
+      const dimensions = this.list();
+      db.exec("COMMIT");
+      return { dimensions, applied: true };
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
   }
 
   close(): void {
@@ -89,7 +111,13 @@ export class LifeDimensionStore {
         for (const [name, color] of starterDimensions) {
           insert.run(name, color, now, now);
         }
-        db.exec("PRAGMA user_version = 1");
+      }
+      if (version === 0 || version === 1) {
+        db.exec(`
+          ALTER TABLE life_dimensions ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+          UPDATE life_dimensions SET position = id;
+          PRAGMA user_version = 2;
+        `);
       }
       db.exec("COMMIT");
       this.db = db;

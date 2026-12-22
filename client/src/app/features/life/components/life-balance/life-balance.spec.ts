@@ -13,6 +13,7 @@ const personalGrowth: LifeDimension = {
 describe('LifeBalance', () => {
   const api = {
     listLifeDimensions: vi.fn(),
+    reorderLifeDimensions: vi.fn(),
     createLifeDimension: vi.fn(),
     updateLifeDimension: vi.fn(),
     deleteLifeDimension: vi.fn(),
@@ -20,6 +21,7 @@ describe('LifeBalance', () => {
   let fixture: ComponentFixture<LifeBalance>;
   let page: HTMLElement;
   let dialog: HTMLDialogElement;
+  let orderDialog: HTMLDialogElement;
 
   beforeEach(() => {
     vi.resetAllMocks();
@@ -31,11 +33,14 @@ describe('LifeBalance', () => {
     fixture = TestBed.createComponent(LifeBalance);
     fixture.detectChanges();
     page = fixture.nativeElement;
-    dialog = page.querySelector('dialog')!;
-    Object.assign(dialog, {
-      showModal: () => { dialog.open = true; },
-      close: () => { dialog.open = false; },
-    });
+    dialog = page.querySelector('dialog[aria-labelledby="dimension-dialog-title"]')!;
+    orderDialog = page.querySelector('dialog[aria-labelledby="order-dialog-title"]')!;
+    for (const modal of [dialog, orderDialog]) {
+      Object.assign(modal, {
+        showModal: () => { modal.open = true; },
+        close: () => { modal.open = false; },
+      });
+    }
   });
 
   function button(text: string, scope = page): HTMLButtonElement {
@@ -124,5 +129,65 @@ describe('LifeBalance', () => {
     fixture.detectChanges();
     expect(api.createLifeDimension.mock.calls[1]).toEqual(api.createLifeDimension.mock.calls[0]);
     expect(page.querySelector('[aria-label="Edit Music"]')).toBeTruthy();
+  });
+
+  it('updates the chart, legend, and accordion order only after saving', () => {
+    const health = { ...personalGrowth, id: 2, name: 'Physical health' };
+    api.listLifeDimensions.mockReturnValue(of({ dimensions: [personalGrowth, health] }));
+    fixture.componentInstance.load();
+    fixture.detectChanges();
+    button('Reorder').click();
+    fixture.detectChanges();
+    const move = orderDialog.querySelector<HTMLButtonElement>('[aria-label="Move Physical health up"]')!;
+    move.click();
+    fixture.detectChanges();
+    expect(page.querySelector('.dimension-section')?.id).toBe('life-dimension-1');
+    button('Cancel', orderDialog).click();
+    fixture.detectChanges();
+    expect(api.reorderLifeDimensions).not.toHaveBeenCalled();
+
+    api.reorderLifeDimensions.mockReturnValue(of({ dimensions: [health, personalGrowth] }));
+    button('Reorder').click();
+    fixture.detectChanges();
+    expect(button('Save order', orderDialog).disabled).toBe(true);
+    orderDialog.querySelector<HTMLButtonElement>('[aria-label="Move Physical health up"]')!.click();
+    fixture.detectChanges();
+    button('Save order', orderDialog).click();
+    fixture.detectChanges();
+
+    expect(api.reorderLifeDimensions).toHaveBeenCalledExactlyOnceWith([2, 1]);
+    expect(orderDialog.open).toBe(false);
+    expect(page.querySelector('.dimension-section')?.id).toBe('life-dimension-2');
+    expect(page.querySelector('.dimensions .dimension-name')?.textContent).toBe('Physical health');
+    expect(fixture.componentInstance.wheel().entries.map(({ id }) => id)).toEqual([2, 1]);
+  });
+
+  it('keeps the draft priority for existing dimensions after a stale list response', () => {
+    const health = { ...personalGrowth, id: 2, name: 'Physical health' };
+    const family = { ...personalGrowth, id: 3, name: 'Family' };
+    const music = { ...personalGrowth, id: 4, name: 'Music' };
+    api.listLifeDimensions.mockReturnValue(of({ dimensions: [personalGrowth, health, family] }));
+    fixture.componentInstance.load();
+    api.reorderLifeDimensions.mockReturnValueOnce(
+      throwError(() => ({
+        status: 409,
+        error: { dimensions: [personalGrowth, health, music], message: 'Review the list and try again.' },
+      })),
+    ).mockReturnValueOnce(of({ dimensions: [health, personalGrowth, music] }));
+    fixture.detectChanges();
+    button('Reorder').click();
+    fixture.detectChanges();
+    orderDialog.querySelector<HTMLButtonElement>('[aria-label="Move Physical health up"]')!.click();
+    fixture.detectChanges();
+    button('Save order', orderDialog).click();
+    fixture.detectChanges();
+
+    expect(orderDialog.open).toBe(true);
+    expect(orderDialog.querySelector('[role="alert"]')?.textContent).toContain('Review the list');
+    expect(fixture.componentInstance.orderDraft().map(({ id }) => id)).toEqual([2, 1, 4]);
+    button('Save order', orderDialog).click();
+    fixture.detectChanges();
+    expect(api.reorderLifeDimensions.mock.calls).toEqual([[[2, 1, 3]], [[2, 1, 4]]]);
+    expect(fixture.componentInstance.dimensions().map(({ id }) => id)).toEqual([2, 1, 4]);
   });
 });

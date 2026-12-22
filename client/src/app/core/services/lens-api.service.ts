@@ -476,6 +476,10 @@ export class LensApiService {
     return this.http.get<{ dimensions: LifeDimension[] }>(`${this.baseUrl}/life/dimensions`);
   }
 
+  reorderLifeDimensions(ids: number[]): Observable<{ dimensions: LifeDimension[] }> {
+    return this.http.put<{ dimensions: LifeDimension[] }>(`${this.baseUrl}/life/dimensions/order`, { ids });
+  }
+
   createLifeDimension(
     dimension: LifeDimensionInput,
     requestId: string,
