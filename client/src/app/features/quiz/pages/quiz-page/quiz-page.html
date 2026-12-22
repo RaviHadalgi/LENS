@@ -21,6 +21,7 @@
           #sourceSelect
           id="quiz-source"
           class="lens-select"
+          [disabled]="savingScore()"
           (change)="selectSource(sourceSelect.value)"
         >
           <option value="" [selected]="!sourceKey()">Choose a source</option>
@@ -37,7 +38,7 @@
           #topicSelect
           id="quiz-topic"
           class="lens-select"
-          [disabled]="topicsLoading() || topics().length === 0"
+          [disabled]="topicsLoading() || topics().length === 0 || savingScore()"
           (change)="selectTopic(topicSelect.value)"
         >
           <option value="" [selected]="!topicId()">
@@ -86,18 +87,18 @@
             {{ current.questions.length }} questions · Transcript version {{ current.versionId }}
           </p>
         </div>
-        @if (!submitted()) {
+        @if (!completion()) {
           <span class="answered-count" role="status"
             >{{ answeredCount() }} / {{ current.questions.length }} answered</span
           >
         }
       </div>
 
-      @if (submitted()) {
+      @if (completion(); as score) {
         <div #result class="quiz-result" role="status" tabindex="-1">
           <div>
-            <strong>{{ correctCount() }} of {{ current.questions.length }} correct</strong>
-            <p>Check each answer against the original transcript excerpt below.</p>
+            <strong>{{ score.correctCount }} of {{ score.questionCount }} correct</strong>
+            <p>Score saved. Check each answer against the original transcript excerpt below.</p>
           </div>
           <app-lens-button variant="secondary" size="small" (click)="startQuiz()"
             >Retake quiz</app-lens-button
@@ -107,60 +108,76 @@
 
       <div class="quiz-questions">
         @for (question of current.questions; track $index; let index = $index) {
-          <fieldset class="quiz-question" [disabled]="submitted()">
+          @let graded = completion()?.questions?.[index];
+          <fieldset
+            class="quiz-question"
+            [disabled]="!!completion() || savingScore() || !!scoreError()"
+          >
             <legend>
               <span class="question-number">{{ index + 1 }}.</span>
               {{ question.prompt }}
             </legend>
             <div class="quiz-options">
-              @for (option of question.options; track option) {
+              @for (option of question.options; track option; let optionIndex = $index) {
                 <label
                   class="quiz-option"
-                  [class.correct]="submitted() && option === question.correctAnswer"
+                  [class.correct]="graded && option === graded.correctAnswer"
                   [class.incorrect]="
-                    submitted() && answers()[index] === option && option !== question.correctAnswer
+                    graded && answers()[index] === optionIndex && option !== graded.correctAnswer
                   "
                 >
                   <input
                     type="radio"
                     [name]="'quiz-question-' + index"
-                    [checked]="answers()[index] === option"
-                    (change)="selectAnswer(index, option)"
+                    [checked]="answers()[index] === optionIndex"
+                    (change)="selectAnswer(index, optionIndex)"
                   />
                   <span>{{ option }}</span>
                 </label>
               }
             </div>
-            @if (submitted()) {
+            @if (graded) {
               <div class="answer-evidence">
                 <p>
                   <strong>{{
-                    answers()[index] === question.correctAnswer ? 'Correct' : 'Correct answer'
+                    question.options[answers()[index]] === graded.correctAnswer
+                      ? 'Correct'
+                      : 'Correct answer'
                   }}</strong>
-                  @if (answers()[index] !== question.correctAnswer) {
-                    <span> {{ question.correctAnswer }}</span>
+                  @if (question.options[answers()[index]] !== graded.correctAnswer) {
+                    <span> {{ graded.correctAnswer }}</span>
                   }
                 </p>
-                <blockquote>{{ question.evidence.text }}</blockquote>
+                <blockquote>{{ graded.evidence.text }}</blockquote>
                 <a
-                  [href]="getStatementSourceUrl(current, question.evidence)"
+                  [href]="getStatementSourceUrl(current, graded.evidence)"
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  {{ formatStatementTimestamp(question.evidence) ?? 'Open source video' }} ↗
+                  {{ formatStatementTimestamp(graded.evidence) ?? 'Open source video' }} ↗
                 </a>
               </div>
             }
           </fieldset>
         }
       </div>
-      @if (!submitted()) {
+      @if (scoreError(); as error) {
+        <p class="quiz-state quiz-error" role="alert">{{ error.message }}</p>
+      }
+      @if (!completion()) {
         <div class="quiz-submit">
           <app-lens-button
             [disabled]="answeredCount() !== current.questions.length"
-            (click)="submitQuiz()"
+            [loading]="savingScore()"
+            (click)="scoreError()?.restart ? startQuiz() : submitQuiz()"
           >
-            Check answers
+            {{
+              scoreError()?.restart
+                ? 'Start a new quiz'
+                : scoreError()
+                  ? 'Retry saving score'
+                  : 'Check answers'
+            }}
           </app-lens-button>
         </div>
       }

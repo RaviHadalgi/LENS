@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -6,9 +7,11 @@ import type { VideoProcessingResult } from "./video-processing.service";
 
 import type {
   AskSuggestionSource,
+  QuizResult,
   QuizTopic,
   ReviewQueue,
   ReviewQueueVideo,
+  SourceQuiz,
   SourceProfile,
   SourceType,
   SourceStatement,
@@ -856,6 +859,88 @@ export class YouTubeSyncStore {
       .all(sourceKey) as QuizTopic[];
   }
 
+  async startQuizAttempt(quiz: SourceQuiz): Promise<string | null> {
+    const attemptId = randomUUID();
+    const result = this.database().prepare(
+      `INSERT INTO quiz_attempts (
+         id, source_key, video_id, version_id, topic_title, questions_json, question_count, started_at
+       )
+       SELECT ?, m.source_key, v.video_id, cv.id, v.title, ?, ?, ?
+       FROM youtube_videos v
+       JOIN content_versions cv ON cv.id = v.current_version_id AND cv.video_id = v.video_id
+       JOIN source_video_memberships m ON m.video_id = v.video_id
+       JOIN source_accounts s ON s.source_key = m.source_key
+       WHERE v.video_id = ? AND m.source_key = ? AND cv.id = ? AND v.status = 'processed'
+       LIMIT 1`,
+    ).run(
+      attemptId,
+      JSON.stringify(quiz.questions),
+      quiz.questions.length,
+      new Date().toISOString(),
+      quiz.topic.videoId,
+      quiz.sourceKey,
+      quiz.versionId,
+    );
+    return result.changes === 1 ? attemptId : null;
+  }
+
+  async completeQuizAttempt(
+    sourceKey: string,
+    videoId: string,
+    attemptId: string,
+    selectedOptions: number[],
+  ): Promise<{ status: "saved"; result: QuizResult } | { status: "not-found" } | { status: "invalid" }> {
+    interface SavedAttempt {
+      questionsJson: string;
+      answersJson: string | null;
+      correctCount: number | null;
+      completedAt: string | null;
+    }
+
+    const db = this.database();
+    const findAttempt = db.prepare(
+      `SELECT questions_json AS questionsJson, selected_options_json AS answersJson,
+              correct_count AS correctCount, completed_at AS completedAt
+       FROM quiz_attempts WHERE id = ? AND source_key = ? AND video_id = ?`,
+    );
+    let attempt = findAttempt.get(attemptId, sourceKey, videoId) as SavedAttempt | undefined;
+    if (!attempt) return { status: "not-found" };
+
+    const questions = JSON.parse(attempt.questionsJson) as SourceQuiz["questions"];
+    if (attempt.completedAt === null) {
+      const valid = selectedOptions.length === questions.length && questions.every(
+        (question, index) => Number.isInteger(selectedOptions[index]) &&
+          selectedOptions[index] >= 0 && selectedOptions[index] < question.options.length,
+      );
+      if (!valid) return { status: "invalid" };
+
+      const correctCount = questions.filter(
+        (question, index) => question.options[selectedOptions[index]] === question.correctAnswer,
+      ).length;
+      db.prepare(
+        `UPDATE quiz_attempts SET selected_options_json = ?, correct_count = ?, completed_at = ?
+         WHERE id = ? AND completed_at IS NULL`,
+      ).run(JSON.stringify(selectedOptions), correctCount, new Date().toISOString(), attemptId);
+
+      attempt = findAttempt.get(attemptId, sourceKey, videoId) as SavedAttempt | undefined;
+    }
+
+    if (!attempt || attempt.completedAt === null || attempt.correctCount === null || attempt.answersJson === null) {
+      return { status: "not-found" };
+    }
+    return {
+      status: "saved",
+      result: {
+        attemptId,
+        correctCount: attempt.correctCount,
+        questionCount: questions.length,
+        completedAt: attempt.completedAt,
+        selectedOptions: JSON.parse(attempt.answersJson) as number[],
+        questions,
+      },
+    };
+  }
+
   async listReviewQueue(): Promise<ReviewQueue> {
     const db = this.database();
     const sources = db.prepare(
@@ -1070,6 +1155,7 @@ export class YouTubeSyncStore {
 
     this.db.exec(`
       PRAGMA journal_mode = WAL;
+      PRAGMA foreign_keys = ON;
 
       CREATE TABLE IF NOT EXISTS source_accounts (
         source_key TEXT PRIMARY KEY,
@@ -1131,6 +1217,27 @@ export class YouTubeSyncStore {
         status TEXT NOT NULL,
         UNIQUE(video_id, content_hash)
       );
+      CREATE TABLE IF NOT EXISTS quiz_attempts (
+        id TEXT PRIMARY KEY NOT NULL,
+        source_key TEXT NOT NULL REFERENCES source_accounts(source_key) ON DELETE CASCADE,
+        video_id TEXT NOT NULL REFERENCES youtube_videos(video_id) ON DELETE CASCADE,
+        version_id INTEGER NOT NULL REFERENCES content_versions(id) ON DELETE CASCADE,
+        topic_title TEXT,
+        questions_json TEXT NOT NULL,
+        question_count INTEGER NOT NULL CHECK(question_count BETWEEN 2 AND 5),
+        started_at TEXT NOT NULL,
+        selected_options_json TEXT,
+        correct_count INTEGER CHECK(correct_count BETWEEN 0 AND question_count),
+        completed_at TEXT,
+        CHECK (
+          (completed_at IS NULL AND selected_options_json IS NULL AND correct_count IS NULL) OR
+          (completed_at IS NOT NULL AND selected_options_json IS NOT NULL AND correct_count IS NOT NULL)
+        )
+      );
+      CREATE INDEX IF NOT EXISTS idx_quiz_attempts_source_history
+        ON quiz_attempts(source_key, completed_at);
+      CREATE INDEX IF NOT EXISTS idx_quiz_attempts_video ON quiz_attempts(video_id);
+      CREATE INDEX IF NOT EXISTS idx_quiz_attempts_version ON quiz_attempts(version_id);
       CREATE UNIQUE INDEX IF NOT EXISTS idx_video_processing_active
         ON video_processing_attempts(video_id) WHERE status = 'processing';
       CREATE INDEX IF NOT EXISTS idx_video_processing_history

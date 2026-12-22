@@ -3,6 +3,8 @@ import { z } from "zod";
 
 import type {
   AnalyzeSourceRequest,
+  QuizAttempt,
+  SourceQuiz,
   YouTubeRecentVideo,
 } from "../models/source.model";
 import { SourceService } from "../services/source.service";
@@ -37,6 +39,9 @@ const sourceImportSchema = z.object({
   url: z.string().trim().min(1).max(2_000),
   backfill: z.enum(["recent", "all"]).optional(),
   profile: sourceProfileSchema.optional(),
+});
+const quizSubmissionSchema = z.object({
+  selectedOptions: z.array(z.number().int().nonnegative()).min(2).max(5),
 });
 
 export async function listSources(_req: Request, res: Response): Promise<void> {
@@ -259,35 +264,88 @@ export async function listQuizTopics(req: Request, res: Response): Promise<void>
 }
 
 export async function getSourceQuiz(req: Request, res: Response): Promise<void> {
+  const quiz = await loadSourceQuiz(req, res);
+  if (quiz) res.json(quiz);
+}
+
+export async function startSourceQuizAttempt(req: Request, res: Response): Promise<void> {
+  const quiz = await loadSourceQuiz(req, res);
+  if (!quiz) return;
+
+  const attemptId = await youtubeSyncStore.startQuizAttempt(quiz);
+  if (!attemptId) {
+    res.status(409).json({ message: "The approved transcript changed. Start the quiz again." });
+    return;
+  }
+
+  const { questions, ...details } = quiz;
+  const attempt: QuizAttempt = {
+    ...details,
+    attemptId,
+    questions: questions.map(({ prompt, options }) => ({ prompt, options })),
+  };
+  res.status(201).json(attempt);
+}
+
+export async function completeSourceQuizAttempt(req: Request, res: Response): Promise<void> {
+  const { sourceKey, videoId, attemptId } = req.params;
+  if (
+    typeof sourceKey !== "string" || typeof videoId !== "string" ||
+    typeof attemptId !== "string" || !sourceKey || !videoId || !attemptId
+  ) {
+    res.status(400).json({ message: "A source, topic, and quiz attempt are required." });
+    return;
+  }
+
+  const submission = quizSubmissionSchema.safeParse(req.body);
+  if (!submission.success) {
+    res.status(400).json({ message: "Select one answer for each quiz question." });
+    return;
+  }
+  const completed = await youtubeSyncStore.completeQuizAttempt(
+    sourceKey, videoId, attemptId, submission.data.selectedOptions,
+  );
+  if (completed.status === "not-found") {
+    res.status(404).json({ message: "This quiz attempt is no longer available. Start a new quiz." });
+    return;
+  }
+  if (completed.status === "invalid") {
+    res.status(400).json({ message: "Select a valid answer for each quiz question." });
+    return;
+  }
+  res.json(completed.result);
+}
+
+async function loadSourceQuiz(req: Request, res: Response): Promise<SourceQuiz | null> {
   const { sourceKey, videoId } = req.params;
   if (typeof sourceKey !== "string" || typeof videoId !== "string" || !sourceKey || !videoId) {
     res.status(400).json({ message: "A source key and topic are required." });
-    return;
+    return null;
   }
 
   const video = await findSavedSourceVideo(sourceKey, videoId);
   if (!video) {
     res.status(404).json({ message: "Topic not found for this source." });
-    return;
+    return null;
   }
   if (video.status !== "processed" || video.currentVersionId === null) {
     res.status(409).json({ message: "Approve the transcript in Sources or Review before starting a quiz." });
-    return;
+    return null;
   }
 
   const questions = buildSourceQuiz(video.sourceStatements);
   if (questions.length < 2) {
     res.status(422).json({ message: "This transcript needs more distinct passages to make a quiz. Choose another topic." });
-    return;
+    return null;
   }
 
-  res.json({
+  return {
     sourceKey,
     topic: { videoId, title: video.title, publishedAt: video.publishedAt },
     url: video.url,
     versionId: video.currentVersionId,
     questions,
-  });
+  };
 }
 
 async function findSavedSourceVideo(sourceKey: string, videoId: string) {

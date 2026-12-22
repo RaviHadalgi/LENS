@@ -633,8 +633,8 @@
       <div class="delete-source-warning">
         <strong>{{ sourcePendingDeletion.name }}</strong>
         <p>
-          Videos and transcripts also saved in another source stay in your library. Data saved only
-          here is deleted permanently.
+          Videos and transcripts also saved in another source stay in your library. Quiz scores
+          for this source and data saved only here are deleted permanently.
         </p>
       </div>
 
@@ -667,7 +667,7 @@
   <app-lens-modal
     [open]="videoPendingTranscriptDeletion !== null"
     title="Delete saved transcript?"
-    description="This permanently removes every saved transcript version and its processing history."
+    description="This permanently removes every saved transcript version, its processing history, and its quiz scores."
     [closeOnBackdrop]="!deletingTranscript"
     (closed)="cancelDeleteTranscript()"
   >

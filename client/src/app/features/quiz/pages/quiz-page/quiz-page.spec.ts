@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   LensApiService,
+  type QuizAttempt,
+  type QuizResult,
   type QuizTopic,
   type SourceQuiz,
 } from '../../../../core/services/lens-api.service';
@@ -54,10 +56,29 @@ const quiz: SourceQuiz = {
   ],
 };
 
+const attempt: QuizAttempt = {
+  ...quiz,
+  attemptId: 'first-attempt',
+  questions: quiz.questions.map(({ prompt, options }) => ({ prompt, options })),
+};
+const result: QuizResult = {
+  attemptId: attempt.attemptId,
+  correctCount: 1,
+  questionCount: 2,
+  completedAt: '2026-12-21T16:16:00.000Z',
+  selectedOptions: [0, 0],
+  questions: quiz.questions,
+};
+
 describe('QuizPage', () => {
   let fixture: ComponentFixture<QuizPage>;
   let root: HTMLElement;
-  const api = { listSources: vi.fn(), listQuizTopics: vi.fn(), getSourceQuiz: vi.fn() };
+  const api = {
+    listSources: vi.fn(),
+    listQuizTopics: vi.fn(),
+    startQuizAttempt: vi.fn(),
+    completeQuizAttempt: vi.fn(),
+  };
 
   function choose(id: string, value: string): void {
     const control = root.querySelector<HTMLSelectElement>(`#${id}`)!;
@@ -97,27 +118,33 @@ describe('QuizPage', () => {
     fixture.detectChanges();
   });
 
-  it('loads the chosen source and topic, scores the answers, and reveals cited excerpts after submission', () => {
+  it('saves the quiz answers, displays the saved score, and starts a distinct retake', () => {
     api.listQuizTopics.mockReturnValue(of({ topics: [topic] }));
-    api.getSourceQuiz.mockReturnValue(of(quiz));
+    api.startQuizAttempt
+      .mockReturnValueOnce(of(attempt))
+      .mockReturnValueOnce(of({ ...attempt, attemptId: 'retake' }));
+    api.completeQuizAttempt.mockReturnValue(of(result));
     choose('quiz-source', 'cars');
     expect(api.listQuizTopics).toHaveBeenCalledWith('cars');
     choose('quiz-topic', 'battery');
     clickButton('Start quiz');
 
-    expect(api.getSourceQuiz).toHaveBeenCalledWith('cars', 'battery');
+    expect(api.startQuizAttempt).toHaveBeenCalledWith('cars', 'battery');
     expect(root.querySelectorAll('fieldset')).toHaveLength(2);
     expect(root.querySelector('.quiz-option span')?.textContent).toBe(quiz.questions[0].options[0]);
     expect(root.querySelector('.answer-evidence')).toBeNull();
     clickButton('Check answers');
     expect(root.querySelector('.quiz-result')).toBeNull();
+    expect(api.completeQuizAttempt).not.toHaveBeenCalled();
 
     const questions = root.querySelectorAll<HTMLFieldSetElement>('fieldset');
     questions[0].querySelector('input')!.click();
     questions[1].querySelector('input')!.click();
     fixture.detectChanges();
     clickButton('Check answers');
+    expect(api.completeQuizAttempt).toHaveBeenCalledWith(attempt, [0, 0]);
     expect(root.querySelector('.quiz-result')?.textContent).toContain('1 of 2 correct');
+    expect(root.querySelector('.quiz-result')?.textContent).toContain('Score saved.');
     expect(root.querySelectorAll('.answer-evidence')).toHaveLength(2);
     expect(root.querySelector('.answer-evidence blockquote')?.textContent).toBe(
       quiz.questions[0].evidence.text,
@@ -128,20 +155,46 @@ describe('QuizPage', () => {
     clickButton('Retake quiz');
     expect(root.querySelector('.quiz-result')).toBeNull();
     expect(root.querySelector('.answered-count')?.textContent).toContain('0 / 2 answered');
+    expect(fixture.componentInstance.quiz()?.attemptId).toBe('retake');
+  });
+
+  it('keeps the same attempt and answers when retrying an unconfirmed score', () => {
+    api.listQuizTopics.mockReturnValue(of({ topics: [topic] }));
+    api.startQuizAttempt.mockReturnValue(of(attempt));
+    api.completeQuizAttempt
+      .mockReturnValueOnce(throwError(() => new Error('Connection closed')))
+      .mockReturnValueOnce(of(result));
+    choose('quiz-source', 'cars');
+    choose('quiz-topic', 'battery');
+    clickButton('Start quiz');
+    for (const question of root.querySelectorAll('fieldset'))
+      question.querySelector('input')!.click();
+    fixture.detectChanges();
+    clickButton('Check answers');
+    expect(root.querySelector('.quiz-result')).toBeNull();
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('Could not confirm');
+
+    clickButton('Retry saving score');
+    expect(api.completeQuizAttempt.mock.calls).toEqual([
+      [attempt, [0, 0]],
+      [attempt, [0, 0]],
+    ]);
+    expect(api.startQuizAttempt).toHaveBeenCalledTimes(1);
+    expect(root.querySelector('.quiz-result')?.textContent).toContain('Score saved.');
   });
 
   it('clears topics and a late quiz when the selected source changes', () => {
-    const pending = new Subject<SourceQuiz>();
+    const pending = new Subject<QuizAttempt>();
     api.listQuizTopics
       .mockReturnValueOnce(of({ topics: [topic] }))
       .mockReturnValueOnce(of({ topics: [] }));
-    api.getSourceQuiz.mockReturnValue(pending);
+    api.startQuizAttempt.mockReturnValue(pending);
     choose('quiz-source', 'cars');
     choose('quiz-topic', 'battery');
     clickButton('Start quiz');
     choose('quiz-source', 'other');
 
-    pending.next(quiz);
+    pending.next(attempt);
     fixture.detectChanges();
     expect(root.querySelector('#quiz-title')).toBeNull();
     expect(root.textContent).toContain('This source has no approved transcript yet.');
@@ -150,30 +203,30 @@ describe('QuizPage', () => {
 
   it('preselects the source and processed video from a quiz link', async () => {
     api.listQuizTopics.mockReturnValue(of({ topics: [topic] }));
-    api.getSourceQuiz.mockReturnValue(of(quiz));
+    api.startQuizAttempt.mockReturnValue(of(attempt));
     const harness = await RouterTestingHarness.create('/quiz?source=cars&topic=battery');
     const page = harness.routeNativeElement!;
 
     expect(page.querySelector<HTMLSelectElement>('#quiz-source')?.value).toBe('cars');
     expect(page.querySelector<HTMLSelectElement>('#quiz-topic')?.value).toBe('battery');
-    expect(api.getSourceQuiz).not.toHaveBeenCalled();
+    expect(api.startQuizAttempt).not.toHaveBeenCalled();
     page.querySelector<HTMLButtonElement>('.quiz-setup button')!.click();
     harness.detectChanges();
-    expect(api.getSourceQuiz).toHaveBeenCalledWith('cars', 'battery');
+    expect(api.startQuizAttempt).toHaveBeenCalledWith('cars', 'battery');
     expect(page.querySelector('#quiz-title')?.textContent).toBe('Battery care');
 
     await harness.navigateByUrl('/quiz?source=cars&topic=skipped', QuizPage);
     expect(page.querySelector<HTMLSelectElement>('#quiz-topic')?.value).toBe('');
     expect(page.querySelector('[role="alert"]')?.textContent).toContain('no longer available');
     expect(page.querySelector<HTMLButtonElement>('.quiz-setup button')?.disabled).toBe(true);
-    expect(api.getSourceQuiz).toHaveBeenCalledTimes(1);
+    expect(api.startQuizAttempt).toHaveBeenCalledTimes(1);
   });
 
   it('shows a source-specific explanation when a transcript is too short', () => {
     api.listQuizTopics.mockReturnValue(of({ topics: [topic] }));
     const message =
       'This transcript needs more distinct passages to make a quiz. Choose another topic.';
-    api.getSourceQuiz.mockReturnValue(throwError(() => ({ error: { message } })));
+    api.startQuizAttempt.mockReturnValue(throwError(() => ({ error: { message } })));
     choose('quiz-source', 'cars');
     choose('quiz-topic', 'battery');
     clickButton('Start quiz');

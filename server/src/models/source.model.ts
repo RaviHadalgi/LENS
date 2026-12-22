@@ -187,3 +187,17 @@ export interface SourceQuiz {
     evidence: Pick<SourceStatement, "text" | "startSeconds" | "endSeconds">;
   }>;
 }
+
+export interface QuizAttempt extends Omit<SourceQuiz, "questions"> {
+  attemptId: string;
+  questions: Array<Pick<SourceQuiz["questions"][number], "prompt" | "options">>;
+}
+
+export interface QuizResult {
+  attemptId: string;
+  correctCount: number;
+  questionCount: number;
+  completedAt: string;
+  selectedOptions: number[];
+  questions: SourceQuiz["questions"];
+}

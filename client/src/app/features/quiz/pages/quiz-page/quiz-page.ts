@@ -16,9 +16,10 @@ import { catchError, finalize, map, of, Subject, switchMap, timeout } from 'rxjs
 
 import {
   LensApiService,
+  type QuizAttempt,
+  type QuizResult,
   type QuizTopic,
   type SourceAccount,
-  type SourceQuiz,
 } from '../../../../core/services/lens-api.service';
 import { LensButton } from '../../../../shared/components/lens-button/lens-button';
 import {
@@ -54,21 +55,16 @@ export class QuizPage implements OnInit {
   readonly linkError = signal('');
   readonly quizLoading = signal(false);
   readonly quizError = signal('');
-  readonly quiz = signal<SourceQuiz | null>(null);
-  readonly answers = signal<Record<number, string>>({});
-  readonly submitted = signal(false);
+  readonly quiz = signal<QuizAttempt | null>(null);
+  readonly answers = signal<Record<number, number>>({});
+  readonly completion = signal<QuizResult | null>(null);
+  readonly savingScore = signal(false);
+  readonly scoreError = signal<{ message: string; restart: boolean } | null>(null);
 
   readonly getVideoTitle = getVideoTitle;
   readonly formatStatementTimestamp = formatStatementTimestamp;
   readonly getStatementSourceUrl = getStatementSourceUrl;
   readonly answeredCount = computed(() => Object.keys(this.answers()).length);
-  readonly correctCount = computed(() => {
-    const answers = this.answers();
-    return (
-      this.quiz()?.questions.filter((question, index) => answers[index] === question.correctAnswer)
-        .length ?? 0
-    );
-  });
 
   ngOnInit(): void {
     this.topicRequests
@@ -98,7 +94,9 @@ export class QuizPage implements OnInit {
           if (topics.some((topic) => topic.videoId === preferredTopic)) {
             this.selectTopic(preferredTopic);
           } else {
-            this.linkError.set('This video is no longer available for a quiz. Choose another approved topic.');
+            this.linkError.set(
+              'This video is no longer available for a quiz. Choose another approved topic.',
+            );
           }
         }
       });
@@ -107,7 +105,7 @@ export class QuizPage implements OnInit {
       .pipe(
         switchMap((selection) =>
           selection
-            ? this.api.getSourceQuiz(selection.sourceKey, selection.videoId).pipe(
+            ? this.api.startQuizAttempt(selection.sourceKey, selection.videoId).pipe(
                 timeout(10_000),
                 map((quiz) => ({ quiz, error: '' })),
                 catchError((error) =>
@@ -185,7 +183,7 @@ export class QuizPage implements OnInit {
   startQuiz(): void {
     const sourceKey = this.sourceKey();
     const videoId = this.topicId();
-    if (!sourceKey || !videoId || this.quizLoading()) return;
+    if (!sourceKey || !videoId || this.quizLoading() || this.savingScore()) return;
     this.resetAnswers();
     this.quiz.set(null);
     this.quizError.set('');
@@ -193,17 +191,50 @@ export class QuizPage implements OnInit {
     this.quizRequests.next({ sourceKey, videoId });
   }
 
-  selectAnswer(index: number, option: string): void {
-    if (!this.submitted()) {
+  selectAnswer(index: number, option: number): void {
+    if (!this.completion() && !this.savingScore() && !this.scoreError()) {
       this.answers.update((answers) => ({ ...answers, [index]: option }));
     }
   }
 
   submitQuiz(): void {
     const quiz = this.quiz();
-    if (!quiz || this.answeredCount() !== quiz.questions.length || this.submitted()) return;
-    this.submitted.set(true);
-    afterNextRender(() => this.result()?.nativeElement.focus(), { injector: this.injector });
+    if (
+      !quiz ||
+      this.answeredCount() !== quiz.questions.length ||
+      this.completion() ||
+      this.savingScore()
+    )
+      return;
+
+    const selectedOptions = quiz.questions.map((_, index) => this.answers()[index]);
+    this.savingScore.set(true);
+    this.scoreError.set(null);
+    this.api
+      .completeQuizAttempt(quiz, selectedOptions)
+      .pipe(
+        timeout(10_000),
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.savingScore.set(false)),
+      )
+      .subscribe({
+        next: (result) => {
+          if (this.quiz() !== quiz) return;
+          this.answers.set(
+            Object.fromEntries(result.selectedOptions.map((option, index) => [index, option])),
+          );
+          this.completion.set(result);
+          afterNextRender(() => this.result()?.nativeElement.focus(), { injector: this.injector });
+        },
+        error: (error) => {
+          if (this.quiz() !== quiz) return;
+          this.scoreError.set({
+            message:
+              error?.error?.message ?? 'Could not confirm that your score was saved. Try again.',
+            restart: error?.status === 404,
+          });
+        },
+      });
   }
 
   private applyQuizLink(params: ParamMap): void {
@@ -213,11 +244,12 @@ export class QuizPage implements OnInit {
       this.linkError.set('This saved source is no longer available.');
       return;
     }
-    this.selectSource(sourceKey, sourceKey ? params.get('topic') ?? '' : '');
+    this.selectSource(sourceKey, sourceKey ? (params.get('topic') ?? '') : '');
   }
 
   private resetAnswers(): void {
     this.answers.set({});
-    this.submitted.set(false);
+    this.completion.set(null);
+    this.scoreError.set(null);
   }
 }

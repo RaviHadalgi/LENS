@@ -225,6 +225,20 @@ export interface SourceQuiz {
   }>;
 }
 
+export interface QuizAttempt extends Omit<SourceQuiz, 'questions'> {
+  attemptId: string;
+  questions: Array<Pick<SourceQuiz['questions'][number], 'prompt' | 'options'>>;
+}
+
+export interface QuizResult {
+  attemptId: string;
+  correctCount: number;
+  questionCount: number;
+  completedAt: string;
+  selectedOptions: number[];
+  questions: SourceQuiz['questions'];
+}
+
 export interface ListSourceVideosResponse {
   sourceKey: string;
   videos: SourceVideo[];
@@ -368,9 +382,17 @@ export class LensApiService {
     );
   }
 
-  getSourceQuiz(sourceKey: string, videoId: string): Observable<SourceQuiz> {
-    return this.http.get<SourceQuiz>(
-      `${this.baseUrl}/sources/${encodeURIComponent(sourceKey)}/videos/${encodeURIComponent(videoId)}/quiz`,
+  startQuizAttempt(sourceKey: string, videoId: string): Observable<QuizAttempt> {
+    return this.http.post<QuizAttempt>(
+      `${this.baseUrl}/sources/${encodeURIComponent(sourceKey)}/videos/${encodeURIComponent(videoId)}/quiz-attempts`,
+      {},
+    );
+  }
+
+  completeQuizAttempt(attempt: QuizAttempt, selectedOptions: number[]): Observable<QuizResult> {
+    return this.http.put<QuizResult>(
+      `${this.baseUrl}/sources/${encodeURIComponent(attempt.sourceKey)}/videos/${encodeURIComponent(attempt.topic.videoId)}/quiz-attempts/${encodeURIComponent(attempt.attemptId)}`,
+      { selectedOptions },
     );
   }
 

@@ -1,6 +1,6 @@
 # LENS Client Requirements and Implementation Status
 
-Last reconciled: 21 December 2026
+Last reconciled: 22 December 2026
 
 This document reconciles the LENS product specification, technical architecture, development checkpoint, and implementation trackers with the client code that exists today. The shared Word documents describe intended behavior and earlier plans; the checked-in Angular application is the authority for current behavior.
 
@@ -80,6 +80,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | Review pending and skipped videos by source | **Implemented** | Review shows thumbnail cards on separate To review and Skipped tabs. Choose All sources or one saved source. Approve a transcript to remove its video from the queue, skip it to move it to Skipped, or restore it to To review. | Add review reasons, priority, and decision history. |
 | Central review queue | **Partial** | Review handles source video transcripts and uses their persisted workflow status. | Add creator identity, claims, conflicts, failures, and missing evidence where those workflows exist. |
 | Take a source-grounded quiz by topic | **Implemented** | Choose a saved source and a topic from its approved videos, or open Take quiz from a processed video’s Sources menu or the Review approval confirmation. The shortcut preselects the source and video. Answers show supporting transcript excerpts and time links when available. | Add optional quiz history and broader comprehension question formats. |
+| Save quiz scores for future topic analysis | **Implemented** | Check answers submits the selected choices to the server. Quiz shows the score and source evidence after the server saves the result. Retaking starts a separate attempt, and a failed save can be retried. | Show trends and missed concepts by topic in Life. |
 | Mark knowledge as already know, know/do, know/not consistently apply, new, irrelevant, disagree, explore, or remember | **Not implemented** | No user knowledge controls exist. | Add clear controls and bind them to a UserKnowledge API. |
 | Keep personal notes, goals, actions, and conclusions separate from source knowledge | **Not implemented** | No personal knowledge workflow exists. | Add separate creation, linking, browsing, and history interfaces. |
 | Allow correction of creator/source classification | **Partial** | The creator profile form is editable during source setup. | Persist changes, show evidence and source of each field, and expose later editing. |
@@ -139,8 +140,8 @@ The root route redirects to `/ask`, and unknown routes also redirect to `/ask`.
 
 1. Open Quiz in the sidebar and select a saved source, or use Take quiz in a processed video’s Sources menu or Review approval confirmation.
 2. Select a topic from the source’s videos with approved transcripts. Take quiz preselects the source and video. Skipped videos stay out of the topic list.
-3. Start the quiz and choose the statement or definition that answers each question. Check answers to see the score, correct choices, and transcript excerpts with source links.
-4. Retake the quiz or choose a different source or topic. Scores belong to the current attempt.
+3. Start the quiz and choose the statement or definition that answers each question. Check answers to save the score and see the correct choices and transcript excerpts.
+4. Retake the quiz to record another result for the topic. If a save fails, retry from the same attempt.
 
 ### Working Ask presentation
 
@@ -170,7 +171,8 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 - The transcript editor preserves plain text and accepts up to 200,000 characters. Previously split transcripts can be replaced by pasting the original text.
 - Current saved statements and basic context can be browsed, replaced as a complete transcript, or deleted. Individual statement/timestamp editing, rich provenance, attempt history, prior-version browsing, and version comparisons are not yet available. My Notes and Version History remain hidden.
 - Transcript summaries select excerpts from the available text in the browser. Very short transcripts can produce a single excerpt. The summary depends on caption quality and is available after a transcript has loaded.
-- A quiz covers one approved video transcript at a time. A link to an ineligible or removed video prompts the user to choose an available topic. Short or repetitive transcripts may have too few complete passages. Multiple-choice scores reflect the current attempt.
+- A quiz covers one approved video transcript at a time. A link to an ineligible or removed video prompts the user to choose an available topic. Short or repetitive transcripts may have too few complete passages. Quiz shows the current saved result. A history view and Life analytics are future work.
+- Removing a source deletes the quiz scores taken through it. Removing a transcript deletes scores linked to its versions. Both confirmations describe this behavior.
 - There is no claim/concept editor, ambiguity review, novelty/contradiction display, or confidence/verification workflow.
 - There is no user knowledge state, personal note, goal, action, conclusion, external research, or Life interface.
 - There are no background progress updates, notification center, offline/reconnect treatment, or scheduled monitoring controls.
@@ -187,9 +189,9 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 5. **Extend Review:** add source identity, failed content, uncertain claims, conflicts, and missing evidence alongside the transcript queues. Add decision reasons and review history.
 6. **Connect Ask to retrieval:** replace mock answers with real local queries, citations, timestamps, and retrieval explanations. Use transcript topics to enrich suggestions and retain the implemented persistent session flow.
 7. **Build Knowledge and Compare:** browse concepts/claims/themes, inspect relationships, compare sources, and show position changes over time.
-8. **Add user judgment:** implement the full knowledge-state vocabulary and separate notes, goals, actions, and conclusions. Extend Quiz with optional attempt history and more comprehension question formats.
+8. **Add user judgment:** implement the full knowledge-state vocabulary and separate notes, goals, actions, and conclusions. Extend Quiz with more comprehension question formats.
 9. **Build monitoring feedback:** background sync/processing progress, completion/failure notices, new-content summaries, and review counts.
-10. **Add Life carefully:** descriptive timelines and trends with provenance labels, user correction, and no universal score.
+10. **Add Life carefully:** show quiz progress by source and topic, with transcript versions and question-level evidence. Keep other timelines descriptive and include provenance and user correction.
 11. **Complete Settings and ownership:** environment/server configuration, export, full-account deletion, backup/restore, optional Drive connection, secret handling, provider choice, and cost controls. Keep source deletion synchronized with future source-owned entities.
 12. **Harden the experience:** accessibility, keyboard navigation, responsive QA, offline/reconnect behavior, filtering, and large-library performance.
 
@@ -197,9 +199,9 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 
 At this reconciliation point:
 
-- The client test suite passes: **65 tests**, including the Sources quiz link after successful processing, the Review approval link, and preselection of a valid topic with recovery from a stale link.
+- The client test suite passes: **66 tests**, including displaying the saved score, scoring feedback, separate retakes, retries with the original selections, and quiz shortcuts.
 - The Angular production build passes.
-- The production bundle is approximately **457.06 kB raw** and **116.05 kB estimated transfer**. Quiz loads in a separate **14.04 kB raw** route bundle.
+- The production bundle is approximately **457.35 kB raw** and **115.97 kB estimated transfer**. Quiz loads in a separate **14.98 kB raw** route bundle.
 - The local browser followed Take quiz from the processed video’s Sources menu, verified both preselected fields, and started the five-question quiz.
 - The local browser opened Quiz from the sidebar, displayed six topics for the selected source, and completed a five-question quiz with a score and five transcript excerpts.
 - Retesting the reported “Feelings are temporary” question in the browser showed three standalone recommendations and preserved the cited feedback after submission.
@@ -239,6 +241,7 @@ At this reconciliation point:
 | 21 December 2026 | Added Quiz to the sidebar with source and topic selection, multiple-choice questions, a score, and answer evidence drawn from the approved transcript. | Each attempt covers one video transcript. Scores are local to the current attempt. | All 64 client tests, the production build, and a full local browser quiz passed. |
 | 21 December 2026 | Replaced fill-in-the-blank choices with standalone statements and descriptions so users can choose by meaning. | Short transcripts may have fewer suitable choices. | All 64 client tests, the production build, and the reported question’s browser check passed. |
 | 21 December 2026 | Added Take quiz to the Sources menu for processed videos and the Review approval confirmation. Quiz preselects the linked source and video. | The video must still have an approved transcript. Start quiz begins the selected attempt. | All 65 client tests and the production build passed. The local browser followed the Sources shortcut and started the correct quiz. |
+| 22 December 2026 | Check answers now saves the attempt through the server and shows the persisted score. Retakes start a separate attempt, and removal warnings cover affected quiz scores. | Quiz shows the current result. Topic history and Life analytics remain future work. | All 66 client tests and the production build passed. |
 
 ## Source documents reconciled
 

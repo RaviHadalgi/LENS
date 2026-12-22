@@ -2,6 +2,7 @@ import { json, Router } from "express";
 
 import {
   analyzeSource,
+  completeSourceQuizAttempt,
   deleteSource,
   deleteSourceVideoTranscript,
   getSavedSource,
@@ -13,6 +14,7 @@ import {
   listSources,
   listSourceVideos,
   processSourceVideo,
+  startSourceQuizAttempt,
   syncSavedSource,
   syncYouTubeChannel,
   updateSavedSourceProfile,
@@ -42,6 +44,8 @@ router.get("/:sourceKey/quiz-topics", listQuizTopics);
 router.get("/:sourceKey/videos", listSourceVideos);
 router.get("/:sourceKey/videos/:videoId", getSourceVideo);
 router.get("/:sourceKey/videos/:videoId/quiz", getSourceQuiz);
+router.post("/:sourceKey/videos/:videoId/quiz-attempts", startSourceQuizAttempt);
+router.put("/:sourceKey/videos/:videoId/quiz-attempts/:attemptId", completeSourceQuizAttempt);
 router.delete(
   "/:sourceKey/videos/:videoId/transcript",
   deleteSourceVideoTranscript,

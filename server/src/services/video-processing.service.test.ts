@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { DatabaseSync } from "node:sqlite";
+import type { SourceQuiz } from "../models/source.model";
 import { YouTubeSyncStore } from "./youtube-sync.store";
 import { buildSourceQuiz } from "./source-quiz.service";
 import {
@@ -333,4 +334,80 @@ test("quiz topics are limited to approved and unskipped videos linked to the sel
   await store.transitionVideoStatus("video-a", "source-b", "skipped");
   assert.deepEqual(await store.listQuizTopics("source-a"), []);
   assert.deepEqual(await store.listQuizTopics("source-b"), []);
+});
+
+test("quiz scores survive reopening, retry safely, and follow source and transcript deletion", async t => {
+  const { store, path } = await fixture(t);
+  const [original] = await store.listSourceVideos("source-a");
+  for (const sourceKey of ["source-a", "source-b"]) {
+    await store.upsertSourceAccount({
+      sourceKey, platform: "youtube", sourceType: "channel", externalId: sourceKey,
+      url: original.url, status: "active", handle: null, lastCheckedAt: null, lastSuccessfulSyncAt: null,
+    });
+  }
+  await store.saveSourceVideo("source-b", {
+    videoId: original.videoId, title: original.title, url: original.url, publishedAt: null,
+  });
+  const processor = new VideoProcessingService(store, { async process() { return result; } });
+  assert.equal((await processor.process("video-a", "source-a")).status, "processed");
+  const [video] = await store.listSourceVideos("source-a");
+  assert.ok(video.currentVersionId);
+  const quiz: SourceQuiz = {
+    sourceKey: "source-a",
+    topic: { videoId: video.videoId, title: video.title, publishedAt: video.publishedAt },
+    url: video.url,
+    versionId: video.currentVersionId,
+    questions: [
+      {
+        prompt: "First question", options: ["First choice", "Second choice"],
+        correctAnswer: "First choice", evidence: result.claims[0],
+      },
+      {
+        prompt: "Second question", options: ["First choice", "Second choice"],
+        correctAnswer: "Second choice", evidence: result.claims[0],
+      },
+    ],
+  };
+  assert.equal(await store.startQuizAttempt({ ...quiz, versionId: quiz.versionId + 100 }), null);
+  const attempt = await store.startQuizAttempt(quiz);
+  const retake = await store.startQuizAttempt(quiz);
+  const linked = await store.startQuizAttempt({ ...quiz, sourceKey: "source-b" });
+  assert.ok(attempt && retake && linked);
+  assert.notEqual(attempt, retake);
+  assert.equal((await store.completeQuizAttempt("source-b", "video-a", attempt, [0, 1])).status, "not-found");
+  assert.equal((await store.completeQuizAttempt("source-a", "video-a", attempt, [0, 2])).status, "invalid");
+  assert.equal((await store.completeQuizAttempt("source-a", "video-a", attempt, [0])).status, "invalid");
+
+  await store.close();
+  const first = await store.completeQuizAttempt("source-a", "video-a", attempt, [0, 0]);
+  assert.equal(first.status, "saved");
+  assert.equal(first.result.correctCount, 1);
+  assert.equal(first.result.questionCount, 2);
+  assert.equal((await store.completeQuizAttempt("source-a", "video-a", retake, [0, 1])).status, "saved");
+  const linkedScore = await store.completeQuizAttempt("source-b", "video-a", linked, [1, 0]);
+  assert.equal(linkedScore.status, "saved");
+  assert.equal(linkedScore.result.correctCount, 0);
+
+  const editor = new VideoProcessingService(store, {
+    async process() { return { ...result, contentHash: "edited-transcript" }; },
+  });
+  const edited = await editor.process("video-a", "source-a");
+  assert.equal(edited.status, "processed");
+  assert.notEqual(edited.versionId, quiz.versionId);
+
+  await store.close();
+  assert.deepEqual(await store.completeQuizAttempt("source-a", "video-a", attempt, [0, 1]), first);
+  const reader = new DatabaseSync(path, { readOnly: true });
+  t.after(() => reader.close());
+  assert.deepEqual(
+    reader.prepare(`SELECT correct_count, version_id, topic_title
+      FROM quiz_attempts WHERE source_key = ? AND completed_at IS NOT NULL ORDER BY correct_count`)
+      .all("source-a").map((row) => [row.correct_count, row.version_id, row.topic_title]),
+    [[1, quiz.versionId, video.title], [2, quiz.versionId, video.title]],
+  );
+  assert.ok(await store.deleteSource("source-a"));
+  assert.equal((await store.completeQuizAttempt("source-a", "video-a", attempt, [0, 0])).status, "not-found");
+  assert.deepEqual(await store.completeQuizAttempt("source-b", "video-a", linked, [0, 1]), linkedScore);
+  assert.ok(await store.deleteVideoTranscript("video-a", "source-b"));
+  assert.equal((await store.completeQuizAttempt("source-b", "video-a", linked, [0, 1])).status, "not-found");
 });
