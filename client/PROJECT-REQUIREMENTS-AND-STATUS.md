@@ -25,7 +25,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | Requirement from the shared documents | Status | Current client behavior | Remaining work |
 | --- | --- | --- | --- |
 | Calm, non-technical interface around Listen, Extract, Navigate, and Synthesize | **Partial** | A consistent application shell, sidebar, top bar, cards, badges, buttons, fields, and modal patterns are present. Technical ingestion details are mostly hidden. | Complete the core product pages and replace placeholder content with real knowledge workflows. |
-| Main areas: Ask, Sources, Knowledge, Review, Compare, Quiz, Life, Tracker, and Settings | **Partial** | Ask, Sources, Review, Quiz, Life, and Tracker have working sidebar routes. The sidebar shows the broader information architecture. | Implement Knowledge, Compare, and Settings. |
+| Main areas: Ask, Sources, Knowledge, Review, Compare, Quiz, Life, Tracker, and Settings | **Partial** | Ask, Sources, Review, Compare, Quiz, Life, and Tracker have working sidebar routes. | Implement Knowledge and Settings. |
 | Protect saved data behind a password login | **Implemented** | Sign in with a username and password. On a fresh installation, use `admin` / `admin` to choose a private password before opening saved data. The Change password form accepts new passwords of 5–15 characters and an optional hint question and reminder. On the login page, clicking the saved question reveals the reminder. | Add browser password recovery, optional inactivity locking, and authenticated sign-in analytics. |
 | Responsive desktop-first experience | **Partial** | The shell, source modal, compact video cards, week navigation, overflow actions, and knowledge panels adapt across desktop and mobile layouts. | Test and refine all final workflows at supported desktop/tablet sizes and define accessibility targets. |
 | Shared reusable UI components | **Implemented** | The client uses shared `LensButton`, `LensCard`, `LensBadge`, `LensFormField`, `LensModal`, and temporary `LensToast` components plus reusable Ask components. | Expand the system with tables, empty/error states, evidence displays, review controls, and notifications. |
@@ -67,7 +67,8 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | Suggest questions based on saved sources | **Implemented** | A blank Ask session displays up to four questions derived from saved source names and recent video titles. Cards identify their source, and selecting one fills the editable question box without submitting. | Use transcript topics to improve relevance when saved titles are vague. |
 | Persist, resume, and delete Ask conversations | **Implemented** | The first question creates a session titled from that question. Follow-ups remain in the same context, update its position in Recent, and survive reload/restart. Selecting Recent restores every ordered turn. New chat immediately clears the page and invalidates older in-flight work so the next question creates a separate session. Each Recent row has a confirmed Delete action; deleting the open session returns Ask to a clean new chat. | Add conversation rename, search, pagination, and retention controls when required. |
 | Quick/current, related knowledge, and deep analysis levels | **Partial** | The interface exposes All, Related, and Deep modes and changes mock copy. | Define the final names/contracts and send mode-specific queries to the server. |
-| Compare creator perspectives | **Partial** | The mock answer presents separate source-perspective cards, common ground, differences, and example timestamps. | Populate these from saved claims and implement a dedicated Compare workflow. |
+| Compare creator perspectives | **Partial** | Compare ranks approved transcript passages from selected sources, highlights relevant excerpts, and shows context per source with timestamps and transcript versions. | Add semantic comparison of agreement, differences, and positions over time. |
+| Ask a question across selected saved sources | **Implemented** | The Compare dropdown has searchable checkboxes, Select all, and Clear selection. The answer cites the selected sources and reports missing transcripts or missing matches for each source. | Add optional comparison history and follow-up questions. |
 | Filter repetition and surface new connections | **Partial** | The mock answer displays example counts for repeated items and new connections. | Compute and explain these values from real novelty classifications. |
 | Preserve provenance and link to source moments | **Partial** | Mock perspective cards display creator, perspective, context, statement, and timestamp. | Use real evidence records, source URLs, timestamp links, and confidence/verification labels. |
 | Explain “Why am I seeing this?” | **Partial** | A visual control is present in the answer design. | Wire it to a retrieval explanation with matched concepts, ranking reason, and provenance. |
@@ -115,7 +116,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | `/sources` | Working local-server integration for analysis, channel sync, latest-content refresh, newest-first weekly inventory pages, compact knowledge-first video cards with version and a bold, color-coded quiz score when available, expandable Transcript knowledge, transcript replacement/deletion, video status, processing, and confirmed source deletion. |
 | `/knowledge` | Not defined; sidebar navigation ultimately falls back to `/ask`. |
 | `/review` | Lists pending and skipped videos by source and supports transcript approval, skip, and restore. |
-| `/compare` | Not defined; sidebar navigation ultimately falls back to `/ask`. |
+| `/compare` | Ask a question across one, several, or all saved sources, then open cited transcript excerpts and inspect each source’s context. |
 | `/quiz` | Builds a source-only quiz from an approved video transcript. A link with `source` and `topic` parameters preselects those items when they are still eligible. |
 | `/quiz/analysis` | Shows the completed quiz thumbnail grid with the latest score and attempt count for each source and topic. |
 | `/quiz/analysis/:sourceKey/:videoId` | Opens one topic’s scores, version-matched comparison, attempt history, and latest missed questions with source evidence. |
@@ -144,6 +145,12 @@ The root and unknown routes redirect to `/ask`. Workspace routes require a valid
 13. Choose Delete transcript from the overflow menu, review the permanent-deletion warning, and either cancel or remove all transcript versions and processing history while retaining the source and video. The summary disappears with the transcript.
 14. Choose Skip video in the video actions menu to hide an irrelevant or repeated video. Select Show skipped in that week and choose Move to review to restore it. The video and transcript stay saved.
 15. Choose Remove source and confirm to delete the source and data saved only there. Content linked from another source stays available.
+
+### Working Compare experience
+
+1. Open Compare in the sidebar, enter a question, and use the Sources dropdown to choose which saved sources to search. All saved sources are selected when the page first opens.
+2. Choose Compare sources or press Enter. Shift+Enter inserts a new line.
+3. Read the answer highlights, then inspect Context by source. Evidence links open the source video at the saved timestamp when available. If sources share a video, the answer identifies its memberships.
 
 ### Working Review experience
 
@@ -196,7 +203,8 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 
 - Ask calls the server to persist and restore conversation history, but it does not search source knowledge or generate grounded answers.
 - Suggested questions use local source names and a sample of recent video titles. Titles that lack useful context can yield broader source-based prompts.
-- Ask, Sources, Review, Quiz, Life, and Tracker are routable. Knowledge, Compare, and Settings remain navigation placeholders.
+- Ask, Sources, Review, Compare, Quiz, Life, and Tracker are routable. Knowledge and Settings remain navigation placeholders.
+- Compare uses keyword-ranked excerpts from the current approved transcripts. Questions run independently and the current answer is held in the page for that visit. Semantic paraphrase matching and inference about agreement or disagreement remain future work.
 - Tracker counts browser-tab sessions. Reloading or navigating keeps the same session ID when browser storage is available. The single-owner login has no separate sign-in count yet. Activity totals cover retained content and the daily series uses UTC.
 - Anyone who can open the login screen can reveal the saved hint. The hint serves as a reminder. Browser password recovery remains future work. An eight-hour session limit applies, and a server restart clears existing sessions.
 - Review currently handles videos in `needs-review` and `skipped`. Newly discovered videos enter the queue when a caption draft is saved or the user chooses Move to review in Sources. Failed processing can be retried from Sources.
@@ -225,7 +233,7 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 4. **Expose processing evidence:** add views for statements, normalized claims, provenance, attempts, versions, failures, changed-content diffs, and supported version-history actions.
 5. **Extend Review:** add source identity, failed content, uncertain claims, conflicts, and missing evidence alongside the transcript queues. Add decision reasons and review history.
 6. **Connect Ask to retrieval:** replace mock answers with real local queries, citations, timestamps, and retrieval explanations. Use transcript topics to enrich suggestions and retain the implemented persistent session flow.
-7. **Build Knowledge and Compare:** browse concepts/claims/themes, inspect relationships, compare sources, and show position changes over time.
+7. **Build Knowledge and extend Compare:** browse concepts, claims, and themes, inspect relationships, add semantic comparison, and show position changes over time.
 8. **Add user judgment:** implement the full knowledge-state vocabulary and separate notes, actions, and conclusions. Extend Life goals with completion history and Quiz with more comprehension question formats.
 9. **Build monitoring feedback:** background sync and processing progress, completion and failure notices, and new-content summaries. Extend Tracker to authenticated sign-in counts once accounts exist.
 10. **Extend Life:** chart dimension ratings across multiple check-ins, offer optional reminders, support revising or removing past check-ins, and improve recommendation matching for terms and practical constraints.
@@ -236,10 +244,11 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 
 At this reconciliation point:
 
-- All **83 client tests** pass. API tests now target the app's same-origin `/api` path.
+- All **84 client tests** pass. Compare coverage checks selecting a subset, posting only the checked source keys, and reading the attributed response with timestamps.
 - The isolated server backup and restore check confirmed that LENS data can be recovered for a new installation. Backup and recovery use the server environment and command line.
 - The Angular production build passes.
-- The production bundle is approximately **472.69 kB raw** and **118.66 kB estimated transfer**. Login and Change password have separate lazy route bundles of **5.58 kB** and **7.91 kB** raw.
+- The production bundle is approximately **476.33 kB raw** and **119.33 kB estimated transfer**. Compare loads in a separate **14.53 kB** raw route bundle.
+- In an isolated browser, Compare submitted two selected sources and showed timestamped excerpts. Selecting all included a third source with a clear no-match message. The local Compare route preserved the sign-in gate.
 - Browser verification covers initial sign-in, changing the starter password, the question and hint, sign-out, and reopening saved data with the new password.
 - An isolated browser preview verified the empty state, all eight prompts, saving and reloading two check-ins, changes between check-ins, earlier history, navigation back to the wheel, and a selected source's versioned and timestamped excerpt.
 - The browser verified that the starter description appeared below the expanded header, was prefilled in the pencil editor, and was absent from the chart and the collapsed accordion.
@@ -307,6 +316,7 @@ At this reconciliation point:
 | 22 December 2026 | Added the password screen, revealable hint, private route guard, and Sign out. | The owner sets the password and hint locally. Account sign-in reporting and optional inactivity locking remain future work. | All 83 client tests and the build passed. An isolated browser verified the sign-in and sign-out flow. |
 | 22 December 2026 | Added starter admin sign-in, the Change password page, and a clickable personal hint question. | The first sign-in requires changing the starter password. The hint serves as a reminder. | All 83 client tests and the build passed. The browser verified changing the password, revealing the saved hint, and re-entering the workspace. |
 | 22 December 2026 | Set the new and confirmation password fields to accept 5–15 characters. | Current-password and sign-in fields still accept existing passwords. | All 83 client tests and the production build passed. |
+| 22 December 2026 | Added Compare with a searchable source dropdown, selected-source questions, and timestamped context grouped by source. | Compare uses matching transcript excerpts. Conversations and semantic comparison remain future work. | All 84 client tests, the production build, and the isolated browser workflows for a subset and all sources passed. |
 
 ## Source documents reconciled
 

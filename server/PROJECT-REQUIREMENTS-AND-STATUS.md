@@ -78,6 +78,7 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | --- | --- | --- | --- |
 | Persist, resume, and delete Ask conversations | **Implemented** | The local conversation store creates a session from the first question, appends later question/answer turns to that session, updates its recent timestamp, lists the 30 most recently updated sessions, restores the full ordered context after a restart, and permanently deletes a selected session with all turns through SQLite cascade ownership. | Add rename, search, pagination, and retention controls when required. |
 | Retrieval-first Ask service | **Not implemented** | The server persists Ask session history, but it does not query, retrieve, rank, or synthesize knowledge. | Implement local retrieval, intent parsing, scoped context assembly, and cited synthesis, then generate answers on the server rather than accepting the current client mock payload. |
+| Compare across selected saved sources | **Implemented** | The server ranks relevant extracts from current approved transcripts, returns answer highlights and up to three passages per source, and preserves video, version, timestamps, and memberships for shared videos. | Add semantic matching, comparison of agreement or disagreement, and optional saved history. |
 | Suggest Ask questions from saved sources | **Implemented** | The server derives up to four distinct questions from saved source names and up to 16 recent eligible titles per source. It balances title-based suggestions across sources, recognizes common topics, and excludes skipped videos. | Incorporate reviewed transcripts and richer topic ranking when available. |
 | Ask modes: quick, deep, compare, source-only, evidence, timeline, conflicts, decision support | **Not implemented** | Conversation turns retain the selected `all`, `related`, or `deep` presentation mode, but no mode changes server-side retrieval or synthesis. | Add explicit query modes and mode-specific response contracts. |
 | Explain “Why am I seeing this?” | **Not implemented** | No retrieval trace is available. | Return source, match reason, ranking signal, and provenance with each answer item. |
@@ -127,6 +128,7 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | Method and route | Current purpose |
 | --- | --- |
 | `GET /api/health` | Basic service health response. |
+| `POST /api/compare` | Accepts a question and selected source keys. Searches retained current approved transcripts for those sources and returns attributed highlights and context per source. An empty selection is invalid. A stale source key returns `409`. |
 | `GET /api/auth/session` | Returns session expiry, whether the starter password still needs to change, and the saved hint question and reminder. |
 | `POST /api/auth/login` and `POST /api/auth/logout` | Verifies the username and password and issues an eight-hour session, or revokes the current session and clears its cookie. Starter sessions can change the password and sign out. |
 | `PUT /api/auth/password` | Requires a session and the current password. Validates the new password length of 5–15 characters, confirmation, and the optional hint pair. Saves the new credentials, revokes prior sessions, and issues a replacement session. Existing passwords remain valid for verification. |
@@ -167,7 +169,7 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | `POST /api/conversations/turns` | Creates a session for a first turn or appends a validated turn to an existing session. |
 | `DELETE /api/conversations/:conversationId` | Permanently deletes one Ask session and all of its saved turns; missing sessions return `404`. |
 
-The process request is synchronous. Conversation endpoints persist the current client-generated Ask payload; there is currently no job-status, processing-history, content-version-history, claim, search/retrieval, generated-answer, review, export, or settings endpoint.
+The process request is synchronous. Conversation endpoints persist the client-generated Ask payload. The separate Compare endpoint retrieves and ranks transcript excerpts for the selected sources.
 
 ### Persisted data
 
@@ -218,7 +220,8 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 - Skip is stored on the canonical video and applies to all its source links. It is a manual decision without an automated relevance score.
 - The current version's source statements are exposed in the source inventory. Prior content-version and processing-attempt histories remain hidden unless the user deletes the transcript, which removes those records together.
 - The SQLite result payload is serialized JSON; normalized Claim, Segment, Provenance, Concept, and Relationship tables are still needed.
-- Ask conversation history is local and persistent, but the stored answers are still client-generated mock content; there is no search index, embedding store, knowledge graph, retrieval service, grounded synthesis, or retrieval trace.
+- Ask conversation history is local and persists the client’s mock answers. Searches in Compare are independent of this conversation history.
+- Compare searches the selected sources’ current approved transcript versions directly with keyword ranking. Drafts, skipped videos, and historical versions are ineligible. Compare returns exact excerpts with provenance. Semantic matching and cross-source inference remain future work.
 - Ask suggestion generation uses metadata and title-based rules. It does not use transcript text or conversation history.
 - Quiz generation uses local passage selection and explicit definitions in one approved transcript. Scoring uses the saved question snapshot. Older browser-only scores cannot be recovered, and unfinished attempts have no completed score. The inventory includes only the latest completed score for the selected source and current version. Quiz analysis reads completed scores across retained versions and includes question evidence from the latest attempt for that topic and source.
 - Conversation rename, search, pagination beyond the 30-item Recent list, export, and configurable retention are not implemented.
@@ -236,7 +239,7 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 4. **Implement semantic processing:** topic segmentation, original/normalized claim pairs, context, evidence type, perspective, confidence, ambiguity, and conservative verification.
 5. **Compare new knowledge:** retrieve relevant prior claims and classify repeat, reinforcement, refinement, new perspective, contradiction, and new concept.
 6. **Extend review workflows:** queue uncertain identity, metadata, claims, conflicts, missing evidence, and failed content alongside transcript review. Carry skipped status into future review and retrieval candidates.
-7. **Implement Ask retrieval:** generate answers from local knowledge with intent parsing, query modes, cited synthesis, source-only responses, comparison, timelines, conflict views, and “Why am I seeing this?” traces. Enrich Ask suggestions with reviewed transcript topics and retain the implemented session history.
+7. **Implement Ask retrieval and extend Compare:** use local retrieval and citations in saved Ask conversations. Add semantic indexing, concept-based matching, conflict views, and retrieval explanations.
 8. **Add personal knowledge:** user knowledge states, notes, actions, conclusions, and versioned history in separate tables. Add completion history for Life goals and extend Quiz to approved multi-video topics.
 9. **Add background operation:** durable queue, worker leases, scheduled source monitoring, notifications, retry policies, and observability. Extend Tracker’s session reporting when account sign-in is implemented.
 10. **Complete data ownership:** extend source deletion to future knowledge entities, then add Markdown/JSON export, full-account deletion, backup status and retention controls, hosted secrets, and production access controls.
@@ -246,7 +249,8 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 
 At this reconciliation point:
 
-- All **70 server tests** pass. Password change coverage accepts 5 and 15 characters, rejects 4 and 16, and verifies changing a longer existing password.
+- All **71 server tests** pass. Compare coverage verifies source selection, shared-video attribution, current version and timestamps, and omission of skipped and historical transcripts.
+- The authenticated Compare endpoint returned relevant excerpts scoped to two selected sources in the isolated browser. A request for all sources included an explicit no-match group for an unrelated source.
 - An isolated browser verified the first-sign-in password change, saved hint question and reveal, the signed-in Change password link, and sign-in with the replacement password. The running local app shows the starter sign-in instructions.
 - With an isolated Drive-style folder, the backup and restore commands recovered the fixture data and two scheduler starts produced one backup for the day. Git confirmed that the real environment file is ignored and untracked. Cloud upload requires a signed-in Drive installation.
 - An isolated browser check saved multiple check-ins and confirmed the recommendation endpoint exposed only the selected channel's approved excerpt, with its transcript version and timestamp. The updated local server loaded the dashboard with the existing library.
@@ -302,6 +306,7 @@ At this reconciliation point:
 | 22 December 2026 | Added a loopback-only password gate, a local setup command, a visible reminder and server-enforced sessions. | One owner signs in per installation. Hosted accounts, inactivity locking and sign-in analytics remain future work. | All 69 server tests and isolated terminal/browser sign-in tests passed. |
 | 22 December 2026 | Moved owner credentials into SQLite, added the starter admin login, and added in-app password and hint changes. | The starter password must change before saved data opens. The hint is a public reminder, and browser recovery remains future work. | All 70 server tests passed. Browser verification covered first sign-in, password change, and hint reveal. |
 | 22 December 2026 | Enforced a length of 5–15 characters for new passwords. | Existing passwords remain usable for sign-in and confirmation of password changes. | All 70 server tests passed, including both accepted and rejected boundaries and a longer existing password. |
+| 22 December 2026 | Added an authenticated Compare endpoint that retrieves and ranks approved transcript passages for the selected sources and attaches video and version evidence. | Matching uses local keywords. Semantic comparison and stored history remain future work. | All 71 server tests passed. The isolated browser confirmed source scoping and citation links. |
 
 ## Source documents reconciled
 

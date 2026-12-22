@@ -4,6 +4,7 @@ import sourceRoutes from "./routes/source.routes";
 import conversationRoutes from "./routes/conversation.routes";
 import lifeRoutes from "./routes/life.routes";
 import trackerRoutes from "./routes/tracker.routes";
+import { createCompareRouter } from "./routes/compare.routes";
 
 export function createApp(auth = createAuth()) {
   const app = express();
@@ -18,5 +19,6 @@ export function createApp(auth = createAuth()) {
   app.use("/api/conversations", express.json(), conversationRoutes);
   app.use("/api/life", lifeRoutes);
   app.use("/api/tracker", trackerRoutes);
+  app.use("/api/compare", createCompareRouter());
   return app;
 }

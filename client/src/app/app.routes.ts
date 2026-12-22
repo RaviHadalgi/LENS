@@ -32,6 +32,11 @@ export const routes: Routes = [
           import('./features/review/pages/review-page/review-page').then((module) => module.ReviewPage),
       },
       {
+        path: 'compare',
+        loadComponent: () =>
+          import('./features/compare/pages/compare-page').then((module) => module.ComparePage),
+      },
+      {
         path: 'quiz',
         children: [
           { path: '', pathMatch: 'full', loadComponent: () =>

@@ -196,6 +196,25 @@ export interface SourceStatement {
   endSeconds: number | null;
 }
 
+export interface ComparePassage extends Pick<SourceStatement, 'text' | 'startSeconds' | 'endSeconds'> {
+  id: string;
+  title: string | null;
+  url: string;
+  versionId: number;
+  sourceKeys: string[];
+}
+
+export interface CompareAnswer {
+  question: string;
+  highlights: ComparePassage[];
+  sources: Array<{
+    sourceKey: string;
+    name: string;
+    hasApprovedTranscript: boolean;
+    passages: ComparePassage[];
+  }>;
+}
+
 export type ReviewVideoStatus = 'needs-review' | 'skipped';
 
 export interface ReviewQueueVideo extends Pick<
@@ -451,6 +470,10 @@ export class LensApiService {
 
   listSources(): Observable<ListSourcesResponse> {
     return this.http.get<ListSourcesResponse>(`${this.baseUrl}/sources`);
+  }
+
+  compareSources(question: string, sourceKeys: string[]): Observable<CompareAnswer> {
+    return this.http.post<CompareAnswer>(`${this.baseUrl}/compare`, { question, sourceKeys });
   }
 
   listAskSuggestions(): Observable<{ suggestions: AskSuggestion[] }> {

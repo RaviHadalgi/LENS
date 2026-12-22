@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { VideoProcessingResult } from "./video-processing.service";
 import type { QuizAnalysis, QuizAnalysisAttempt, QuizAnalysisTopic } from "../models/life.model";
 import type { TrackerCounts, TrackerDay, TrackerOverview } from "../models/tracker.model";
+import type { CompareVideo } from "../models/compare.model";
 import { dataDirectory, databaseNames } from "./database-paths";
 
 import type {
@@ -24,6 +25,28 @@ import type {
 } from "../models/source.model";
 
 const DEFAULT_PATH = join(dataDirectory, databaseNames.library);
+
+function readSourceStatements(stored: string | null): SourceStatement[] {
+  if (!stored) return [];
+  try {
+    const parsed = JSON.parse(stored) as { claims?: unknown } | unknown[] | null;
+    const claims = Array.isArray(parsed) ? parsed : parsed?.claims;
+    if (!Array.isArray(claims)) return [];
+    return claims.flatMap((value): SourceStatement[] => {
+      if (!value || typeof value !== "object") return [];
+      const { text, context, startSeconds, endSeconds } = value as Record<string, unknown>;
+      if (typeof text !== "string") return [];
+      return [{
+        text,
+        context: typeof context === "string" ? context : "",
+        startSeconds: typeof startSeconds === "number" ? startSeconds : null,
+        endSeconds: typeof endSeconds === "number" ? endSeconds : null,
+      }];
+    });
+  } catch {
+    return [];
+  }
+}
 const quizPercentageSql = "CAST(ROUND(100.0 * q.correct_count / q.question_count) AS INTEGER)";
 const latestQuizPercentageSql = `
   (SELECT ${quizPercentageSql}
@@ -817,58 +840,36 @@ export class YouTubeSyncStore {
     >;
 
     return rows.map(({ resultJson, transcriptSegmentsJson, ...row }) => {
-      let sourceStatements: SourceStatement[] = [];
-
-      const storedStatements = resultJson ?? transcriptSegmentsJson;
-
-      if (storedStatements) {
-        try {
-          const parsed = JSON.parse(storedStatements) as
-            { claims?: unknown } | unknown[];
-          const claims = Array.isArray(parsed) ? parsed : parsed.claims;
-
-          if (Array.isArray(claims)) {
-            sourceStatements = claims.flatMap((value): SourceStatement[] => {
-              if (!value || typeof value !== "object") {
-                return [];
-              }
-
-              const statement = value as Record<string, unknown>;
-
-              if (typeof statement["text"] !== "string") {
-                return [];
-              }
-
-              return [
-                {
-                  text: statement["text"],
-                  context:
-                    typeof statement["context"] === "string"
-                      ? statement["context"]
-                      : "",
-                  startSeconds:
-                    typeof statement["startSeconds"] === "number"
-                      ? statement["startSeconds"]
-                      : null,
-                  endSeconds:
-                    typeof statement["endSeconds"] === "number"
-                      ? statement["endSeconds"]
-                      : null,
-                },
-              ];
-            });
-          }
-        } catch {
-          sourceStatements = [];
-        }
-      }
-
+      const sourceStatements = readSourceStatements(resultJson ?? transcriptSegmentsJson);
       return {
         ...row,
         claimCount: sourceStatements.length,
         sourceStatements,
       };
     });
+  }
+
+  *compareVideos(sourceKeys: readonly string[]): Iterable<CompareVideo> {
+    const rows = this.database().prepare(`
+      WITH selected_videos AS (
+        SELECT membership.video_id, json_group_array(DISTINCT membership.source_key) AS sourceKeysJson
+        FROM json_each(?) AS selected
+        JOIN source_video_memberships AS membership ON membership.source_key = selected.value
+        GROUP BY membership.video_id
+      )
+      SELECT video.video_id AS videoId, video.title, video.url,
+        version.id AS versionId, version.result_json AS resultJson, selected_videos.sourceKeysJson
+      FROM selected_videos
+      JOIN youtube_videos AS video ON video.video_id = selected_videos.video_id
+      JOIN content_versions AS version ON version.id = video.current_version_id AND version.video_id = video.video_id
+      WHERE video.status = 'processed'
+      ORDER BY video.published_at DESC, video.video_id
+    `).iterate(JSON.stringify(sourceKeys)) as unknown as Iterable<Omit<CompareVideo, "sourceKeys" | "sourceStatements"> & {
+      resultJson: string; sourceKeysJson: string;
+    }>;
+    for (const { resultJson, sourceKeysJson, ...video } of rows) {
+      yield { ...video, sourceKeys: JSON.parse(sourceKeysJson), sourceStatements: readSourceStatements(resultJson) };
+    }
   }
 
   async listQuizTopics(sourceKey: string): Promise<QuizTopic[]> {
