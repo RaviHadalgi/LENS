@@ -1,10 +1,11 @@
 import { mkdirSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import type { LifeCheckIn, LifeCheckInInput, LifeDimension, LifeDimensionInput, LifeGoal, LifeGoalInput } from "../models/life.model";
+import { dataDirectory, databaseNames } from "./database-paths";
 
-const DEFAULT_PATH = resolve(process.cwd(), "data/lens-life.sqlite");
+const DEFAULT_PATH = join(dataDirectory, databaseNames.life);
 const columns = "id, name, color, description, created_at AS createdAt, updated_at AS updatedAt";
 const goalColumns = `id, dimension_id AS dimensionId, title, goal_type AS type, frequency, description,
   created_at AS createdAt, updated_at AS updatedAt`;

@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { dataDirectory, databaseNames } from "./database-paths";
 
-const DEFAULT_PATH = resolve(process.cwd(), "data/lens-conversations.sqlite");
+const DEFAULT_PATH = join(dataDirectory, databaseNames.conversations);
 
 export type ConversationMode = "all" | "related" | "deep";
 

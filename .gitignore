@@ -29,6 +29,11 @@ server/dist/
 *.db
 *.sqlite
 *.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+lens-backup-*/
+.lens-backup-staging-*/
+.lens-restore-*/
 EOF
 # Runtime sync state
 server/data/

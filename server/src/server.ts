@@ -5,6 +5,7 @@ import sourceRoutes from './routes/source.routes';
 import conversationRoutes from './routes/conversation.routes';
 import lifeRoutes from './routes/life.routes';
 import trackerRoutes from './routes/tracker.routes';
+import { startDataBackupSchedule } from './services/data-backup.service';
 
 const app = express();
 const PORT = 3000;
@@ -28,4 +29,5 @@ app.listen(PORT, () => {
   console.log(
     `LENS server running at http://localhost:${PORT}`,
   );
+  startDataBackupSchedule();
 });

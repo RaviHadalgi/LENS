@@ -170,3 +170,61 @@ owned video, clears its current-version reference, and returns the retained vide
 `needs-review`. The source and video remain available for a replacement transcript.
 Verification includes all 36 server tests and all 44 client tests, plus an Angular
 production build within the configured component-style budget.
+
+## Back up LENS to Google Drive
+
+LENS runs on your computer. Google Drive for desktop can sync its encrypted
+database snapshots to your Google account. To use the data on another computer,
+install LENS from the repository and restore a snapshot there. Each installation
+keeps its own working copy after recovery.
+
+### Connect Drive
+
+1. Install Google Drive for desktop, sign in, and create a private `LENS Backups`
+   folder inside My Drive. Copy the full folder path from Finder or File Explorer.
+   [Google Drive for desktop setup](https://support.google.com/drive/answer/10838124?hl=en).
+2. Set these two values in `server/.env`. Create the file from `server/.env.example`
+   if needed. If there is no backup key yet, generate one with
+   `openssl rand -hex 32`. Save a separate copy of that key in a password manager
+   so you can recover the files if you lose this computer.
+
+   ```dotenv
+   LENS_BACKUP_DIRECTORY="/full/path/to/My Drive/LENS Backups"
+   LENS_BACKUP_KEY=
+   ```
+
+3. From the `server` directory, build and run the first backup.
+
+   ```sh
+   npm run build
+   npm run backup
+   ```
+
+4. Restart LENS to enable automatic checks. The server checks on startup and
+   hourly while running, and creates a backup if the current UTC day has none
+   in the configured folder. Look for the dated folder and its files under My
+   Drive in your browser to confirm Google has received the copy. To turn off
+   future backups, clear `LENS_BACKUP_DIRECTORY` and restart LENS.
+
+Keep the Drive folder and key private. Git ignores the actual `server/.env` and
+tracks the example with blank values. The backups contain
+the initialized SQLite stores for Sources and Review, Ask, Quiz, Tracker, and
+Life. Older copies retain the records they contained when created. Manage those
+copies in Drive when you want to remove older recovery points.
+
+### Recover on another computer
+
+Download the entire dated backup folder or make it available locally through
+Drive for desktop. Use the original `LENS_BACKUP_KEY` in the destination
+installation's `server/.env`. From that installation's `server` directory:
+
+```sh
+npm run build
+npm run backup:restore -- "/full/path/to/lens-backup-folder" data
+```
+
+If `server/data` already exists, restore to a new folder such as
+`data-recovered`. Stop the server before switching folders. Move the existing
+`data` folder aside, rename the restored folder to `data`, and start LENS.
+Keep the previous folder until you have verified the restored library. Restore
+checks the key and each database before placing the files in the new directory.

@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
 import type { VideoProcessingResult } from "./video-processing.service";
 import type { QuizAnalysis, QuizAnalysisAttempt, QuizAnalysisTopic } from "../models/life.model";
 import type { TrackerCounts, TrackerDay, TrackerOverview } from "../models/tracker.model";
+import { dataDirectory, databaseNames } from "./database-paths";
 
 import type {
   AskSuggestionSource,
@@ -22,7 +23,7 @@ import type {
   YouTubeSyncState,
 } from "../models/source.model";
 
-const DEFAULT_PATH = resolve(process.cwd(), "data/youtube-sync.sqlite");
+const DEFAULT_PATH = join(dataDirectory, databaseNames.library);
 const quizPercentageSql = "CAST(ROUND(100.0 * q.correct_count / q.question_count) AS INTEGER)";
 const latestQuizPercentageSql = `
   (SELECT ${quizPercentageSql}

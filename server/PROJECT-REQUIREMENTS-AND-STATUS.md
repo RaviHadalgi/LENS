@@ -29,7 +29,7 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | Preserve source wording, context, uncertainty, and provenance | **Partial** | User-supplied segments and available public YouTube captions are stored verbatim as source statements with language, provider context, and optional timestamps. Automatic captions remain review drafts until approved. | Store structured provenance per statement, preserve ambiguity explicitly, and separate later LENS synthesis from source material. |
 | Keep source statements, LENS interpretation, and user judgment separate | **Partial** | The processing adapter produces only source statements and does not fabricate summaries. | Add separate stores and APIs for interpretations, verification, user classifications, notes, and conclusions. |
 | Avoid inventing creator credentials or identity claims | **Implemented** | Creator identity is returned as a conservative `needs-review` draft based on public source metadata. | Add reviewed creator records and evidence-backed identity fields. |
-| Local ownership, export, and deletion | **Partial** | Data is local by default. A source can be deleted with all owned data, and an individual video's saved transcript can be deleted with every version and processing attempt while retaining the source and video. | Add Markdown/JSON export, backup, restore, full account deletion, and data-retention controls. |
+| Local ownership, export, and deletion | **Partial** | Data is local by default. Sources and saved transcripts support scoped deletion. The server can back up all three SQLite stores and restore them to a new local data directory. | Add Markdown/JSON export, full-account deletion, and backup-retention controls. |
 
 ### Source ingestion and inventory
 
@@ -103,12 +103,18 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | --- | --- | --- | --- |
 | Validate untrusted input | **Implemented** | Request and transcript data are validated, including automatically fetched drafts. Caption requests require an official YouTube HTTPS caption URL and block redirects. Transcript segment count, segment size, total size, and timestamp ordering are bounded. | Apply the same approach to all future endpoints. |
 | Protect ownership during updates | **Implemented** | Video operations require both source key and video ID, and transactional completion verifies the active processing state. | Add user-level authorization if the app becomes multi-user or remotely accessible. |
-| Secure secrets | **Partial** | The optional `YOUTUBE_API_KEY` is read from the server environment. The local `.env` is ignored by Git and the key is sent only in a header to the official Google endpoint with redirects blocked. | Add managed secret storage and rotation for hosted deployments. |
+| Secure secrets | **Partial** | The YouTube API key and backup encryption key are read from the Git-ignored server environment. The YouTube key is sent only to the official Google endpoint with redirects blocked. The backup key is used locally, and the retained backup contains encrypted databases and format metadata. | Add managed secret storage and rotation for hosted deployments. |
 | Authentication and remote-access security | **Not implemented** | The local Express service has no authentication and uses permissive CORS defaults. | Keep the service loopback-only by default or add authentication, origin restrictions, and transport security. |
 | Cost-aware processing | **Partial** | No paid model or media processing is invoked; unchanged transcript input is deduplicated. | Add budgets, usage accounting, caching, model selection, and explicit consent before paid processing. |
-| Backup and Google Drive export | **Not implemented** | No backup connector or export job exists. | Implement local export first, then optional user-authorized Drive backup. |
+| Backup and recovery through Google Drive | **Implemented** | An opt-in server setting writes encrypted, dated SQLite snapshots to a Google Drive for desktop folder. Manual backup and restore commands are available. The server checks hourly while running and makes one automatic backup per UTC day. | Add backup status in Settings, retention controls, and optional hosted backup support. |
 
 ## Implemented server surface
+
+### Data backup and recovery
+
+- `LENS_BACKUP_DIRECTORY` is the full path to an existing folder in My Drive. Google Drive for desktop handles Google sign-in and uploads the encrypted snapshot when sync completes. `LENS_BACKUP_KEY` is a random 32-byte key stored as 64 hex characters. Both values belong in the ignored `server/.env`.
+- A dated backup contains snapshots of the initialized SQLite files for sources, transcripts, versions, review, quizzes, Tracker, Ask, and Life. SQLite snapshots include committed changes in the write-ahead log. The original app and data continue to run locally.
+- Run `npm run backup` from `server` after a build to save immediately. Restore with `npm run backup:restore -- "<dated backup folder>" "<new data directory>"`. The server authenticates each file and checks SQLite integrity before restoring. [Setup and recovery instructions](IMPLEMENTATION-NOTES.md#back-up-lens-to-google-drive).
 
 ### HTTP API
 
@@ -209,7 +215,7 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 - The review queue covers video transcript workflow states. Priorities and non-video review items are future work.
 - User knowledge states, other personal history, and external research storage remain future work. Goal frequency is stored as text. Check-ins store self-reported ratings and answers. Recommendations are computed from current goals and keyword matches in up to 24 currently approved videos per selected source, with up to 20 sources. Edited goals, removed channels, and transcript changes can affect recommendations for past check-ins.
 - Tracker uses local browser session registrations and retained source data. Sessions before this release have no recorded timestamp. Videos without a discovery timestamp contribute to totals but have no dated discovery entry. Deleting content or its transcript changes the corresponding totals.
-- There is no authentication, per-user boundary, restricted CORS policy, export service, full-account deletion, backup, monitoring dashboard, or notification system.
+- Authentication, per-user boundaries, restricted CORS, Markdown/JSON export, full-account deletion, cross-device merging, and notifications remain future work. Drive recovery opens a saved point in time. Older backups can contain records deleted since that date and are retained until the owner removes them. Google Drive for desktop reports cloud upload completion.
 - The service URL/port and operational configuration are still development-oriented.
 
 ## Future enhancement order
@@ -223,14 +229,15 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 7. **Implement Ask retrieval:** generate answers from local knowledge with intent parsing, query modes, cited synthesis, source-only responses, comparison, timelines, conflict views, and “Why am I seeing this?” traces. Enrich Ask suggestions with reviewed transcript topics and retain the implemented session history.
 8. **Add personal knowledge:** user knowledge states, notes, actions, conclusions, and versioned history in separate tables. Add completion history for Life goals and extend Quiz to approved multi-video topics.
 9. **Add background operation:** durable queue, worker leases, scheduled source monitoring, notifications, retry policies, and observability. Extend Tracker’s session reporting when account sign-in is implemented.
-10. **Complete data ownership:** extend source deletion to future knowledge entities, then add Markdown/JSON export, full-account deletion, backup/restore, optional Google Drive backup, secure secrets, and production access controls.
+10. **Complete data ownership:** extend source deletion to future knowledge entities, then add Markdown/JSON export, full-account deletion, backup status and retention controls, hosted secrets, and production access controls.
 11. **Extend Life data and add external research:** support check-in correction and removal, improve recommendations using explicit user constraints, and add recurring quiz analysis and descriptive Life events with distinct provenance.
 
 ## Verification evidence
 
 At this reconciliation point:
 
-- All **63 server tests** pass, including check-in persistence and retry deduplication, keeping historical IDs and names after dimension edits, ranking gaps, and returning the selected transcript excerpt with version and timestamp.
+- All **66 server tests** pass, including backup of committed SQLite WAL data, exclusion of environment files, restore to a fresh directory, and rejection of a wrong key, damaged backup, and existing restore directory.
+- With an isolated Drive-style folder, the backup and restore commands recovered the fixture data and two scheduler starts produced one backup for the day. Git confirmed that the real environment file is ignored and untracked. Cloud upload requires a signed-in Drive installation.
 - An isolated browser check saved multiple check-ins and confirmed the recommendation endpoint exposed only the selected channel's approved excerpt, with its transcript version and timestamp. The updated local server loaded the dashboard with the existing library.
 - The temporary Life API retained a custom goal frequency and rejected deletion and reorder requests using the wrong dimension ID.
 - The temporary Life database contained the saved positions and original IDs after a browser reorder and reload.
@@ -243,7 +250,7 @@ At this reconciliation point:
 - The live server generated five updated questions for each of the six local topics. The reported question had three standalone choices and retained its source excerpt.
 - A live public video check reached YouTube and found three listed caption tracks. Each returned HTTP 200 with an empty body, so the check confirmed failure handling. Successful retrieval was verified with test responses.
 - Tests cover conversation creation, multi-turn append, recent-session deduplication, restart persistence, complete conversation deletion with unrelated-session isolation, and rejection of unknown sessions, plus source analysis/sync foundations, latest-content refresh and repeated-refresh deduplication, public-caption discovery, unavailable-caption fallback, timestamped review-draft persistence and deletion, state transitions, ownership, transactional source deletion and isolation, processing success/failure, persisted source-statement retrieval, complete per-video transcript cleanup, idempotent unchanged content, changed-content versioning, retry, concurrent-attempt prevention, stale-attempt recovery, and transcript validation.
-- The default SQLite files are `server/data/youtube-sync.sqlite` and `server/data/lens-conversations.sqlite`; runtime data is excluded from version control.
+- The default SQLite files are `server/data/youtube-sync.sqlite`, `server/data/lens-conversations.sqlite`, and `server/data/lens-life.sqlite`. Runtime data, WAL files, backups, and `server/.env` are excluded from version control.
 
 ## Change history
 
@@ -279,6 +286,7 @@ At this reconciliation point:
 | 22 December 2026 | Added scoped Life goal CRUD, priority order, and a dimension foreign key. | Goal frequency is saved as text. Scheduling and completion history remain future work. | All 61 server tests passed and local HTTP checks confirmed cross-dimension rejection. |
 | 22 December 2026 | Added stored Life check-ins with reflection answers, self-ratings, selected sources, and recommendations that can cite approved transcripts. | Check-ins preserve historical dimension names and ratings. Matching uses local keywords, and past recommendations reflect current goals and approved transcripts. | All 63 server tests passed. Isolated browser verification confirmed persistence and selected-source evidence. |
 | 22 December 2026 | Added an editable description field and a one-time backfill for original starter entries. | Descriptions are optional for custom or renamed dimensions. | All 61 server tests passed, including persistence, omission, and clearing. |
+| 22 December 2026 | Added manual and scheduled encrypted backups to a private Drive for desktop folder and restore to a fresh LENS data directory. | The folder and key are configured in an ignored environment file. Drive handles upload, and restore runs on one installation at a time. | All 66 server tests passed. An isolated command-line run verified backup, restore, and same-day scheduling. |
 
 ## Source documents reconciled
 

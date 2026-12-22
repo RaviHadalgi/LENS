@@ -98,8 +98,8 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | Reflective Life view without a universal score | **Partial** | Life shows personal dimensions as an equal-slice wheel, topic-specific quiz evidence, and a dashboard with self-reported current and desired ratings. Averages cover only the rated dimensions in that check-in. | Build longer-term trends and add other types of source-attributed observations. |
 | Repeat Life check-ins and compare current and desired satisfaction | **Implemented** | Life has Wheel of dimensions and Life balance dashboard tabs. The dashboard starts after the user saves reflection answers and rates at least one dimension. It displays a radar chart, a ratings table, the largest positive gaps, and changes from the previous saved check-in by dimension ID. | Add trend charts across multiple check-ins and optional reminders. |
 | Recommend weekly actions from reflections and selected sources | **Partial** | The dashboard suggests steps for the largest gaps using saved goals when available. It shows the user's own improvement idea and can link relevant excerpts from approved transcripts in the selected sources. | Improve matching for personal constraints and related ideas expressed with different words. |
-| Local data visibility and control | **Partial** | Sources and processing data come from the local server. A source or an individual saved transcript can be permanently removed after a specific confirmation. | Add storage location/status, export, backup, restore, retention, and full-account deletion controls. |
-| Markdown/JSON export and optional Google Drive backup | **Not implemented** | No export or backup UI exists. | Add previewable local export first, then an explicitly connected Drive option. |
+| Local data visibility and control | **Partial** | Sources and processing data come from the local server. A source or an individual saved transcript can be permanently removed after a specific confirmation. Encrypted snapshots can be restored from the server command line. | Add storage location/status, export, backup, restore, retention, and full-account deletion controls in Settings. |
+| Markdown/JSON export and optional Google Drive backup | **Partial** | The server can write encrypted backups to a Google Drive for desktop folder and restore them for another LENS installation. The connection and key are configured in the server environment. | Add previewable export, backup status, and a restore flow in Settings. |
 | Secure provider/model settings and cost controls | **Not implemented** | There is no settings workflow for secrets, providers, budgets, or usage. | Add secure configuration, estimated/actual usage, processing consent, and model/provider choices. |
 
 ## Implemented client surface
@@ -223,7 +223,7 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 8. **Add user judgment:** implement the full knowledge-state vocabulary and separate notes, actions, and conclusions. Extend Life goals with completion history and Quiz with more comprehension question formats.
 9. **Build monitoring feedback:** background sync and processing progress, completion and failure notices, and new-content summaries. Extend Tracker to authenticated sign-in counts once accounts exist.
 10. **Extend Life:** chart dimension ratings across multiple check-ins, offer optional reminders, support revising or removing past check-ins, and improve recommendation matching for terms and practical constraints.
-11. **Complete Settings and ownership:** environment/server configuration, export, full-account deletion, backup/restore, optional Drive connection, secret handling, provider choice, and cost controls. Keep source deletion synchronized with future source-owned entities.
+11. **Complete Settings and ownership:** server configuration, Markdown/JSON export, full-account deletion, backup status and restore, provider choice, and cost controls. Keep source deletion synchronized with future source-owned entities.
 12. **Harden the experience:** accessibility, keyboard navigation, responsive QA, offline/reconnect behavior, filtering, and large-library performance.
 
 ## Verification evidence
@@ -231,6 +231,7 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 At this reconciliation point:
 
 - All **82 client tests** pass. The dashboard tests cover unrated dimensions, a saved rating of zero, matching changes by dimension ID, and carrying ratings into a fresh reflection.
+- The isolated server backup and restore check confirmed that LENS data can be recovered for a new installation. Backup and recovery use the server environment and command line.
 - The Angular production build passes.
 - The production bundle is approximately **471.34 kB raw** and **116.02 kB estimated transfer**. The wheel and dashboard are separate lazy route bundles of **58.29 kB** and **22.75 kB** raw.
 - An isolated browser preview verified the empty state, all eight prompts, saving and reloading two check-ins, changes between check-ins, earlier history, navigation back to the wheel, and a selected source's versioned and timestamped excerpt.
@@ -294,6 +295,7 @@ At this reconciliation point:
 | 22 December 2026 | Connected the chart numbers and legend entries to their accordions, reserved editing for pencils, and displayed saved priority positions as Order IDs. | Chart numbers appear when the chart has up to 24 dimensions. The legend provides navigation for every dimension. | All 80 client tests and the production build passed. The browser verified scrolling, expansion, priority labels, and editing. |
 | 22 December 2026 | Added Life dimension descriptions below expanded headers and made them editable through the pencil. | Custom dimensions start with a blank description. The chart and legend show names and numbers. | All 80 client tests and the production build passed. The browser verified placement and editor prefill. |
 | 22 December 2026 | Added Wheel of dimensions and Life balance dashboard tabs with reflection check-ins, satisfaction ratings, gaps, history, and weekly recommendations. | Check-ins are started manually. Suggestions link to approved excerpts when matching text is available. | All 82 client tests and the production build passed. An isolated browser check verified saving, reload, historical comparison, and tab navigation. |
+| 22 December 2026 | Documented recovery of LENS data from an encrypted Google Drive snapshot on another installation. | Setup and recovery use the server command line. Backup controls in Settings remain future work. | The isolated backup and restore commands recovered the saved test data. |
 
 ## Source documents reconciled
 
