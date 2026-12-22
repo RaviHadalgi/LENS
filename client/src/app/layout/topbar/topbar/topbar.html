@@ -7,12 +7,23 @@
   </div>
 
   <div class="topbar-actions">
-    @if (signOutError()) { <span role="alert" class="sign-out-error">{{ signOutError() }}</span> }
     <div class="status-pill">
       <span class="status-dot"></span>
       Local-first
     </div>
-    <a class="change-password" routerLink="/change-password" [queryParams]="{ returnTo: router.url }">Change password</a>
-    <app-lens-button variant="secondary" size="small" [loading]="signingOut()" (click)="signOut()">Sign out</app-lens-button>
+    <details #account class="account-menu" (keydown.escape)="closeOnEscape($event, avatar)">
+      <summary #avatar class="avatar" aria-label="Account menu" title="Account menu">
+        <span aria-hidden="true">A</span>
+      </summary>
+      <div class="account-panel">
+        <a routerLink="/change-password" [queryParams]="{ returnTo: router.url }" (click)="account.open = false">
+          Change password
+        </a>
+        <button type="button" [disabled]="signingOut()" (click)="signOut()">
+          {{ signingOut() ? 'Signing out…' : 'Sign out' }}
+        </button>
+        @if (signOutError()) { <p role="alert" class="sign-out-error">{{ signOutError() }}</p> }
+      </div>
+    </details>
   </div>
 </header>

@@ -25,9 +25,87 @@
   font-size: 13px;
 }
 
-.topbar-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
-.change-password { color: #443aa2; font-size: 13px; text-decoration: underline; }
-.sign-out-error { color: #a02024; font-size: 12px; }
+.topbar-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+}
+
+.account-menu {
+  position: relative;
+}
+
+.avatar {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  list-style: none;
+  border: 1px solid #dddaf1;
+  border-radius: 50%;
+  background: #eeecfa;
+  color: #413783;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.avatar::-webkit-details-marker {
+  display: none;
+}
+
+.avatar:hover,
+.account-menu[open] .avatar {
+  background: #e4e0f7;
+}
+
+.account-panel {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 8px);
+  right: 0;
+  display: grid;
+  width: 174px;
+  padding: 4px;
+  border: 1px solid #e1e5ea;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 8px 20px rgb(23 32 42 / 12%);
+}
+
+.account-panel a,
+.account-panel button {
+  display: block;
+  padding: 8px 10px;
+  border-radius: 6px;
+  color: #354052;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.account-panel a:hover,
+.account-panel button:hover {
+  background: #f2f2f8;
+}
+
+.account-panel button:disabled {
+  color: #687386;
+  cursor: wait;
+}
+
+.account-menu :focus-visible {
+  outline: 2px solid #5149b8;
+  outline-offset: 2px;
+}
+
+.sign-out-error {
+  padding: 4px 10px;
+  color: #a02024;
+  font-size: 12px;
+}
 
 .status-pill {
   display: inline-flex;

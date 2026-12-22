@@ -26,7 +26,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | --- | --- | --- | --- |
 | Calm, non-technical interface around Listen, Extract, Navigate, and Synthesize | **Partial** | A consistent application shell, sidebar, top bar, cards, badges, buttons, fields, and modal patterns are present. Technical ingestion details are mostly hidden. | Complete the core product pages and replace placeholder content with real knowledge workflows. |
 | Main areas: Ask, Sources, Knowledge, Review, Compare, Quiz, Life, Tracker, and Settings | **Partial** | Ask, Sources, Review, Compare, Quiz, Life, and Tracker have working sidebar routes. | Implement Knowledge and Settings. |
-| Protect saved data behind a password login | **Implemented** | Sign in with a username and password. On a fresh installation, use `admin` / `admin` to choose a private password before opening saved data. The Change password form accepts new passwords of 5–15 characters and an optional hint question and reminder. On the login page, clicking the saved question reveals the reminder. | Add browser password recovery and optional inactivity locking. |
+| Protect saved data behind a password login | **Implemented** | Sign in with a username and password. On a fresh installation, use `admin` / `admin` to choose a private password before opening saved data. Open the header avatar to change your password or sign out. The Change password form accepts new passwords of 5–15 characters and an optional hint question and reminder. On the login page, clicking the saved question reveals the reminder. | Add browser password recovery and optional inactivity locking. |
 | Responsive desktop-first experience | **Partial** | The shell, source modal, compact video cards, week navigation, overflow actions, and knowledge panels adapt across desktop and mobile layouts. | Test and refine all final workflows at supported desktop/tablet sizes and define accessibility targets. |
 | Shared reusable UI components | **Implemented** | The client uses shared `LensButton`, `LensCard`, `LensBadge`, `LensFormField`, `LensModal`, and temporary `LensToast` components plus reusable Ask components. | Expand the system with tables, empty/error states, evidence displays, review controls, and notifications. |
 | Make source material, LENS synthesis, and user judgment visually distinct | **Partial** | Saved transcript panels explicitly label verbatim source material, while Ask cards and perspective labels demonstrate the intended synthesis presentation. | Bind Ask to real data and add explicit labels for verification and user notes. |
@@ -126,7 +126,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | `/tracker` | Shows sign-in sessions, discovery, review, and quiz totals with interactive daily charts, a current status breakdown, and a shortcut to Review. |
 | `/settings` | Not defined. |
 
-The root and unknown routes redirect to `/ask`. Workspace routes require a valid server session and direct signed-out users to `/login`. The header offers Change password and Sign out.
+The root and unknown routes redirect to `/ask`. Workspace routes require a valid server session and direct signed-out users to `/login`. The rightmost header avatar opens the account menu with Change password and Sign out. Press Escape or click outside to close it.
 
 ### Working Sources flow
 
@@ -244,10 +244,11 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 
 At this reconciliation point:
 
-- All **82 client tests** pass. Tracker coverage verifies the sign-in display and the separate prior-visit count. Tests for the retired browser-tab registration were removed.
+- All **83 client tests** pass. The avatar menu test covers opening, Escape and outside-click dismissal, password navigation, and retry after a sign-out error.
+- An isolated browser verified both actions under the far-right avatar, returning to Tracker from Change password, and reaching login after Sign out.
 - The isolated server backup and restore check confirmed that LENS data can be recovered for a new installation. Backup and recovery use the server environment and command line.
 - The Angular production build passes.
-- The production bundle is approximately **477.37 kB raw** and **117.38 kB estimated transfer**. Tracker loads in a separate **13.16 kB** raw route bundle.
+- The production bundle is approximately **479.48 kB raw** and **117.74 kB estimated transfer**. Tracker loads in a separate **13.16 kB** raw route bundle.
 - In an isolated browser, Compare submitted two selected sources and showed timestamped excerpts. Selecting all included a third source with a clear no-match message. The local Compare route preserved the sign-in gate.
 - Browser verification covers initial sign-in, changing the starter password, the question and hint, sign-out, and reopening saved data with the new password.
 - An isolated browser preview verified the empty state, all eight prompts, saving and reloading two check-ins, changes between check-ins, earlier history, navigation back to the wheel, and a selected source's versioned and timestamped excerpt.
@@ -318,6 +319,7 @@ At this reconciliation point:
 | 22 December 2026 | Set the new and confirmation password fields to accept 5–15 characters. | Current-password and sign-in fields still accept existing passwords. | All 83 client tests and the production build passed. |
 | 22 December 2026 | Added Compare with a searchable source dropdown, selected-source questions, and timestamped context grouped by source. | Compare uses matching transcript excerpts. Conversations and semantic comparison remain future work. | All 84 client tests, the production build, and the isolated browser workflows for a subset and all sources passed. |
 | 22 December 2026 | Updated Tracker’s App sessions card and chart to use sign-ins. | Earlier browser visits are shown separately. The session count starts with new logins. | All 82 client tests and the production build passed. The browser verified reload, an extra tab, and a fresh login. |
+| 22 December 2026 | Moved Change password and Sign out into the header’s rightmost avatar menu. | The avatar represents the app’s single local owner. | All 83 client tests and the production build passed. The browser verified both account actions. |
 
 ## Source documents reconciled
 
