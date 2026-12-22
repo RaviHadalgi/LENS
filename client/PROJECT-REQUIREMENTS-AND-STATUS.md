@@ -91,7 +91,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | --- | --- | --- | --- |
 | Browse Life analyses as an image grid and open each analysis separately | **Implemented** | Life shows one video thumbnail card per completed quiz topic and source. Each card opens a separate analysis with the latest score, version-matched comparisons, attempt history, and missed questions from the latest attempt with transcript evidence. | Add visual filters as the number of topics grows. |
 | Customize Life Balance dimensions | **Implemented** | Life shows an equal-slice donut chart above Quiz analyses, with the 15 reference dimensions on first use. Add a dimension, edit its name or slice color, or confirm deletion. The chart and legend reflect the saved list, including an empty list. | Add dimension-specific observations and history. |
-| Open saved Life dimensions as ID-linked accordion sections | **Implemented** | Each saved dimension has an accordion below Life Balance that shows its database ID and opens the existing editor. Adding or deleting a dimension updates the chart and its sections together. Renaming a dimension keeps its ID and its expanded state. | Use the IDs to attach dimension-specific observations and history. |
+| Open saved Life dimensions as ID-linked accordion sections | **Implemented** | The right side of each accordion header shows the database ID and Edit dimension, even when collapsed. The dimension name toggles the goals panel independently of the editor. Adding or deleting a dimension updates the chart and accordions together. Renaming preserves its ID and expansion state. | Use the IDs to attach dimension-specific observations and history. |
 | Set the display priority of Life dimensions | **Implemented** | Reorder under Life dimensions lets users move dimensions up or down, save their order, or cancel. The saved order controls the chart slices, legend, and accordion sections and is restored on reload. | Use dimension IDs to associate future observations independently of priority. |
 | Manage goals within a Life dimension | **Implemented** | Expand a dimension to add, edit, delete, or reorder its goals. Each goal has a title, editable type and frequency, and an optional description. The twelve examples provide suggestions while accepting custom entries. The saved order follows stable goal and dimension IDs. | Add completion history and optional scheduling. |
 | Track visits and content activity in a dashboard | **Implemented** | Tracker shows all-time app sessions, unique discovered and reviewed videos, completed quizzes, a 7- or 30-day activity chart with exact daily counts, and the current library status. | Add authenticated sign-in counts when the app supports accounts. |
@@ -112,7 +112,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | `/review` | Lists pending and skipped videos by source and supports transcript approval, skip, and restore. |
 | `/compare` | Not defined; sidebar navigation ultimately falls back to `/ask`. |
 | `/quiz` | Builds a source-only quiz from an approved video transcript. A link with `source` and `topic` parameters preselects those items when they are still eligible. |
-| `/life` | Shows the editable Life Balance chart, dimension accordions with their own ordered goals, and the responsive quiz analysis grid. Quiz cards show the latest score and attempt count. |
+| `/life` | Shows the editable Life Balance chart, dimension accordions with right-aligned ID and edit controls and expandable goals, and the responsive quiz analysis grid. Quiz cards show the latest score and attempt count. |
 | `/life/topic/:sourceKey/:videoId` | Opens one topic’s analysis with a transcript version, latest score, best score on that version, change when comparable attempts exist, missed questions with source evidence, and attempt history. |
 | `/tracker` | Shows app sessions, discovery, review, and quiz totals with interactive daily charts, a current status breakdown, and a shortcut to Review. |
 | `/settings` | Not defined. |
@@ -155,7 +155,7 @@ The root route redirects to `/ask`, and unknown routes also redirect to `/ask`.
 
 1. Open Life from the sidebar. The Life Balance chart shows your saved dimensions and uses equal slices. Select Add dimension to create one or select a legend entry to edit its name and color.
 2. Select Reorder under Life dimensions, move higher priorities up, and select Save order. The chart, legend, and sections update together. Cancel discards the draft order.
-3. Expand a Life dimensions section to see its stable database ID and goals. Use Add goal to set a title, type, frequency, and optional description. Choose a suggestion or enter a custom type or frequency.
+3. Find the stable Dimension ID and Edit dimension at the right of each header. Select the dimension name to expand its goals. Use Add goal to set a title, type, frequency, and optional description. Choose a suggestion or enter a custom type or frequency.
 4. Use Edit to change a goal or confirm its deletion. Use Reorder goals to move goals up or down and save their priority. Each dimension keeps its own list.
 5. Confirm Delete dimension in the dimension editor to remove the slice, section, and associated goals. Cancel keeps the dimension and goals.
 6. Below the dimension sections, completed quizzes appear in the thumbnail grid, grouped by source and video and ordered by when the latest attempt was completed.
@@ -225,12 +225,12 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 
 At this reconciliation point:
 
-- All **80 client tests** pass, including scoped Life goal loading, custom fields, editing, reorder, delete confirmation, and dimension priority handling.
+- All **80 client tests** pass, including editing a collapsed dimension without opening or loading its goals, lazy goal loading on expansion, and single-section expansion.
 - The Angular production build passes.
-- The production bundle is approximately **469.06 kB raw** and **115.73 kB estimated transfer**. Life and Tracker load in separate route bundles of **55.76 kB raw** and **12.97 kB raw**, respectively.
+- The production bundle is approximately **469.06 kB raw** and **115.66 kB estimated transfer**. Life and Tracker load in separate route bundles of **56.06 kB raw** and **12.97 kB raw**, respectively.
 - The browser created, edited, reordered, and deleted goals on a temporary Life database. Reload preserved the order, and a different dimension kept its own list.
 - The browser moved a dimension to the first position and verified that the chart, legend, and accordion order matched after reload. The test used a temporary database copy.
-- The browser showed 15 accordion sections with unique IDs, displayed the database ID and edit action on expansion, and collapsed the first section when another was opened.
+- The browser showed the ID and edit action on the right while collapsed. Opening and cancelling the editor kept the accordion collapsed, and pressing Enter on the dimension name opened the goals panel.
 - The browser verified the 15-slice chart above Quiz analyses, a new slice appearing, a rename and color change persisting after reload, and cancellation and confirmation of deletion on temporary data.
 - The browser opened Tracker from the sidebar, rendered saved library counts, switched to the 30-day session chart, and confirmed that reloading kept the same session count. The check used an isolated data copy.
 - The local browser loaded the saved topic thumbnail, opened its **80%** Version 8 analysis, verified attempt history and missed-question evidence, and checked Back to Life and the preselected Retake quiz link.
@@ -283,6 +283,7 @@ At this reconciliation point:
 | 22 December 2026 | Added an accordion below Life Balance for each saved dimension, keyed by its database ID. | Sections show the ID and editor. Dimension-specific observations remain future work. | All 76 client tests and the production build passed. The browser verified the unique IDs and accordion behavior. |
 | 22 December 2026 | Added saved priority ordering for Life Balance slices, legend entries, and dimension accordions. | Priority affects display order. Slices remain equal in size. | All 78 client tests and the production build passed. The browser verified that the saved order survived reload. |
 | 22 December 2026 | Added custom goals and saved goal order within each Life dimension accordion. | Frequency is planning text. Completion tracking and scheduling are future work. | All 80 client tests, the production build, and the browser workflow passed. |
+| 22 December 2026 | Moved the Dimension ID and Edit dimension to the right of the accordion header. | The dimension name expands one goals panel at a time. | All 80 client tests and the production build passed. The browser verified collapsed editing and keyboard expansion. |
 
 ## Source documents reconciled
 

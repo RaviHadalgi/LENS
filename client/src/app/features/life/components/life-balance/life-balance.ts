@@ -40,6 +40,7 @@ export class LifeBalance implements OnInit {
   private requestId = '';
 
   readonly dimensions = signal<LifeDimension[]>([]);
+  readonly openDimensionId = signal<number | null>(null);
   readonly loadState = signal<'loading' | 'ready' | 'error'>('loading');
   readonly editing = signal<LifeDimension | null>(null);
   readonly confirmingDelete = signal(false);
@@ -86,6 +87,15 @@ export class LifeBalance implements OnInit {
       },
       error: () => this.loadState.set('error'),
     });
+  }
+
+  toggleDimension(id: number, goals: LifeDimensionGoals): void {
+    if (this.openDimensionId() === id) {
+      this.openDimensionId.set(null);
+    } else {
+      this.openDimensionId.set(id);
+      goals.loadIfNeeded();
+    }
   }
 
   openReorder(): void {
@@ -205,6 +215,7 @@ export class LifeBalance implements OnInit {
     ).subscribe({
       next: () => {
         this.dimensions.update((dimensions) => dimensions.filter(({ id }) => id !== dimension.id));
+        if (this.openDimensionId() === dimension.id) this.openDimensionId.set(null);
         this.notice.set('Dimension deleted.');
         this.dialog().nativeElement.close();
         afterNextRender(() => this.addButton().nativeElement.querySelector('button')?.focus(), {

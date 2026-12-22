@@ -49,25 +49,30 @@
   background: #fff;
 }
 
-.dimension-section summary {
+.dimension-section-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 4px 12px;
+}
+
+.dimension-toggle {
   display: grid;
+  flex: 1 1 126px;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
-  padding: 11px 14px;
-  border-radius: inherit;
+  padding: 7px 8px 7px 2px;
+  border-radius: 6px;
   color: #343e4e;
   font-size: 14px;
   font-weight: 600;
-  list-style: none;
+  text-align: left;
   cursor: pointer;
 }
 
-.dimension-section summary::-webkit-details-marker {
-  display: none;
-}
-
-.dimension-section summary::after {
+.dimension-toggle::after {
   content: '';
   width: 7px;
   height: 7px;
@@ -77,20 +82,20 @@
   transform: rotate(45deg);
 }
 
-.dimension-section[open] summary::after {
+.dimension-toggle[aria-expanded='true']::after {
   transform: rotate(225deg);
 }
 
-.dimension-section summary:hover {
+.dimension-toggle:hover {
   background: #f6f7fa;
 }
 
-.dimension-section summary:focus-visible {
+.dimension-toggle:focus-visible {
   outline: 2px solid #5149b8;
   outline-offset: 2px;
 }
 
-.dimension-section summary span:last-child {
+.dimension-toggle span:last-child {
   overflow-wrap: anywhere;
 }
 
@@ -101,26 +106,25 @@
   border-radius: 50%;
 }
 
-.dimension-section-content {
+.dimension-section-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-  padding: 10px 14px;
-  border-top: 1px solid #e1e5ea;
+  justify-content: flex-end;
+  gap: 4px 10px;
+  margin-left: auto;
 }
 
-.dimension-section-content dl {
+.dimension-section-actions dl {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 5px;
   margin: 0;
   color: #596577;
   font-size: 12px;
 }
 
-.dimension-section-content code {
+.dimension-section-actions code {
   color: #263143;
   user-select: all;
 }

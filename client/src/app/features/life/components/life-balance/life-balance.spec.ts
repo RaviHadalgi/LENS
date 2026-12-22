@@ -51,9 +51,9 @@ describe('LifeBalance', () => {
     )!;
   }
 
-  it('adds an accordion and keeps it open with its original ID after editing', async () => {
+  it('shows the ID and editor when collapsed and keeps the accordion state on edit', async () => {
     expect(page.querySelector('[role="img"]')?.getAttribute('aria-label')).toContain('1 slice');
-    expect(page.querySelector('#life-dimension-1 summary')?.textContent).toContain('Personal growth');
+    expect(page.querySelector('#life-dimension-1 .dimension-toggle')?.textContent).toContain('Personal growth');
     const newDimension = { ...personalGrowth, id: 16, name: 'Music', color: '#a419d1' };
     api.createLifeDimension.mockReturnValue(of({ dimension: newDimension }));
     button('Add dimension').click();
@@ -73,13 +73,28 @@ describe('LifeBalance', () => {
     expect(api.createLifeDimension).toHaveBeenCalledWith({ name: 'Music', color: '#a419d1' }, expect.any(String));
     expect(page.querySelector('[role="img"]')?.getAttribute('aria-label')).toContain('2 equal slices');
     expect(dialog.open).toBe(false);
-    const section = page.querySelector<HTMLDetailsElement>('#life-dimension-16')!;
-    section.querySelector('summary')!.click();
-    expect(section.open).toBe(true);
-    expect(section.querySelector('code')?.textContent).toBe('16');
+    const section = page.querySelector('#life-dimension-16')!;
+    const toggle = section.querySelector<HTMLButtonElement>('.dimension-toggle')!;
+    const edit = section.querySelector<HTMLButtonElement>('.dimension-section-actions button')!;
+    const goalsPanel = section.querySelector<HTMLElement>('#life-dimension-goals-16')!;
+    expect(section.querySelector('.dimension-section-header code')?.textContent).toBe('16');
+    expect(goalsPanel.hidden).toBe(true);
+    edit.click();
+    fixture.detectChanges();
+    expect(dialog.open).toBe(true);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(api.listLifeGoals).not.toHaveBeenCalled();
+    button('Cancel', dialog).click();
+    fixture.detectChanges();
+
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(goalsPanel.hidden).toBe(false);
+    expect(api.listLifeGoals).toHaveBeenCalledExactlyOnceWith(16);
 
     api.updateLifeDimension.mockReturnValue(of({ dimension: { ...newDimension, name: 'Playing music' } }));
-    button('Edit dimension', section).click();
+    edit.click();
     fixture.detectChanges();
     await fixture.whenStable();
     name.value = 'Playing music';
@@ -91,8 +106,11 @@ describe('LifeBalance', () => {
     expect(api.updateLifeDimension).toHaveBeenCalledExactlyOnceWith(16, { name: 'Playing music', color: '#a419d1' });
     expect(page.querySelector('[aria-label="Edit Playing music"]')).toBeTruthy();
     expect(page.querySelector('#life-dimension-16')).toBe(section);
-    expect(section.querySelector('summary')?.textContent).toContain('Playing music');
-    expect(section.open).toBe(true);
+    expect(toggle.textContent).toContain('Playing music');
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    page.querySelector<HTMLButtonElement>('#life-dimension-1 .dimension-toggle')!.click();
+    fixture.detectChanges();
+    expect(goalsPanel.hidden).toBe(true);
   });
 
   it('keeps a dimension on cancel and removes the last slice after confirmation', () => {

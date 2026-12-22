@@ -71,23 +71,29 @@
       }
     </header>
     @for (dimension of dimensions(); track dimension.id) {
-      <details #dimensionSection class="dimension-section" name="life-dimensions"
-        [id]="'life-dimension-' + dimension.id" (toggle)="dimensionSection.open && dimensionGoals.loadIfNeeded()">
-        <summary>
-          <span class="dimension-swatch" [style.background-color]="dimension.color" aria-hidden="true"></span>
-          <span>{{ dimension.name }}</span>
-        </summary>
-        <div class="dimension-section-content">
-          <dl>
-            <dt>Dimension ID</dt>
-            <dd><code>{{ dimension.id }}</code></dd>
-          </dl>
-          <app-lens-button variant="secondary" size="small" (click)="openEditor(dimension)">
-            Edit dimension
-          </app-lens-button>
+      <div class="dimension-section" [id]="'life-dimension-' + dimension.id">
+        <div class="dimension-section-header">
+          <button class="dimension-toggle" type="button"
+            [attr.aria-expanded]="openDimensionId() === dimension.id"
+            [attr.aria-controls]="'life-dimension-goals-' + dimension.id"
+            (click)="toggleDimension(dimension.id, dimensionGoals)">
+            <span class="dimension-swatch" [style.background-color]="dimension.color" aria-hidden="true"></span>
+            <span>{{ dimension.name }}</span>
+          </button>
+          <div class="dimension-section-actions">
+            <dl>
+              <dt>Dimension ID</dt>
+              <dd><code>{{ dimension.id }}</code></dd>
+            </dl>
+            <app-lens-button variant="secondary" size="small" (click)="openEditor(dimension)">
+              Edit dimension<span class="sr-only"> {{ dimension.name }}</span>
+            </app-lens-button>
+          </div>
         </div>
-        <app-life-dimension-goals #dimensionGoals [dimensionId]="dimension.id" />
-      </details>
+        <div [id]="'life-dimension-goals-' + dimension.id" [hidden]="openDimensionId() !== dimension.id">
+          <app-life-dimension-goals #dimensionGoals [dimensionId]="dimension.id" />
+        </div>
+      </div>
     }
   </section>
 }
