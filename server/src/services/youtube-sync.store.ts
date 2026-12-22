@@ -900,13 +900,6 @@ export class YouTubeSyncStore {
     return this.quizAnalysisTopics();
   }
 
-  async recordTrackerSession(id: string, startedAt = new Date()): Promise<void> {
-    this.database().prepare(
-      `INSERT INTO tracker_sessions (id, started_at) VALUES (?, ?)
-       ON CONFLICT(id) DO NOTHING`,
-    ).run(id, startedAt.toISOString());
-  }
-
   async getTrackerOverview(now = new Date()): Promise<TrackerOverview> {
     const db = this.database();
     const totals: TrackerCounts = { sessions: 0, discovered: 0, reviewed: 0, quizzes: 0 };
@@ -918,9 +911,7 @@ export class YouTubeSyncStore {
     const daysByDate = new Map(days.map((day) => [day.date, day]));
     const activity = db.prepare(
       `WITH videos AS (${trackerLibrarySql}), events AS (
-         SELECT 'sessions' AS metric, started_at AS timestamp FROM tracker_sessions
-         UNION ALL
-         SELECT 'discovered', discovered_at FROM videos
+         SELECT 'discovered' AS metric, discovered_at AS timestamp FROM videos
          UNION ALL
          SELECT 'reviewed', MIN(cv.created_at)
            FROM content_versions cv JOIN videos v USING (video_id)
@@ -954,7 +945,10 @@ export class YouTubeSyncStore {
               COUNT(CASE WHEN status = 'failed' THEN 1 END) AS failed
        FROM (${trackerLibrarySql})`,
     ).get() as unknown as TrackerOverview["library"];
-    return { totals, days, library: { ...library } };
+    const { priorBrowserVisits } = db.prepare(
+      "SELECT COUNT(*) AS priorBrowserVisits FROM tracker_sessions",
+    ).get() as { priorBrowserVisits: number };
+    return { totals, days, priorBrowserVisits, library: { ...library } };
   }
 
   private quizAnalysisTopics(scope?: { sourceKey: string; videoId: string }): QuizAnalysisTopic[] {

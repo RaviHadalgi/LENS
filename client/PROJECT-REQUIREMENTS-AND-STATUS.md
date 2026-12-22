@@ -26,7 +26,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | --- | --- | --- | --- |
 | Calm, non-technical interface around Listen, Extract, Navigate, and Synthesize | **Partial** | A consistent application shell, sidebar, top bar, cards, badges, buttons, fields, and modal patterns are present. Technical ingestion details are mostly hidden. | Complete the core product pages and replace placeholder content with real knowledge workflows. |
 | Main areas: Ask, Sources, Knowledge, Review, Compare, Quiz, Life, Tracker, and Settings | **Partial** | Ask, Sources, Review, Compare, Quiz, Life, and Tracker have working sidebar routes. | Implement Knowledge and Settings. |
-| Protect saved data behind a password login | **Implemented** | Sign in with a username and password. On a fresh installation, use `admin` / `admin` to choose a private password before opening saved data. The Change password form accepts new passwords of 5–15 characters and an optional hint question and reminder. On the login page, clicking the saved question reveals the reminder. | Add browser password recovery, optional inactivity locking, and authenticated sign-in analytics. |
+| Protect saved data behind a password login | **Implemented** | Sign in with a username and password. On a fresh installation, use `admin` / `admin` to choose a private password before opening saved data. The Change password form accepts new passwords of 5–15 characters and an optional hint question and reminder. On the login page, clicking the saved question reveals the reminder. | Add browser password recovery and optional inactivity locking. |
 | Responsive desktop-first experience | **Partial** | The shell, source modal, compact video cards, week navigation, overflow actions, and knowledge panels adapt across desktop and mobile layouts. | Test and refine all final workflows at supported desktop/tablet sizes and define accessibility targets. |
 | Shared reusable UI components | **Implemented** | The client uses shared `LensButton`, `LensCard`, `LensBadge`, `LensFormField`, `LensModal`, and temporary `LensToast` components plus reusable Ask components. | Expand the system with tables, empty/error states, evidence displays, review controls, and notifications. |
 | Make source material, LENS synthesis, and user judgment visually distinct | **Partial** | Saved transcript panels explicitly label verbatim source material, while Ask cards and perspective labels demonstrate the intended synthesis presentation. | Bind Ask to real data and add explicit labels for verification and user notes. |
@@ -96,7 +96,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | Open saved Life dimensions as ID-linked accordion sections | **Implemented** | Clicking a numbered slice or a legend entry scrolls to and expands the matching accordion by its stable database ID. The right side of each header shows the current Order ID and a pencil for editing. The dimension name toggles its goals independently of the pencil. | Use database IDs to attach dimension-specific observations and history. |
 | Set the display priority of Life dimensions | **Implemented** | Reorder under Life dimensions lets users move dimensions up or down, save their order, or cancel. The saved order controls the chart slices, legend, and accordion sections and is restored on reload. | Use dimension IDs to associate future observations independently of priority. |
 | Manage goals within a Life dimension | **Implemented** | Expand a dimension to add, edit, delete, or reorder its goals. Each goal has a title, editable type and frequency, and an optional description. The twelve examples provide suggestions while accepting custom entries. The saved order follows stable goal and dimension IDs. | Add completion history and optional scheduling. |
-| Track visits and content activity in a dashboard | **Implemented** | Tracker shows all-time app sessions, unique discovered and reviewed videos, completed quizzes, a 7- or 30-day activity chart with exact daily counts, and the current library status. | Add authenticated sign-in counts when the app supports accounts. |
+| Track app sessions and content activity in a dashboard | **Implemented** | Tracker counts successful sign-ins that start a new app session, and shows discovered and reviewed videos, completed quizzes, daily counts, and library status. Earlier browser-tab visits are shown separately. | Add session duration or a longer reporting range if needed. |
 | Reflective Life view without a universal score | **Partial** | Life shows personal dimensions as an equal-slice wheel and a dashboard with self-reported current and desired ratings. Averages cover only the rated dimensions in that check-in. | Build longer-term trends and add other types of source-attributed observations. |
 | Repeat Life check-ins and compare current and desired satisfaction | **Implemented** | Life has Wheel of dimensions and Life balance dashboard tabs. The dashboard starts after the user saves reflection answers and rates at least one dimension. It displays a radar chart, a ratings table, the largest positive gaps, and changes from the previous saved check-in by dimension ID. | Add trend charts across multiple check-ins and optional reminders. |
 | Recommend weekly actions from reflections and selected sources | **Partial** | The dashboard suggests steps for the largest gaps using saved goals when available. It shows the user's own improvement idea and can link relevant excerpts from approved transcripts in the selected sources. | Improve matching for personal constraints and related ideas expressed with different words. |
@@ -123,7 +123,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | `/life` | Opens Wheel of dimensions with chart shortcuts, dimension accordions, expandable goals, and order IDs. |
 | `/life/dashboard` | Starts a Life check-in or opens saved reflections, current and desired ratings, gaps, and weekly recommendations. |
 | `/life/topic/:sourceKey/:videoId` | Redirects older bookmarks to the matching quiz analysis route. |
-| `/tracker` | Shows app sessions, discovery, review, and quiz totals with interactive daily charts, a current status breakdown, and a shortcut to Review. |
+| `/tracker` | Shows sign-in sessions, discovery, review, and quiz totals with interactive daily charts, a current status breakdown, and a shortcut to Review. |
 | `/settings` | Not defined. |
 
 The root and unknown routes redirect to `/ask`. Workspace routes require a valid server session and direct signed-out users to `/login`. The header offers Change password and Sign out.
@@ -181,7 +181,7 @@ The root and unknown routes redirect to `/ask`. Workspace routes require a valid
 
 ### Working Tracker experience
 
-1. Open Tracker in the sidebar. The totals show recorded app sessions, unique saved videos, unique videos with an approved transcript, and completed quiz attempts including retakes.
+1. Open Tracker in the sidebar. App sessions counts successful sign-ins that start a new session. The other totals show unique saved videos, unique videos with an approved transcript, and completed quiz attempts including retakes.
 2. Select a total to chart that metric, choose 7 or 30 days, or expand Daily counts to read exact values by UTC date.
 3. Check how many items are discovered, waiting for review, processed, skipped, processing, or failed, and open Review from the panel.
 
@@ -205,7 +205,7 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 - Suggested questions use local source names and a sample of recent video titles. Titles that lack useful context can yield broader source-based prompts.
 - Ask, Sources, Review, Compare, Quiz, Life, and Tracker are routable. Knowledge and Settings remain navigation placeholders.
 - Compare uses keyword-ranked excerpts from the current approved transcripts. Questions run independently and the current answer is held in the page for that visit. Semantic paraphrase matching and inference about agreement or disagreement remain future work.
-- Tracker counts browser-tab sessions. Reloading or navigating keeps the same session ID when browser storage is available. The single-owner login has no separate sign-in count yet. Activity totals cover retained content and the daily series uses UTC.
+- Tracker counts sign-ins from this update onward. Reloads and additional tabs keep the current session. The legacy browser-visit total is shown separately when available. Content totals cover retained data and the daily series uses UTC.
 - Anyone who can open the login screen can reveal the saved hint. The hint serves as a reminder. Browser password recovery remains future work. An eight-hour session limit applies, and a server restart clears existing sessions.
 - Review currently handles videos in `needs-review` and `skipped`. Newly discovered videos enter the queue when a caption draft is saved or the user chooses Move to review in Sources. Failed processing can be retried from Sources.
 - Playlist import requires a working server API key. Without a usable key, channel history depends on YouTube's recent public feed and standalone video metadata falls back to public oEmbed.
@@ -235,7 +235,7 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 6. **Connect Ask to retrieval:** replace mock answers with real local queries, citations, timestamps, and retrieval explanations. Use transcript topics to enrich suggestions and retain the implemented persistent session flow.
 7. **Build Knowledge and extend Compare:** browse concepts, claims, and themes, inspect relationships, add semantic comparison, and show position changes over time.
 8. **Add user judgment:** implement the full knowledge-state vocabulary and separate notes, actions, and conclusions. Extend Life goals with completion history and Quiz with more comprehension question formats.
-9. **Build monitoring feedback:** background sync and processing progress, completion and failure notices, and new-content summaries. Extend Tracker to authenticated sign-in counts once accounts exist.
+9. **Build monitoring feedback:** background sync and processing progress, completion and failure notices, and new-content summaries.
 10. **Extend Life:** chart dimension ratings across multiple check-ins, offer optional reminders, support revising or removing past check-ins, and improve recommendation matching for terms and practical constraints.
 11. **Complete Settings and ownership:** server configuration, Markdown/JSON export, full-account deletion, backup status and restore, provider choice, and cost controls. Keep source deletion synchronized with future source-owned entities.
 12. **Harden the experience:** accessibility, keyboard navigation, responsive QA, offline/reconnect behavior, filtering, and large-library performance.
@@ -244,10 +244,10 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 
 At this reconciliation point:
 
-- All **84 client tests** pass. Compare coverage checks selecting a subset, posting only the checked source keys, and reading the attributed response with timestamps.
+- All **82 client tests** pass. Tracker coverage verifies the sign-in display and the separate prior-visit count. Tests for the retired browser-tab registration were removed.
 - The isolated server backup and restore check confirmed that LENS data can be recovered for a new installation. Backup and recovery use the server environment and command line.
 - The Angular production build passes.
-- The production bundle is approximately **476.33 kB raw** and **119.33 kB estimated transfer**. Compare loads in a separate **14.53 kB** raw route bundle.
+- The production bundle is approximately **477.37 kB raw** and **117.38 kB estimated transfer**. Tracker loads in a separate **13.16 kB** raw route bundle.
 - In an isolated browser, Compare submitted two selected sources and showed timestamped excerpts. Selecting all included a third source with a clear no-match message. The local Compare route preserved the sign-in gate.
 - Browser verification covers initial sign-in, changing the starter password, the question and hint, sign-out, and reopening saved data with the new password.
 - An isolated browser preview verified the empty state, all eight prompts, saving and reloading two check-ins, changes between check-ins, earlier history, navigation back to the wheel, and a selected source's versioned and timestamped excerpt.
@@ -256,7 +256,7 @@ At this reconciliation point:
 - The browser moved a dimension to the first position and verified that the chart, legend, and accordion order matched after reload. The test used a temporary database copy.
 - The browser verified that a chart number scrolled to and focused the matching accordion, a legend entry opened its own goals, and the pencil opened the editor. In the reordered list, dimension 2 displayed Order ID 1.
 - The browser verified the 15-slice wheel, a new slice appearing, a rename and color change persisting after reload, and cancellation and confirmation of deletion on temporary data.
-- The browser opened Tracker from the sidebar, rendered saved library counts, switched to the 30-day session chart, and confirmed that reloading kept the same session count. The check used an isolated data copy.
+- An isolated browser showed the first sign-in and the separate prior-visit total. Reloading and opening a second tab kept the session count at one. Signing out and back in raised the chart and total to two.
 - The local browser loaded the saved topic thumbnail in Quiz, opened its **80%** analysis, and verified attempt history, back navigation, an old Life bookmark redirect, retake preselection, and the separate Life wheel.
 - The local browser showed the bold blue **Quiz score 80%** badge beside **Version 8** on a video with a saved result. The four badge text and background pairs have contrast ratios above 5:1.
 - The local browser followed Take quiz from the processed video’s Sources menu, verified both preselected fields, and started the five-question quiz.
@@ -317,6 +317,7 @@ At this reconciliation point:
 | 22 December 2026 | Added starter admin sign-in, the Change password page, and a clickable personal hint question. | The first sign-in requires changing the starter password. The hint serves as a reminder. | All 83 client tests and the build passed. The browser verified changing the password, revealing the saved hint, and re-entering the workspace. |
 | 22 December 2026 | Set the new and confirmation password fields to accept 5–15 characters. | Current-password and sign-in fields still accept existing passwords. | All 83 client tests and the production build passed. |
 | 22 December 2026 | Added Compare with a searchable source dropdown, selected-source questions, and timestamped context grouped by source. | Compare uses matching transcript excerpts. Conversations and semantic comparison remain future work. | All 84 client tests, the production build, and the isolated browser workflows for a subset and all sources passed. |
+| 22 December 2026 | Updated Tracker’s App sessions card and chart to use sign-ins. | Earlier browser visits are shown separately. The session count starts with new logins. | All 82 client tests and the production build passed. The browser verified reload, an extra tab, and a fresh login. |
 
 ## Source documents reconciled
 

@@ -4,10 +4,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import test, { type TestContext } from "node:test";
 import { createApp } from "../app";
+import type { TrackerOverview } from "../models/tracker.model";
 import { AuthStore } from "../services/auth.store";
 import { hashPassword } from "../services/password.service";
+import { YouTubeSyncStore } from "../services/youtube-sync.store";
 import { createAuth } from "./auth.routes";
 
 const browser = "http://localhost:4200";
@@ -18,18 +21,22 @@ async function fixture(t: TestContext, env: NodeJS.ProcessEnv = {}, now = Date.n
   const folder = await mkdtemp(join(tmpdir(), "lens-auth-test-"));
   const path = join(folder, "auth.sqlite");
   const store = new AuthStore(path, env);
-  const app = createApp(createAuth(env, now, store));
+  const libraryPath = join(folder, "library.sqlite");
+  const library = new YouTubeSyncStore(libraryPath);
+  const app = createApp(createAuth(env, now, store), library);
   app.get("/api/private-test", (_req, res) => res.json({ private: true }));
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(async () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     store.close();
+    await library.close();
     await rm(folder, { recursive: true, force: true });
   });
   const { port } = server.address() as AddressInfo;
   return {
     path,
+    libraryPath,
     request: (pathname: string, init?: RequestInit) => fetch(`http://127.0.0.1:${port}/api${pathname}`, init),
   };
 }
@@ -91,6 +98,8 @@ test("imports an existing password, grants an expiring session, and revokes it o
     }),
   });
   assert.equal(changed.status, 200);
+  const tracker = await (await request("/tracker", { headers: { cookie: cookieFrom(changed) } })).json() as TrackerOverview;
+  assert.equal(tracker.totals.sessions, 3);
 });
 
 test("temporarily throttles repeated incorrect passwords", async (t) => {
@@ -152,6 +161,56 @@ test("requires changing the starter password, saves the hint in SQLite, and inva
     assert.equal(owner.hintQuestion, change.hintQuestion);
     assert.equal(owner.hint, change.hint);
     assert.equal(owner.mustChangePassword, 0);
+  } finally {
+    reopened.close();
+  }
+});
+
+test("counts new logins in Tracker while preserving older visits separately", async (t) => {
+  const today = new Date();
+  const yesterday = new Date(today.getTime() - 86_400_000);
+  let now = yesterday.getTime();
+  const { request, path, libraryPath } = await fixture(t, { LENS_PASSWORD_HASH: await hashPassword(password) }, () => now);
+  const legacy = new DatabaseSync(libraryPath);
+  try {
+    legacy.exec("CREATE TABLE tracker_sessions (id TEXT PRIMARY KEY NOT NULL, started_at TEXT NOT NULL)");
+    legacy.prepare("INSERT INTO tracker_sessions VALUES (?, ?)").run("prior-tab", yesterday.toISOString());
+  } finally {
+    legacy.close();
+  }
+
+  async function report(cookie: string): Promise<TrackerOverview> {
+    const response = await request("/tracker", { headers: { cookie } });
+    assert.equal(response.status, 200);
+    return await response.json() as TrackerOverview;
+  }
+  assert.equal((await request("/auth/login", signIn("incorrect"))).status, 401);
+  const cookie = cookieFrom(await request("/auth/login", signIn(password)));
+  const first = await report(cookie);
+  assert.equal(first.totals.sessions, 1);
+  assert.equal(first.priorBrowserVisits, 1);
+  assert.equal(first.days.find(({ date }) => date === yesterday.toISOString().slice(0, 10))?.sessions, 1);
+  await request("/auth/session", { headers: { cookie } });
+  assert.equal((await report(cookie)).totals.sessions, 1);
+
+  const login = signIn(password);
+  const reauthenticated = cookieFrom(await request("/auth/login", {
+    ...login, headers: { ...login.headers, cookie },
+  }));
+  assert.equal((await report(reauthenticated)).totals.sessions, 1);
+  assert.equal((await request("/auth/logout", {
+    method: "POST", headers: { cookie: reauthenticated, origin: browser },
+  })).status, 204);
+
+  now = today.getTime();
+  const nextCookie = cookieFrom(await request("/auth/login", signIn(password)));
+  const next = await report(nextCookie);
+  assert.equal(next.totals.sessions, 2);
+  assert.equal(next.days.find(({ date }) => date === today.toISOString().slice(0, 10))?.sessions, 1);
+
+  const reopened = new AuthStore(path, {});
+  try {
+    assert.equal(reopened.listSignInBuckets("2000-01-01").reduce((sum, { total }) => sum + total, 0), 2);
   } finally {
     reopened.close();
   }

@@ -1,7 +1,7 @@
 <div class="tracker-page">
   <header class="page-heading">
     <h1>Tracker</h1>
-    <p>See your visits, learning activity, and library at a glance.</p>
+    <p>See your sign-ins, learning activity, and library at a glance.</p>
   </header>
 
   @let current = view();
@@ -97,7 +97,13 @@
         </section>
       </div>
 
-      <p class="report-note">App sessions are counted per browser tab when storage is available. Activity for removed content is excluded.</p>
+      <p class="report-note">
+        Each new sign-in starts a session. Reloads and tabs share the current session.
+        @if (data.priorBrowserVisits > 0) {
+          Earlier browser visits ({{ data.priorBrowserVisits | number }}) are listed separately from sign-ins.
+        }
+        Activity totals reflect saved content.
+      </p>
     }
   }
 </div>

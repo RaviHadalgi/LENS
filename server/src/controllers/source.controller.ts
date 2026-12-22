@@ -267,20 +267,6 @@ export async function listLifeQuizAnalyses(_req: Request, res: Response): Promis
   res.json({ topics: await youtubeSyncStore.listQuizAnalysisTopics() });
 }
 
-export async function getTrackerOverview(_req: Request, res: Response): Promise<void> {
-  res.json(await youtubeSyncStore.getTrackerOverview());
-}
-
-export async function recordTrackerSession(req: Request, res: Response): Promise<void> {
-  const id = z.uuid().safeParse(req.params["sessionId"]);
-  if (!id.success) {
-    res.status(400).json({ message: "A valid app session ID is required." });
-    return;
-  }
-  await youtubeSyncStore.recordTrackerSession(id.data.toLowerCase());
-  res.status(204).end();
-}
-
 export async function getLifeQuizAnalysis(req: Request, res: Response): Promise<void> {
   const { sourceKey, videoId } = req.params;
   if (typeof sourceKey !== "string" || typeof videoId !== "string") {

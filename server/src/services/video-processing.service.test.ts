@@ -446,17 +446,22 @@ test("quiz scores survive reopening, retry safely, and follow source and transcr
   assert.deepEqual(await store.listQuizAnalysisTopics(), []);
 });
 
-test("Tracker deduplicates sessions and linked videos and reports retained activity by day", async t => {
-  const { store } = await fixture(t);
+test("Tracker preserves prior visits separately and deduplicates linked video activity", async t => {
+  const { store, path } = await fixture(t);
   const now = new Date();
   const yesterday = new Date(now.getTime() - 86_400_000);
   const older = new Date(now.getTime() - 40 * 86_400_000);
   const todayDate = now.toISOString().slice(0, 10);
   const yesterdayDate = yesterday.toISOString().slice(0, 10);
 
-  await store.recordTrackerSession("older-session", older);
-  await store.recordTrackerSession("current-session", yesterday);
-  await store.recordTrackerSession("current-session", now);
+  const legacy = new DatabaseSync(path);
+  try {
+    const insert = legacy.prepare("INSERT INTO tracker_sessions (id, started_at) VALUES (?, ?)");
+    insert.run("older-session", older.toISOString());
+    insert.run("current-session", yesterday.toISOString());
+  } finally {
+    legacy.close();
+  }
 
   const [original] = await store.listSourceVideos("source-a");
   for (const sourceKey of ["source-a", "source-b"]) {
@@ -496,13 +501,14 @@ test("Tracker deduplicates sessions and linked videos and reports retained activ
 
   await store.close();
   const tracker = await store.getTrackerOverview();
-  assert.deepEqual(tracker.totals, { sessions: 2, discovered: 2, reviewed: 1, quizzes: 1 });
+  assert.equal(tracker.priorBrowserVisits, 2);
+  assert.deepEqual(tracker.totals, { sessions: 0, discovered: 2, reviewed: 1, quizzes: 1 });
   assert.deepEqual(tracker.library, {
     sources: 2, discovered: 0, needsReview: 0, processed: 1, skipped: 1, processing: 0, failed: 0,
   });
   assert.equal(tracker.days.length, 30);
   assert.deepEqual(tracker.days.find(({ date }) => date === yesterdayDate), {
-    date: yesterdayDate, sessions: 1, discovered: 1, reviewed: 0, quizzes: 0,
+    date: yesterdayDate, sessions: 0, discovered: 1, reviewed: 0, quizzes: 0,
   });
   assert.deepEqual(tracker.days.find(({ date }) => date === todayDate), {
     date: todayDate, sessions: 0, discovered: 0, reviewed: 1, quizzes: 1,
@@ -510,10 +516,10 @@ test("Tracker deduplicates sessions and linked videos and reports retained activ
 
   assert.ok(await store.deleteSource("source-a"));
   assert.deepEqual((await store.getTrackerOverview()).totals, {
-    sessions: 2, discovered: 2, reviewed: 1, quizzes: 0,
+    sessions: 0, discovered: 2, reviewed: 1, quizzes: 0,
   });
   assert.ok(await store.deleteVideoTranscript("video-a", "source-b"));
   assert.deepEqual((await store.getTrackerOverview()).totals, {
-    sessions: 2, discovered: 2, reviewed: 0, quizzes: 0,
+    sessions: 0, discovered: 2, reviewed: 0, quizzes: 0,
   });
 });

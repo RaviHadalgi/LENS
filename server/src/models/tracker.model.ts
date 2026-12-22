@@ -12,6 +12,7 @@ export interface TrackerDay extends TrackerCounts {
 export interface TrackerOverview {
   totals: TrackerCounts;
   days: TrackerDay[];
+  priorBrowserVisits: number;
   library: {
     sources: number;
     discovered: number;
@@ -21,4 +22,9 @@ export interface TrackerOverview {
     processing: number;
     failed: number;
   };
+}
+
+export interface TrackerSignInBucket {
+  date: string | null;
+  total: number;
 }

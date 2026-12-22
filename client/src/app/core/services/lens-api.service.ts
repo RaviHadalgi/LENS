@@ -349,6 +349,7 @@ export interface TrackerDay extends TrackerCounts {
 export interface TrackerOverview {
   totals: TrackerCounts;
   days: TrackerDay[];
+  priorBrowserVisits: number;
   library: {
     sources: number;
     discovered: number;
@@ -600,10 +601,6 @@ export class LensApiService {
 
   getTrackerOverview(): Observable<TrackerOverview> {
     return this.http.get<TrackerOverview>(`${this.baseUrl}/tracker`);
-  }
-
-  recordTrackerSession(sessionId: string): Observable<void> {
-    return this.http.put<void>(`${this.baseUrl}/tracker/sessions/${encodeURIComponent(sessionId)}`, null);
   }
 
   deleteSourceVideoTranscript(

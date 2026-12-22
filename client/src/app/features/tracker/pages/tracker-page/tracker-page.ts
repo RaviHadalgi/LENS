@@ -9,7 +9,6 @@ import {
   type TrackerCounts,
   type TrackerOverview,
 } from '../../../../core/services/lens-api.service';
-import { TrackerSessionService } from '../../../../core/services/tracker-session.service';
 import { LensButton } from '../../../../shared/components/lens-button/lens-button';
 
 type Metric = keyof TrackerCounts;
@@ -26,13 +25,12 @@ type TrackerView =
 })
 export class TrackerPage {
   private readonly api = inject(LensApiService);
-  private readonly session = inject(TrackerSessionService);
   readonly refresh = new Subject<void>();
   readonly metric = signal<Metric>('discovered');
   readonly period = signal<7 | 30>(7);
 
   readonly metrics: Array<{ key: Metric; label: string; description: string }> = [
-    { key: 'sessions', label: 'App sessions', description: 'Recorded browser visits' },
+    { key: 'sessions', label: 'App sessions', description: 'Successful sign-ins' },
     { key: 'discovered', label: 'Items discovered', description: 'Unique videos in your library' },
     { key: 'reviewed', label: 'Items reviewed', description: 'Videos with an approved transcript' },
     { key: 'quizzes', label: 'Quizzes completed', description: 'Saved attempts, including retakes' },
@@ -50,8 +48,8 @@ export class TrackerPage {
     this.refresh.pipe(
       startWith(undefined),
       switchMap(() =>
-        this.session.record().pipe(
-          switchMap(() => this.api.getTrackerOverview().pipe(timeout(10_000))),
+        this.api.getTrackerOverview().pipe(
+          timeout(10_000),
           map((overview): TrackerView => ({ kind: 'ready', overview })),
           startWith({ kind: 'loading' } as const),
           catchError(() => of<TrackerView>({ kind: 'error' })),

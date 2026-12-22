@@ -3,10 +3,11 @@ import { createAuth } from "./routes/auth.routes";
 import sourceRoutes from "./routes/source.routes";
 import conversationRoutes from "./routes/conversation.routes";
 import lifeRoutes from "./routes/life.routes";
-import trackerRoutes from "./routes/tracker.routes";
+import { createTrackerRouter } from "./routes/tracker.routes";
 import { createCompareRouter } from "./routes/compare.routes";
+import type { YouTubeSyncStore } from "./services/youtube-sync.store";
 
-export function createApp(auth = createAuth()) {
+export function createApp(auth = createAuth(), trackerLibrary?: YouTubeSyncStore) {
   const app = express();
   app.disable("x-powered-by");
   app.use("/api", auth.protectApi);
@@ -18,7 +19,7 @@ export function createApp(auth = createAuth()) {
   app.use("/api/sources", sourceRoutes);
   app.use("/api/conversations", express.json(), conversationRoutes);
   app.use("/api/life", lifeRoutes);
-  app.use("/api/tracker", trackerRoutes);
+  app.use("/api/tracker", createTrackerRouter(auth.listSignInBuckets, trackerLibrary));
   app.use("/api/compare", createCompareRouter());
   return app;
 }

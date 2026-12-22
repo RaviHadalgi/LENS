@@ -145,6 +145,7 @@ export function createAuth(env: NodeJS.ProcessEnv = process.env, now = Date.now,
         return;
       }
       failures = 0;
+      if (!activeSession(req, owner)) store.recordSignIn(new Date(now()));
       startSession(req, res, owner);
     });
   });
@@ -205,5 +206,5 @@ export function createAuth(env: NodeJS.ProcessEnv = process.env, now = Date.now,
   };
   router.use(handleAuthError);
 
-  return { router, protectApi, requireSession };
+  return { router, protectApi, requireSession, listSignInBuckets: (since: string) => store.listSignInBuckets(since) };
 }

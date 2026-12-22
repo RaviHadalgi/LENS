@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { dataDirectory, databaseNames } from "./database-paths";
 import { hashPassword, maximumHintLength, readPasswordHash } from "./password.service";
+import type { TrackerSignInBucket } from "../models/tracker.model";
 
 export const ownerUsername = "admin";
 
@@ -44,6 +45,18 @@ export class AuthStore {
     `).run(passwordHash, hintQuestion, hint, version).changes === 1;
   }
 
+  recordSignIn(startedAt: Date): void {
+    this.database().prepare("INSERT INTO auth_sign_ins (started_at) VALUES (?)").run(startedAt.toISOString());
+  }
+
+  listSignInBuckets(since: string): TrackerSignInBucket[] {
+    return this.database().prepare(`
+      SELECT CASE WHEN started_at >= ? THEN DATE(started_at) END AS date, COUNT(*) AS total
+      FROM auth_sign_ins
+      GROUP BY date
+    `).all(since) as unknown as TrackerSignInBucket[];
+  }
+
   close(): void {
     this.db?.close();
     this.db = undefined;
@@ -75,7 +88,11 @@ export class AuthStore {
         hint TEXT NOT NULL,
         must_change_password INTEGER NOT NULL CHECK (must_change_password IN (0, 1)),
         version INTEGER NOT NULL
-      ) STRICT`);
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS auth_sign_ins (
+        id INTEGER PRIMARY KEY,
+        started_at TEXT NOT NULL
+      ) STRICT;`);
     } catch (error) {
       db.close();
       throw error;
