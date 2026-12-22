@@ -116,6 +116,24 @@
   text-align: center;
 }
 
+.nav-icon-tracker {
+  display: inline-flex;
+  align-items: end;
+  justify-content: center;
+  gap: 2px;
+  height: 12px;
+}
+
+.nav-icon-tracker i {
+  width: 3px;
+  height: 50%;
+  border-radius: 1px;
+  background: currentColor;
+}
+
+.nav-icon-tracker i:nth-child(2) { height: 75%; }
+.nav-icon-tracker i:nth-child(3) { height: 100%; }
+
 .recent-row {
   display: flex;
   align-items: center;

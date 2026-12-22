@@ -268,6 +268,31 @@ export interface QuizAnalysis {
   > & { selectedAnswer: string }>;
 }
 
+export interface TrackerCounts {
+  sessions: number;
+  discovered: number;
+  reviewed: number;
+  quizzes: number;
+}
+
+export interface TrackerDay extends TrackerCounts {
+  date: string;
+}
+
+export interface TrackerOverview {
+  totals: TrackerCounts;
+  days: TrackerDay[];
+  library: {
+    sources: number;
+    discovered: number;
+    needsReview: number;
+    processed: number;
+    skipped: number;
+    processing: number;
+    failed: number;
+  };
+}
+
 export interface ListSourceVideosResponse {
   sourceKey: string;
   videos: SourceVideo[];
@@ -434,6 +459,14 @@ export class LensApiService {
     return this.http.get<QuizAnalysis>(
       `${this.baseUrl}/life/topics/${encodeURIComponent(sourceKey)}/${encodeURIComponent(videoId)}`,
     );
+  }
+
+  getTrackerOverview(): Observable<TrackerOverview> {
+    return this.http.get<TrackerOverview>(`${this.baseUrl}/tracker`);
+  }
+
+  recordTrackerSession(sessionId: string): Observable<void> {
+    return this.http.put<void>(`${this.baseUrl}/tracker/sessions/${encodeURIComponent(sessionId)}`, null);
   }
 
   deleteSourceVideoTranscript(

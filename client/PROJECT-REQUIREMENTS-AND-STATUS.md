@@ -25,7 +25,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | Requirement from the shared documents | Status | Current client behavior | Remaining work |
 | --- | --- | --- | --- |
 | Calm, non-technical interface around Listen, Extract, Navigate, and Synthesize | **Partial** | A consistent application shell, sidebar, top bar, cards, badges, buttons, fields, and modal patterns are present. Technical ingestion details are mostly hidden. | Complete the core product pages and replace placeholder content with real knowledge workflows. |
-| Main areas: Ask, Sources, Knowledge, Review, Compare, Quiz, Life, and Settings | **Partial** | Ask, Sources, Review, Quiz, and Life have working sidebar routes. The sidebar shows the broader information architecture. | Implement Knowledge, Compare, and Settings. |
+| Main areas: Ask, Sources, Knowledge, Review, Compare, Quiz, Life, Tracker, and Settings | **Partial** | Ask, Sources, Review, Quiz, Life, and Tracker have working sidebar routes. The sidebar shows the broader information architecture. | Implement Knowledge, Compare, and Settings. |
 | Responsive desktop-first experience | **Partial** | The shell, source modal, compact video cards, week navigation, overflow actions, and knowledge panels adapt across desktop and mobile layouts. | Test and refine all final workflows at supported desktop/tablet sizes and define accessibility targets. |
 | Shared reusable UI components | **Implemented** | The client uses shared `LensButton`, `LensCard`, `LensBadge`, `LensFormField`, `LensModal`, and temporary `LensToast` components plus reusable Ask components. | Expand the system with tables, empty/error states, evidence displays, review controls, and notifications. |
 | Make source material, LENS synthesis, and user judgment visually distinct | **Partial** | Saved transcript panels explicitly label verbatim source material, while Ask cards and perspective labels demonstrate the intended synthesis presentation. | Bind Ask to real data and add explicit labels for verification and user notes. |
@@ -90,6 +90,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | Requirement from the shared documents | Status | Current client behavior | Remaining work |
 | --- | --- | --- | --- |
 | Browse Life analyses as an image grid and open each analysis separately | **Implemented** | Life shows one video thumbnail card per completed quiz topic and source. Each card opens a separate analysis with the latest score, version-matched comparisons, attempt history, and missed questions from the latest attempt with transcript evidence. | Add visual filters as the number of topics grows. |
+| Track visits and content activity in a dashboard | **Implemented** | Tracker shows all-time app sessions, unique discovered and reviewed videos, completed quizzes, a 7- or 30-day activity chart with exact daily counts, and the current library status. | Add authenticated sign-in counts when the app supports accounts. |
 | Reflective Life view without a universal score | **Partial** | The Life page currently covers learning through saved quizzes. Scores and evidence are scoped to the selected source and topic. | Build descriptive timelines and trends with observed, user-reported, estimated, or AI provenance. |
 | Local data visibility and control | **Partial** | Sources and processing data come from the local server. A source or an individual saved transcript can be permanently removed after a specific confirmation. | Add storage location/status, export, backup, restore, retention, and full-account deletion controls. |
 | Markdown/JSON export and optional Google Drive backup | **Not implemented** | No export or backup UI exists. | Add previewable local export first, then an explicitly connected Drive option. |
@@ -109,6 +110,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | `/quiz` | Builds a source-only quiz from an approved video transcript. A link with `source` and `topic` parameters preselects those items when they are still eligible. |
 | `/life` | Shows saved quiz topics as a responsive grid of source video thumbnails, with the latest score and attempt count. |
 | `/life/topic/:sourceKey/:videoId` | Opens one topic’s analysis with a transcript version, latest score, best score on that version, change when comparable attempts exist, missed questions with source evidence, and attempt history. |
+| `/tracker` | Shows app sessions, discovery, review, and quiz totals with interactive daily charts, a current status breakdown, and a shortcut to Review. |
 | `/settings` | Not defined. |
 
 The root route redirects to `/ask`, and unknown routes also redirect to `/ask`.
@@ -151,6 +153,12 @@ The root route redirects to `/ask`, and unknown routes also redirect to `/ask`.
 2. Open a card to see the latest score and attempt history. Best score and change since the first attempt use attempts from the latest result’s transcript version.
 3. Review missed questions from the latest attempt, including your answer, the correct answer, and the supporting transcript excerpt with a timestamp link when available. Use Retake quiz when the analyzed version is still the approved transcript.
 
+### Working Tracker experience
+
+1. Open Tracker in the sidebar. The totals show recorded app sessions, unique saved videos, unique videos with an approved transcript, and completed quiz attempts including retakes.
+2. Select a total to chart that metric, choose 7 or 30 days, or expand Daily counts to read exact values by UTC date.
+3. Check how many items are discovered, waiting for review, processed, skipped, processing, or failed, and open Review from the panel.
+
 ### Working Ask presentation
 
 - Natural-language input and up to four suggestion cards from the current library. Ask reloads them on a new chat, excludes skipped videos, and links users to Sources when suggestions are unavailable for an empty library.
@@ -169,7 +177,8 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 
 - Ask calls the server to persist and restore conversation history, but it does not search source knowledge or generate grounded answers.
 - Suggested questions use local source names and a sample of recent video titles. Titles that lack useful context can yield broader source-based prompts.
-- Ask, Sources, Review, Quiz, and Life are routable. Knowledge, Compare, and Settings remain navigation placeholders.
+- Ask, Sources, Review, Quiz, Life, and Tracker are routable. Knowledge, Compare, and Settings remain navigation placeholders.
+- Tracker counts browser-tab sessions starting with this release. Reloading or navigating keeps the same session ID when browser storage is available. Account sign-in history requires authentication. Activity totals cover retained content and the daily series uses UTC.
 - Review currently handles videos in `needs-review` and `skipped`. Newly discovered videos enter the queue when a caption draft is saved or the user chooses Move to review in Sources. Failed processing can be retried from Sources.
 - Playlist import requires a working server API key. Without a usable key, channel history depends on YouTube's recent public feed and standalone video metadata falls back to public oEmbed.
 - History loads in batches. A user continues through Older week. The modal does not list a channel's videos or playlists for bulk selection.
@@ -198,7 +207,7 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 6. **Connect Ask to retrieval:** replace mock answers with real local queries, citations, timestamps, and retrieval explanations. Use transcript topics to enrich suggestions and retain the implemented persistent session flow.
 7. **Build Knowledge and Compare:** browse concepts/claims/themes, inspect relationships, compare sources, and show position changes over time.
 8. **Add user judgment:** implement the full knowledge-state vocabulary and separate notes, goals, actions, and conclusions. Extend Quiz with more comprehension question formats.
-9. **Build monitoring feedback:** background sync/processing progress, completion/failure notices, new-content summaries, and review counts.
+9. **Build monitoring feedback:** background sync and processing progress, completion and failure notices, and new-content summaries. Extend Tracker to authenticated sign-in counts once accounts exist.
 10. **Extend Life:** show recurring gaps across attempts and add descriptive non-quiz timelines with provenance and user correction.
 11. **Complete Settings and ownership:** environment/server configuration, export, full-account deletion, backup/restore, optional Drive connection, secret handling, provider choice, and cost controls. Keep source deletion synchronized with future source-owned entities.
 12. **Harden the experience:** accessibility, keyboard navigation, responsive QA, offline/reconnect behavior, filtering, and large-library performance.
@@ -207,9 +216,10 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 
 At this reconciliation point:
 
-- All **69 client tests** pass, including quiz score placement, color boundaries, score updates after transcript processing, retakes, and Life grid-to-topic navigation, version comparisons, source evidence links, empty results, and removed topics.
+- All **73 client tests** pass, including Life navigation and source evidence plus Tracker session registration, reload ID reuse, date and metric controls, and request retry.
 - The Angular production build passes.
-- The production bundle is approximately **463.33 kB raw** and **114.51 kB estimated transfer**. Life and Quiz load in separate route bundles of **15.46 kB raw** and **15.28 kB raw**, respectively.
+- The production bundle is approximately **467.03 kB raw** and **115.44 kB estimated transfer**. Tracker loads in a separate **12.97 kB raw** route bundle.
+- The browser opened Tracker from the sidebar, rendered saved library counts, switched to the 30-day session chart, and confirmed that reloading kept the same session count. The check used an isolated data copy.
 - The local browser loaded the saved topic thumbnail, opened its **80%** Version 8 analysis, verified attempt history and missed-question evidence, and checked Back to Life and the preselected Retake quiz link.
 - The local browser showed the bold blue **Quiz score 80%** badge beside **Version 8** on a video with a saved result. The four badge text and background pairs have contrast ratios above 5:1.
 - The local browser followed Take quiz from the processed video’s Sources menu, verified both preselected fields, and started the five-question quiz.
@@ -255,6 +265,7 @@ At this reconciliation point:
 | 22 December 2026 | Sources video cards show the latest completed quiz percentage beside the transcript version. | The card shows a score only for the selected source and current transcript version. Quiz history and Life analytics remain future work. | All 66 client tests and the production build passed. The local browser confirmed the saved 80% score and the unscored card. |
 | 22 December 2026 | Styled the Sources quiz percentage as a bold red, orange, blue, or green badge based on the displayed score. | The badge reflects the latest completed score for the current transcript version. Quiz history remains future work. | All 66 client tests and the production build passed. The browser confirmed the bold blue badge on a saved 80% score. |
 | 22 December 2026 | Added the Life thumbnail grid and a separate page for each topic’s quiz analysis. | Life currently covers quiz progress, with missed-question analysis for the latest attempt. Other reflective timelines remain future work. | All 69 client tests and the production build passed. The local browser verified the saved thumbnail, 80% topic analysis, and Retake quiz navigation. |
+| 22 December 2026 | Added Tracker to the sidebar with totals, switchable daily charts, and current library status. | Sessions reflect browser visits starting with this release. Tracked content totals reflect retained data. | All 73 client tests and the production build passed. The browser verified chart filters and an unchanged session total after reload. |
 
 ## Source documents reconciled
 

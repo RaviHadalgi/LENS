@@ -445,3 +445,75 @@ test("quiz scores survive reopening, retry safely, and follow source and transcr
   assert.equal((await store.listSourceVideos("source-b"))[0].latestQuizPercentage, null);
   assert.deepEqual(await store.listQuizAnalysisTopics(), []);
 });
+
+test("Tracker deduplicates sessions and linked videos and reports retained activity by day", async t => {
+  const { store } = await fixture(t);
+  const now = new Date();
+  const yesterday = new Date(now.getTime() - 86_400_000);
+  const older = new Date(now.getTime() - 40 * 86_400_000);
+  const todayDate = now.toISOString().slice(0, 10);
+  const yesterdayDate = yesterday.toISOString().slice(0, 10);
+
+  await store.recordTrackerSession("older-session", older);
+  await store.recordTrackerSession("current-session", yesterday);
+  await store.recordTrackerSession("current-session", now);
+
+  const [original] = await store.listSourceVideos("source-a");
+  for (const sourceKey of ["source-a", "source-b"]) {
+    await store.upsertSourceAccount({
+      sourceKey, platform: "youtube", sourceType: "channel", externalId: sourceKey,
+      url: original.url, status: "active", handle: null, lastCheckedAt: null, lastSuccessfulSyncAt: null,
+    });
+  }
+  const video = { ...original, discoveredAt: yesterday.toISOString(), status: "needs-review" as const };
+  await store.upsertVideo("source-a", video);
+  await store.saveSourceVideo("source-b", video);
+  await store.saveSourceVideo("source-b", { ...video, videoId: "undated", discoveredAt: undefined });
+  await store.transitionVideoStatus("undated", "source-b", "skipped");
+
+  const processor = new VideoProcessingService(store, { async process() { return result; } });
+  assert.equal((await processor.process("video-a", "source-a")).status, "processed");
+  const editor = new VideoProcessingService(store, {
+    async process() { return { ...result, contentHash: "tracker-second-review" }; },
+  });
+  const revised = await editor.process("video-a", "source-a");
+  assert.equal(revised.status, "processed");
+  assert.ok(revised.versionId);
+  const quiz: SourceQuiz = {
+    sourceKey: "source-a",
+    topic: { videoId: video.videoId, title: video.title, publishedAt: video.publishedAt },
+    url: video.url,
+    versionId: revised.versionId,
+    questions: ["Takeaway", "Next step"].map((prompt) => ({
+      prompt, options: ["First choice", "Second choice"],
+      correctAnswer: "First choice", evidence: result.claims[0],
+    })),
+  };
+  const attemptId = await store.startQuizAttempt(quiz);
+  assert.ok(attemptId);
+  assert.equal((await store.completeQuizAttempt("source-a", video.videoId, attemptId, [0, 1])).status, "saved");
+  assert.ok(await store.startQuizAttempt(quiz));
+
+  await store.close();
+  const tracker = await store.getTrackerOverview();
+  assert.deepEqual(tracker.totals, { sessions: 2, discovered: 2, reviewed: 1, quizzes: 1 });
+  assert.deepEqual(tracker.library, {
+    sources: 2, discovered: 0, needsReview: 0, processed: 1, skipped: 1, processing: 0, failed: 0,
+  });
+  assert.equal(tracker.days.length, 30);
+  assert.deepEqual(tracker.days.find(({ date }) => date === yesterdayDate), {
+    date: yesterdayDate, sessions: 1, discovered: 1, reviewed: 0, quizzes: 0,
+  });
+  assert.deepEqual(tracker.days.find(({ date }) => date === todayDate), {
+    date: todayDate, sessions: 0, discovered: 0, reviewed: 1, quizzes: 1,
+  });
+
+  assert.ok(await store.deleteSource("source-a"));
+  assert.deepEqual((await store.getTrackerOverview()).totals, {
+    sessions: 2, discovered: 2, reviewed: 1, quizzes: 0,
+  });
+  assert.ok(await store.deleteVideoTranscript("video-a", "source-b"));
+  assert.deepEqual((await store.getTrackerOverview()).totals, {
+    sessions: 2, discovered: 2, reviewed: 0, quizzes: 0,
+  });
+});

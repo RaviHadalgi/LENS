@@ -41,6 +41,11 @@ export const routes: Routes = [
           { path: 'topic/:sourceKey/:videoId', loadComponent: loadLifePage },
         ],
       },
+      {
+        path: 'tracker',
+        loadComponent: () =>
+          import('./features/tracker/pages/tracker-page/tracker-page').then((module) => module.TrackerPage),
+      },
     ],
   },
   {

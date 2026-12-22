@@ -1,0 +1,103 @@
+<div class="tracker-page">
+  <header class="page-heading">
+    <h1>Tracker</h1>
+    <p>See your visits, learning activity, and library at a glance.</p>
+  </header>
+
+  @let current = view();
+  @switch (current.kind) {
+    @case ('loading') {
+      <p class="page-state" role="status">Loading activity…</p>
+    }
+    @case ('error') {
+      <div class="page-state" role="alert">
+        <p>Could not load your activity.</p>
+        <app-lens-button variant="secondary" size="small" (click)="refresh.next()">Try again</app-lens-button>
+      </div>
+    }
+    @case ('ready') {
+      @let data = current.overview;
+      <section class="overview" aria-labelledby="totals-title">
+        <h2 id="totals-title">All-time totals</h2>
+        <div class="metrics" role="group" aria-label="Choose a metric for the activity chart">
+          @for (item of metrics; track item.key) {
+            <button class="metric" type="button" [attr.data-metric]="item.key"
+              [attr.aria-pressed]="metric() === item.key" (click)="metric.set(item.key)">
+              <span class="metric-label">{{ item.label }}</span>
+              <strong>{{ data.totals[item.key] | number }}</strong>
+              <span class="metric-description">{{ item.description }}</span>
+            </button>
+          }
+        </div>
+      </section>
+
+      <div class="dashboard">
+        @if (chart(); as activity) {
+          <section class="panel activity" [attr.data-metric]="metric()" aria-labelledby="activity-title">
+            <div class="panel-heading">
+              <div>
+                <h2 id="activity-title">Activity by day</h2>
+                <p>{{ activity.label }} · <strong>{{ activity.total | number }}</strong> in this period</p>
+              </div>
+              <div class="periods" role="group" aria-label="Activity date range">
+                <button type="button" [attr.aria-pressed]="period() === 7" (click)="period.set(7)">7 days</button>
+                <button type="button" [attr.aria-pressed]="period() === 30" (click)="period.set(30)">30 days</button>
+              </div>
+            </div>
+
+            <div class="chart" aria-hidden="true">
+              <div class="axis"><span>{{ activity.max | number }}</span><span>0</span></div>
+              <div class="bars" [style.--day-count]="activity.days.length">
+                @for (day of activity.days; track day.date) {
+                  <div class="bar-cell" [attr.title]="(day.date | date:'mediumDate':'UTC') + ' · ' + (day.count | number)">
+                    <div class="bar" [class.empty]="day.count === 0" [style.height.%]="day.height"></div>
+                  </div>
+                }
+              </div>
+            </div>
+            <div class="chart-dates">
+              <span>{{ activity.days[0].date | date:'MMM d':'UTC' }}</span>
+              <span>{{ activity.days[activity.days.length - 1].date | date:'MMM d':'UTC' }}</span>
+            </div>
+            <details class="daily-counts">
+              <summary>Daily counts <span>(UTC)</span></summary>
+              <div class="daily-table">
+                <table>
+                  <thead><tr><th scope="col">Date</th><th scope="col">{{ activity.label }}</th></tr></thead>
+                  <tbody>
+                    @for (day of activity.days; track day.date) {
+                      <tr>
+                        <th scope="row"><time [attr.datetime]="day.date">{{ day.date | date:'mediumDate':'UTC' }}</time></th>
+                        <td>{{ day.count | number }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          </section>
+        }
+
+        <section class="panel library" aria-labelledby="library-title">
+          <div class="panel-heading">
+            <div>
+              <h2 id="library-title">Library status</h2>
+              <p>{{ data.library.sources | number }} saved {{ data.library.sources === 1 ? 'source' : 'sources' }}</p>
+            </div>
+          </div>
+          <dl class="status-list">
+            @for (status of statuses; track status.key) {
+              <div [attr.data-status]="status.key">
+                <dt><span class="status-dot" aria-hidden="true"></span>{{ status.label }}</dt>
+                <dd>{{ data.library[status.key] | number }}</dd>
+              </div>
+            }
+          </dl>
+          <a class="review-link" routerLink="/review">Open Review <span aria-hidden="true">→</span></a>
+        </section>
+      </div>
+
+      <p class="report-note">App sessions are counted per browser tab when storage is available. Activity for removed content is excluded.</p>
+    }
+  }
+</div>

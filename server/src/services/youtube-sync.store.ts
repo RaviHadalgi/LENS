@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
 import type { VideoProcessingResult } from "./video-processing.service";
 import type { QuizAnalysis, QuizAnalysisAttempt, QuizAnalysisTopic } from "../models/life.model";
+import type { TrackerCounts, TrackerDay, TrackerOverview } from "../models/tracker.model";
 
 import type {
   AskSuggestionSource,
@@ -30,6 +31,13 @@ const latestQuizPercentageSql = `
      AND q.version_id = yv.current_version_id AND q.completed_at IS NOT NULL
    ORDER BY q.completed_at DESC, q.rowid DESC
    LIMIT 1)
+`;
+const trackerLibrarySql = `
+  SELECT v.video_id, v.discovered_at, COALESCE(v.status, 'discovered') AS status
+  FROM youtube_videos v
+  WHERE v.video_id IN (
+    SELECT m.video_id FROM source_video_memberships m JOIN source_accounts s USING (source_key)
+  )
 `;
 
 export interface SourceInventory {
@@ -886,6 +894,63 @@ export class YouTubeSyncStore {
     return this.quizAnalysisTopics();
   }
 
+  async recordTrackerSession(id: string, startedAt = new Date()): Promise<void> {
+    this.database().prepare(
+      `INSERT INTO tracker_sessions (id, started_at) VALUES (?, ?)
+       ON CONFLICT(id) DO NOTHING`,
+    ).run(id, startedAt.toISOString());
+  }
+
+  async getTrackerOverview(now = new Date()): Promise<TrackerOverview> {
+    const db = this.database();
+    const totals: TrackerCounts = { sessions: 0, discovered: 0, reviewed: 0, quizzes: 0 };
+    const days: TrackerDay[] = Array.from({ length: 30 }, (_, index) => ({
+      ...totals,
+      date: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 29 + index))
+        .toISOString().slice(0, 10),
+    }));
+    const daysByDate = new Map(days.map((day) => [day.date, day]));
+    const activity = db.prepare(
+      `WITH videos AS (${trackerLibrarySql}), events AS (
+         SELECT 'sessions' AS metric, started_at AS timestamp FROM tracker_sessions
+         UNION ALL
+         SELECT 'discovered', discovered_at FROM videos
+         UNION ALL
+         SELECT 'reviewed', MIN(cv.created_at)
+           FROM content_versions cv JOIN videos v USING (video_id)
+           WHERE cv.status = 'processed'
+           GROUP BY cv.video_id
+         UNION ALL
+         SELECT 'quizzes', q.completed_at FROM quiz_attempts q JOIN videos v USING (video_id)
+           WHERE q.completed_at IS NOT NULL
+       )
+       SELECT metric, CASE WHEN timestamp >= ? THEN DATE(timestamp) END AS date, COUNT(*) AS total
+       FROM events GROUP BY metric, date`,
+    ).all(days[0].date) as unknown as Array<{
+      metric: keyof TrackerCounts;
+      date: string | null;
+      total: number;
+    }>;
+
+    for (const { metric, date, total } of activity) {
+      totals[metric] += total;
+      const day = date === null ? undefined : daysByDate.get(date);
+      if (day) day[metric] = total;
+    }
+
+    const library = db.prepare(
+      `SELECT (SELECT COUNT(*) FROM source_accounts) AS sources,
+              COUNT(CASE WHEN status = 'discovered' THEN 1 END) AS discovered,
+              COUNT(CASE WHEN status = 'needs-review' THEN 1 END) AS needsReview,
+              COUNT(CASE WHEN status = 'processed' THEN 1 END) AS processed,
+              COUNT(CASE WHEN status = 'skipped' THEN 1 END) AS skipped,
+              COUNT(CASE WHEN status = 'processing' THEN 1 END) AS processing,
+              COUNT(CASE WHEN status = 'failed' THEN 1 END) AS failed
+       FROM (${trackerLibrarySql})`,
+    ).get() as unknown as TrackerOverview["library"];
+    return { totals, days, library: { ...library } };
+  }
+
   private quizAnalysisTopics(scope?: { sourceKey: string; videoId: string }): QuizAnalysisTopic[] {
     const rows = this.database().prepare(
       `WITH completed AS (
@@ -1268,6 +1333,10 @@ export class YouTubeSyncStore {
     this.migrateYouTubeVideos();
 
     this.db.exec(`
+      CREATE TABLE IF NOT EXISTS tracker_sessions (
+        id TEXT PRIMARY KEY NOT NULL,
+        started_at TEXT NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS source_video_links (
         source_key TEXT NOT NULL,
         video_id TEXT NOT NULL REFERENCES youtube_videos(video_id) ON DELETE CASCADE,
