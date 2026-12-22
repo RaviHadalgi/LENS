@@ -4,6 +4,7 @@ import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
 import type { VideoProcessingResult } from "./video-processing.service";
+import type { QuizAnalysis, QuizAnalysisAttempt, QuizAnalysisTopic } from "../models/life.model";
 
 import type {
   AskSuggestionSource,
@@ -21,8 +22,9 @@ import type {
 } from "../models/source.model";
 
 const DEFAULT_PATH = resolve(process.cwd(), "data/youtube-sync.sqlite");
+const quizPercentageSql = "CAST(ROUND(100.0 * q.correct_count / q.question_count) AS INTEGER)";
 const latestQuizPercentageSql = `
-  (SELECT CAST(ROUND(100.0 * q.correct_count / q.question_count) AS INTEGER)
+  (SELECT ${quizPercentageSql}
    FROM quiz_attempts q
    WHERE q.source_key = ? AND q.video_id = yv.video_id
      AND q.version_id = yv.current_version_id AND q.completed_at IS NOT NULL
@@ -878,6 +880,68 @@ export class YouTubeSyncStore {
        FROM youtube_videos yv WHERE yv.video_id = ? AND yv.current_version_id = ?`,
     ).get(sourceKey, videoId, versionId) as { percentage: number | null } | undefined;
     return video?.percentage ?? null;
+  }
+
+  async listQuizAnalysisTopics(): Promise<QuizAnalysisTopic[]> {
+    return this.quizAnalysisTopics();
+  }
+
+  private quizAnalysisTopics(scope?: { sourceKey: string; videoId: string }): QuizAnalysisTopic[] {
+    const rows = this.database().prepare(
+      `WITH completed AS (
+         SELECT q.source_key, q.video_id, q.version_id, q.topic_title, q.completed_at,
+                ${quizPercentageSql} AS percentage,
+                COUNT(*) OVER topic AS attemptCount,
+                ROW_NUMBER() OVER (topic ORDER BY q.completed_at DESC, q.rowid DESC) AS rank
+         FROM quiz_attempts q
+         WHERE q.completed_at IS NOT NULL
+           ${scope ? "AND q.source_key = ? AND q.video_id = ?" : ""}
+         WINDOW topic AS (PARTITION BY q.source_key, q.video_id)
+       )
+       SELECT q.source_key AS sourceKey, q.video_id AS videoId, q.version_id AS versionId,
+              COALESCE(NULLIF(s.display_name, ''), NULLIF(LTRIM(s.handle, '@'), ''), s.external_id) AS sourceName,
+              COALESCE(q.topic_title, v.title) AS title, v.url, q.completed_at AS completedAt,
+              q.percentage AS latestPercentage, q.attemptCount,
+              CASE WHEN v.status = 'processed' AND v.current_version_id = q.version_id THEN 1 ELSE 0 END AS canRetake
+       FROM completed q
+       JOIN source_accounts s ON s.source_key = q.source_key
+       JOIN youtube_videos v ON v.video_id = q.video_id
+       WHERE q.rank = 1
+       ORDER BY q.completed_at DESC, q.source_key, q.video_id`,
+    ).all(...(scope ? [scope.sourceKey, scope.videoId] : [])) as unknown as Array<
+      Omit<QuizAnalysisTopic, "canRetake"> & { canRetake: number }
+    >;
+    return rows.map((row) => ({ ...row, canRetake: row.canRetake === 1 }));
+  }
+
+  async getQuizAnalysis(sourceKey: string, videoId: string): Promise<QuizAnalysis | null> {
+    const [topic] = this.quizAnalysisTopics({ sourceKey, videoId });
+    if (!topic) return null;
+
+    const db = this.database();
+    const attempts = db.prepare(
+      `SELECT q.id AS attemptId, q.version_id AS versionId, q.completed_at AS completedAt,
+              q.correct_count AS correctCount, q.question_count AS questionCount, ${quizPercentageSql} AS percentage
+       FROM quiz_attempts q
+       WHERE q.source_key = ? AND q.video_id = ? AND q.completed_at IS NOT NULL
+       ORDER BY q.completed_at DESC, q.rowid DESC`,
+    ).all(sourceKey, videoId) as unknown as QuizAnalysisAttempt[];
+    const snapshot = db.prepare(
+      `SELECT questions_json AS questionsJson, selected_options_json AS answersJson
+       FROM quiz_attempts WHERE id = ?`,
+    ).get(attempts[0].attemptId) as { questionsJson: string; answersJson: string };
+    const questions = JSON.parse(snapshot.questionsJson) as SourceQuiz["questions"];
+    const answers = JSON.parse(snapshot.answersJson) as number[];
+    const missedQuestions: QuizAnalysis["missedQuestions"] = [];
+
+    for (const [index, question] of questions.entries()) {
+      const selectedAnswer = question.options[answers[index]];
+      if (selectedAnswer !== question.correctAnswer) {
+        const { prompt, correctAnswer, evidence } = question;
+        missedQuestions.push({ prompt, correctAnswer, evidence, selectedAnswer });
+      }
+    }
+    return { topic, attempts, missedQuestions };
   }
 
   async startQuizAttempt(quiz: SourceQuiz): Promise<string | null> {

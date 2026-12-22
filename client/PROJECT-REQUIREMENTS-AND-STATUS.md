@@ -25,7 +25,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | Requirement from the shared documents | Status | Current client behavior | Remaining work |
 | --- | --- | --- | --- |
 | Calm, non-technical interface around Listen, Extract, Navigate, and Synthesize | **Partial** | A consistent application shell, sidebar, top bar, cards, badges, buttons, fields, and modal patterns are present. Technical ingestion details are mostly hidden. | Complete the core product pages and replace placeholder content with real knowledge workflows. |
-| Main areas: Ask, Sources, Knowledge, Review, Compare, Quiz, Life, and Settings | **Partial** | Ask, Sources, Review, and Quiz have working sidebar routes. The sidebar shows the broader information architecture. | Implement Knowledge, Compare, Life, and Settings. |
+| Main areas: Ask, Sources, Knowledge, Review, Compare, Quiz, Life, and Settings | **Partial** | Ask, Sources, Review, Quiz, and Life have working sidebar routes. The sidebar shows the broader information architecture. | Implement Knowledge, Compare, and Settings. |
 | Responsive desktop-first experience | **Partial** | The shell, source modal, compact video cards, week navigation, overflow actions, and knowledge panels adapt across desktop and mobile layouts. | Test and refine all final workflows at supported desktop/tablet sizes and define accessibility targets. |
 | Shared reusable UI components | **Implemented** | The client uses shared `LensButton`, `LensCard`, `LensBadge`, `LensFormField`, `LensModal`, and temporary `LensToast` components plus reusable Ask components. | Expand the system with tables, empty/error states, evidence displays, review controls, and notifications. |
 | Make source material, LENS synthesis, and user judgment visually distinct | **Partial** | Saved transcript panels explicitly label verbatim source material, while Ask cards and perspective labels demonstrate the intended synthesis presentation. | Bind Ask to real data and add explicit labels for verification and user notes. |
@@ -80,7 +80,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | Review pending and skipped videos by source | **Implemented** | Review shows thumbnail cards on separate To review and Skipped tabs. Choose All sources or one saved source. Approve a transcript to remove its video from the queue, skip it to move it to Skipped, or restore it to To review. | Add review reasons, priority, and decision history. |
 | Central review queue | **Partial** | Review handles source video transcripts and uses their persisted workflow status. | Add creator identity, claims, conflicts, failures, and missing evidence where those workflows exist. |
 | Take a source-grounded quiz by topic | **Implemented** | Choose a saved source and a topic from its approved videos, or open Take quiz from a processed video’s Sources menu or the Review approval confirmation. The shortcut preselects the source and video. Answers show supporting transcript excerpts and time links when available. | Add optional quiz history and broader comprehension question formats. |
-| Save quiz scores for future topic analysis | **Implemented** | Check answers submits the selected choices to the server. Quiz shows the saved result and source evidence. Sources shows the latest completed quiz percentage as a bold badge beside the transcript version for that source. Scores from 0–49% are red, 50–74% are orange, 75–90% are blue, and 91–100% are green. Retaking starts a separate attempt, and a failed save can be retried. | Show trends and missed concepts by topic in Life. |
+| Save quiz scores and use them for topic analysis | **Implemented** | Check answers submits the selected choices to the server. Quiz shows the saved result and source evidence. Sources shows the latest completed quiz percentage as a bold badge beside the transcript version for that source. Scores from 0–49% are red, 50–74% are orange, 75–90% are blue, and 91–100% are green. Life uses completed attempts for topic history and review. Retaking starts a separate attempt, and a failed save can be retried. | Add analysis of recurring misses across attempts. |
 | Mark knowledge as already know, know/do, know/not consistently apply, new, irrelevant, disagree, explore, or remember | **Not implemented** | No user knowledge controls exist. | Add clear controls and bind them to a UserKnowledge API. |
 | Keep personal notes, goals, actions, and conclusions separate from source knowledge | **Not implemented** | No personal knowledge workflow exists. | Add separate creation, linking, browsing, and history interfaces. |
 | Allow correction of creator/source classification | **Partial** | The creator profile form is editable during source setup. | Persist changes, show evidence and source of each field, and expose later editing. |
@@ -89,7 +89,8 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 
 | Requirement from the shared documents | Status | Current client behavior | Remaining work |
 | --- | --- | --- | --- |
-| Reflective Life view without a universal score | **Not implemented** | A sidebar destination is shown but no route or data view exists. | Build descriptive timelines and trends with observed/user-reported/estimated/AI provenance. |
+| Browse Life analyses as an image grid and open each analysis separately | **Implemented** | Life shows one video thumbnail card per completed quiz topic and source. Each card opens a separate analysis with the latest score, version-matched comparisons, attempt history, and missed questions from the latest attempt with transcript evidence. | Add visual filters as the number of topics grows. |
+| Reflective Life view without a universal score | **Partial** | The Life page currently covers learning through saved quizzes. Scores and evidence are scoped to the selected source and topic. | Build descriptive timelines and trends with observed, user-reported, estimated, or AI provenance. |
 | Local data visibility and control | **Partial** | Sources and processing data come from the local server. A source or an individual saved transcript can be permanently removed after a specific confirmation. | Add storage location/status, export, backup, restore, retention, and full-account deletion controls. |
 | Markdown/JSON export and optional Google Drive backup | **Not implemented** | No export or backup UI exists. | Add previewable local export first, then an explicitly connected Drive option. |
 | Secure provider/model settings and cost controls | **Not implemented** | There is no settings workflow for secrets, providers, budgets, or usage. | Add secure configuration, estimated/actual usage, processing consent, and model/provider choices. |
@@ -106,7 +107,8 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | `/review` | Lists pending and skipped videos by source and supports transcript approval, skip, and restore. |
 | `/compare` | Not defined; sidebar navigation ultimately falls back to `/ask`. |
 | `/quiz` | Builds a source-only quiz from an approved video transcript. A link with `source` and `topic` parameters preselects those items when they are still eligible. |
-| `/life` | Not defined; sidebar navigation ultimately falls back to `/ask`. |
+| `/life` | Shows saved quiz topics as a responsive grid of source video thumbnails, with the latest score and attempt count. |
+| `/life/topic/:sourceKey/:videoId` | Opens one topic’s analysis with a transcript version, latest score, best score on that version, change when comparable attempts exist, missed questions with source evidence, and attempt history. |
 | `/settings` | Not defined. |
 
 The root route redirects to `/ask`, and unknown routes also redirect to `/ask`.
@@ -143,6 +145,12 @@ The root route redirects to `/ask`, and unknown routes also redirect to `/ask`.
 3. Start the quiz and choose the statement or definition that answers each question. Check answers to save the score and see the correct choices and transcript excerpts.
 4. Retake the quiz to record another result for the topic. If a save fails, retry from the same attempt.
 
+### Working Life experience
+
+1. Open Life from the sidebar. Completed quizzes appear in the thumbnail grid, grouped by source and video and ordered by when the latest attempt was completed.
+2. Open a card to see the latest score and attempt history. Best score and change since the first attempt use attempts from the latest result’s transcript version.
+3. Review missed questions from the latest attempt, including your answer, the correct answer, and the supporting transcript excerpt with a timestamp link when available. Use Retake quiz when the analyzed version is still the approved transcript.
+
 ### Working Ask presentation
 
 - Natural-language input and up to four suggestion cards from the current library. Ask reloads them on a new chat, excludes skipped videos, and links users to Sources when suggestions are unavailable for an empty library.
@@ -161,7 +169,7 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 
 - Ask calls the server to persist and restore conversation history, but it does not search source knowledge or generate grounded answers.
 - Suggested questions use local source names and a sample of recent video titles. Titles that lack useful context can yield broader source-based prompts.
-- Ask, Sources, Review, and Quiz are routable. Knowledge, Compare, Life, and Settings remain navigation placeholders.
+- Ask, Sources, Review, Quiz, and Life are routable. Knowledge, Compare, and Settings remain navigation placeholders.
 - Review currently handles videos in `needs-review` and `skipped`. Newly discovered videos enter the queue when a caption draft is saved or the user chooses Move to review in Sources. Failed processing can be retried from Sources.
 - Playlist import requires a working server API key. Without a usable key, channel history depends on YouTube's recent public feed and standalone video metadata falls back to public oEmbed.
 - History loads in batches. A user continues through Older week. The modal does not list a channel's videos or playlists for bulk selection.
@@ -171,10 +179,10 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 - The transcript editor preserves plain text and accepts up to 200,000 characters. Previously split transcripts can be replaced by pasting the original text.
 - Current saved statements and basic context can be browsed, replaced as a complete transcript, or deleted. Individual statement/timestamp editing, rich provenance, attempt history, prior-version browsing, and version comparisons are not yet available. My Notes and Version History remain hidden.
 - Transcript summaries select excerpts from the available text in the browser. Very short transcripts can produce a single excerpt. The summary depends on caption quality and is available after a transcript has loaded.
-- A quiz covers one approved video transcript at a time. A link to an ineligible or removed video prompts the user to choose an available topic. Short or repetitive transcripts may have too few complete passages. Quiz shows the current saved result. Sources shows one whole-number percentage per video, from the latest completed attempt for the selected source and current transcript version. A history view and Life analytics are future work.
+- A quiz covers one approved video transcript at a time. A link to an ineligible or removed video prompts the user to choose an available topic. Short or repetitive transcripts may have too few complete passages. Quiz shows the current saved result. Sources shows one whole-number percentage per video, from the latest completed attempt for the selected source and current transcript version. Life shows all saved attempts for a topic, while its missed-question analysis covers the latest attempt.
 - Removing a source deletes the quiz scores taken through it. Removing a transcript deletes scores linked to its versions. Both confirmations describe this behavior.
 - There is no claim/concept editor, ambiguity review, novelty/contradiction display, or confidence/verification workflow.
-- There is no user knowledge state, personal note, goal, action, conclusion, external research, or Life interface.
+- User knowledge states, personal notes, goals, actions, conclusions, and external research are still pending. Life currently analyzes completed quizzes.
 - There are no background progress updates, notification center, offline/reconnect treatment, or scheduled monitoring controls.
 - The API base URL is hard-coded to `http://localhost:3000/api` instead of using environment configuration.
 - Conversation rename, search, pagination beyond the 30-item Recent list, and retention controls are not implemented.
@@ -191,7 +199,7 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 7. **Build Knowledge and Compare:** browse concepts/claims/themes, inspect relationships, compare sources, and show position changes over time.
 8. **Add user judgment:** implement the full knowledge-state vocabulary and separate notes, goals, actions, and conclusions. Extend Quiz with more comprehension question formats.
 9. **Build monitoring feedback:** background sync/processing progress, completion/failure notices, new-content summaries, and review counts.
-10. **Add Life carefully:** show quiz progress by source and topic, with transcript versions and question-level evidence. Keep other timelines descriptive and include provenance and user correction.
+10. **Extend Life:** show recurring gaps across attempts and add descriptive non-quiz timelines with provenance and user correction.
 11. **Complete Settings and ownership:** environment/server configuration, export, full-account deletion, backup/restore, optional Drive connection, secret handling, provider choice, and cost controls. Keep source deletion synchronized with future source-owned entities.
 12. **Harden the experience:** accessibility, keyboard navigation, responsive QA, offline/reconnect behavior, filtering, and large-library performance.
 
@@ -199,9 +207,10 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 
 At this reconciliation point:
 
-- All **66 client tests** pass, including quiz score placement, color boundaries, 0% display, score updates after transcript processing, scoring feedback, separate retakes, retries with the original selections, and quiz shortcuts.
+- All **69 client tests** pass, including quiz score placement, color boundaries, score updates after transcript processing, retakes, and Life grid-to-topic navigation, version comparisons, source evidence links, empty results, and removed topics.
 - The Angular production build passes.
-- The production bundle is approximately **458.41 kB raw** and **116.35 kB estimated transfer**. Quiz loads in a separate **14.98 kB raw** route bundle.
+- The production bundle is approximately **463.33 kB raw** and **114.51 kB estimated transfer**. Life and Quiz load in separate route bundles of **15.46 kB raw** and **15.28 kB raw**, respectively.
+- The local browser loaded the saved topic thumbnail, opened its **80%** Version 8 analysis, verified attempt history and missed-question evidence, and checked Back to Life and the preselected Retake quiz link.
 - The local browser showed the bold blue **Quiz score 80%** badge beside **Version 8** on a video with a saved result. The four badge text and background pairs have contrast ratios above 5:1.
 - The local browser followed Take quiz from the processed video’s Sources menu, verified both preselected fields, and started the five-question quiz.
 - The local browser opened Quiz from the sidebar, displayed six topics for the selected source, and completed a five-question quiz with a score and five transcript excerpts.
@@ -245,6 +254,7 @@ At this reconciliation point:
 | 22 December 2026 | Check answers now saves the attempt through the server and shows the persisted score. Retakes start a separate attempt, and removal warnings cover affected quiz scores. | Quiz shows the current result. Topic history and Life analytics remain future work. | All 66 client tests and the production build passed. |
 | 22 December 2026 | Sources video cards show the latest completed quiz percentage beside the transcript version. | The card shows a score only for the selected source and current transcript version. Quiz history and Life analytics remain future work. | All 66 client tests and the production build passed. The local browser confirmed the saved 80% score and the unscored card. |
 | 22 December 2026 | Styled the Sources quiz percentage as a bold red, orange, blue, or green badge based on the displayed score. | The badge reflects the latest completed score for the current transcript version. Quiz history remains future work. | All 66 client tests and the production build passed. The browser confirmed the bold blue badge on a saved 80% score. |
+| 22 December 2026 | Added the Life thumbnail grid and a separate page for each topic’s quiz analysis. | Life currently covers quiz progress, with missed-question analysis for the latest attempt. Other reflective timelines remain future work. | All 69 client tests and the production build passed. The local browser verified the saved thumbnail, 80% topic analysis, and Retake quiz navigation. |
 
 ## Source documents reconciled
 

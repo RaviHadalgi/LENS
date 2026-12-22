@@ -378,6 +378,8 @@ test("quiz scores survive reopening, retry safely, and follow source and transcr
   assert.equal((await store.completeQuizAttempt("source-b", "video-a", attempt, [0, 1])).status, "not-found");
   assert.equal((await store.completeQuizAttempt("source-a", "video-a", attempt, [0, 2])).status, "invalid");
   assert.equal((await store.completeQuizAttempt("source-a", "video-a", attempt, [0])).status, "invalid");
+  assert.deepEqual(await store.listQuizAnalysisTopics(), []);
+  assert.equal(await store.getQuizAnalysis("source-a", "video-a"), null);
 
   await store.close();
   const first = await store.completeQuizAttempt("source-a", "video-a", attempt, [0, 0]);
@@ -392,6 +394,22 @@ test("quiz scores survive reopening, retry safely, and follow source and transcr
   assert.equal((await store.listSourceVideos("source-a"))[0].latestQuizPercentage, 0);
   assert.equal((await store.listSourceVideos("source-b"))[0].latestQuizPercentage, 100);
 
+  const tiles = await store.listQuizAnalysisTopics();
+  assert.deepEqual(
+    tiles.map((tile) => [tile.sourceKey, tile.attemptCount, tile.latestPercentage]).sort(),
+    [["source-a", 2, 0], ["source-b", 1, 100]],
+  );
+  const analysis = await store.getQuizAnalysis("source-a", "video-a");
+  assert.ok(analysis);
+  assert.equal(analysis.topic.canRetake, true);
+  assert.deepEqual(analysis.attempts.map((row) => row.attemptId), [retake, attempt]);
+  assert.deepEqual(
+    analysis.missedQuestions.map((question) => [question.selectedAnswer, question.correctAnswer, question.evidence.startSeconds]),
+    [["Second choice", "First choice", 12], ["First choice", "Second choice", 12]],
+  );
+  assert.deepEqual((await store.getQuizAnalysis("source-b", "video-a"))?.missedQuestions, []);
+  assert.equal(await store.getQuizAnalysis("unrelated", "video-a"), null);
+
   const editor = new VideoProcessingService(store, {
     async process() { return { ...result, contentHash: "edited-transcript" }; },
   });
@@ -400,6 +418,9 @@ test("quiz scores survive reopening, retry safely, and follow source and transcr
   assert.notEqual(edited.versionId, quiz.versionId);
   assert.equal((await store.listSourceVideos("source-a"))[0].latestQuizPercentage, null);
   assert.equal(await store.getLatestQuizPercentage("source-a", "video-a", edited.versionId), null);
+  const historical = await store.getQuizAnalysis("source-a", "video-a");
+  assert.equal(historical?.topic.versionId, quiz.versionId);
+  assert.equal(historical?.topic.canRetake, false);
   const restored = await processor.process("video-a", "source-a");
   assert.equal(restored.status, "unchanged");
   assert.equal(restored.versionId, quiz.versionId);
@@ -416,9 +437,11 @@ test("quiz scores survive reopening, retry safely, and follow source and transcr
     [[0, quiz.versionId, video.title], [1, quiz.versionId, video.title]],
   );
   assert.ok(await store.deleteSource("source-a"));
+  assert.equal(await store.getQuizAnalysis("source-a", "video-a"), null);
   assert.equal((await store.completeQuizAttempt("source-a", "video-a", attempt, [0, 0])).status, "not-found");
   assert.deepEqual(await store.completeQuizAttempt("source-b", "video-a", linked, [0, 1]), linkedScore);
   assert.ok(await store.deleteVideoTranscript("video-a", "source-b"));
   assert.equal((await store.completeQuizAttempt("source-b", "video-a", linked, [0, 1])).status, "not-found");
   assert.equal((await store.listSourceVideos("source-b"))[0].latestQuizPercentage, null);
+  assert.deepEqual(await store.listQuizAnalysisTopics(), []);
 });

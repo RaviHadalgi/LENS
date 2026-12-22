@@ -1,0 +1,155 @@
+<div class="life-page">
+  @if (isTopicPage) {
+    <a class="back-link" routerLink="/life"><span aria-hidden="true">←</span> Back to Life</a>
+  }
+
+  <header class="page-intro">
+    <h1 #heading tabindex="-1">{{ isTopicPage ? 'Topic analysis' : 'Life' }}</h1>
+    @if (!isTopicPage) {
+      <p>Explore your quiz results and revisit the ideas you want to understand better.</p>
+    }
+  </header>
+
+  @let current = view();
+  @switch (current.kind) {
+    @case ('loading') {
+      <p class="page-state" role="status">Loading quiz results…</p>
+    }
+    @case ('error') {
+      <div class="page-state" role="alert">
+        <p>{{ current.message }}</p>
+        @if (current.canRetry) {
+          <app-lens-button variant="secondary" size="small" (click)="retry()">Try again</app-lens-button>
+        }
+      </div>
+    }
+    @case ('grid') {
+      <section class="quiz-analyses" aria-labelledby="quiz-analyses-title">
+        <div class="section-heading">
+          <h2 id="quiz-analyses-title">Quiz analyses</h2>
+          @if (current.topics.length) {
+            <span>{{ current.topics.length }} {{ current.topics.length === 1 ? 'topic' : 'topics' }}</span>
+          }
+        </div>
+
+        @if (current.topics.length) {
+          <ul class="topic-grid">
+            @for (topic of current.topics; track topic.sourceKey + '/' + topic.videoId) {
+              <li>
+                <a class="topic-card" [routerLink]="['/life/topic', topic.sourceKey, topic.videoId]">
+                  <div class="thumbnail">
+                    <span class="thumbnail-fallback" aria-hidden="true">◒</span>
+                    <img [src]="getVideoThumbnail(topic.videoId)" alt="" loading="lazy"
+                      (error)="hideBrokenThumbnail($event)" />
+                    <span class="thumbnail-score">{{ topic.latestPercentage }}% latest</span>
+                  </div>
+                  <div class="card-body">
+                    <p class="source-name">{{ topic.sourceName }}</p>
+                    <h3>{{ getVideoTitle(topic.title) }}</h3>
+                    <div class="card-footer">
+                      <span>{{ topic.attemptCount }} {{ topic.attemptCount === 1 ? 'attempt' : 'attempts' }}</span>
+                      <span aria-hidden="true">↗</span>
+                    </div>
+                  </div>
+                </a>
+              </li>
+            }
+          </ul>
+        } @else {
+          <div class="page-state">
+            <p>Complete a quiz to see its topic and results here.</p>
+            <a class="action-link" routerLink="/quiz">Go to Quiz <span aria-hidden="true">→</span></a>
+          </div>
+        }
+      </section>
+    }
+    @case ('analysis') {
+      @let analysis = current.analysis;
+      @let topic = analysis.topic;
+      @let latest = analysis.attempts[0];
+      <section class="topic-summary" aria-labelledby="topic-title">
+        <div class="thumbnail detail-thumbnail">
+          <span class="thumbnail-fallback" aria-hidden="true">◒</span>
+          <img [src]="getVideoThumbnail(topic.videoId)" alt="" (error)="hideBrokenThumbnail($event)" />
+        </div>
+        <div class="topic-heading">
+          <p class="source-name">{{ topic.sourceName }}</p>
+          <h2 id="topic-title">{{ getVideoTitle(topic.title) }}</h2>
+          <p class="muted">Transcript version {{ topic.versionId }} · {{ topic.completedAt | date:'mediumDate' }}</p>
+          @if (topic.canRetake) {
+            <a class="action-link" routerLink="/quiz" [queryParams]="{ source: topic.sourceKey, topic: topic.videoId }">
+              Retake quiz <span aria-hidden="true">→</span>
+            </a>
+          }
+        </div>
+      </section>
+
+      @if (versionStats(); as stats) {
+        <dl class="metrics" aria-label="Scores for the latest attempt’s transcript version">
+          <div class="metric metric-primary">
+            <dt>Latest score</dt>
+            <dd>{{ topic.latestPercentage }}%</dd>
+            <dd class="metric-caption">{{ latest.correctCount }} of {{ latest.questionCount }} correct</dd>
+          </div>
+          <div class="metric">
+            <dt>Best on this version</dt>
+            <dd>{{ stats.best }}%</dd>
+            <dd class="metric-caption">{{ stats.count }} {{ stats.count === 1 ? 'attempt' : 'attempts' }} on version {{ topic.versionId }}</dd>
+          </div>
+          @if (stats.change !== null) {
+            <div class="metric">
+              <dt>Change since first attempt</dt>
+              <dd>{{ stats.change > 0 ? '+' : '' }}{{ stats.change }} <span>pts</span></dd>
+              <dd class="metric-caption">On transcript version {{ topic.versionId }}</dd>
+            </div>
+          }
+        </dl>
+      }
+
+      <div class="analysis-columns">
+        <section class="analysis-panel" aria-labelledby="review-title">
+          <div class="section-heading"><h2 id="review-title">What to revisit</h2></div>
+          <p class="muted">Missed questions from your latest attempt.</p>
+          @if (analysis.missedQuestions.length) {
+            <ol class="missed-list">
+              @for (question of analysis.missedQuestions; track $index) {
+                <li>
+                  <h3>{{ question.prompt }}</h3>
+                  <p class="muted">Your answer <span>{{ question.selectedAnswer }}</span></p>
+                  <p>Correct answer <strong>{{ question.correctAnswer }}</strong></p>
+                  <blockquote>{{ question.evidence.text }}</blockquote>
+                  <a class="action-link" [href]="getStatementSourceUrl(topic, question.evidence)"
+                    target="_blank" rel="noopener noreferrer">
+                    @if (formatStatementTimestamp(question.evidence); as timestamp) {
+                      Open source at {{ timestamp }}
+                    } @else {
+                      Open source video
+                    }
+                    <span aria-hidden="true">↗</span>
+                  </a>
+                </li>
+              }
+            </ol>
+          } @else {
+            <p class="all-correct">You answered every question correctly on this attempt.</p>
+          }
+        </section>
+
+        <section class="analysis-panel" aria-labelledby="history-title">
+          <div class="section-heading"><h2 id="history-title">Attempt history</h2></div>
+          <ol class="attempt-list">
+            @for (attempt of analysis.attempts; track attempt.attemptId) {
+              <li>
+                <div>
+                  <time [attr.datetime]="attempt.completedAt">{{ attempt.completedAt | date:'medium' }}</time>
+                  <p class="muted">Version {{ attempt.versionId }} · {{ attempt.correctCount }}/{{ attempt.questionCount }} correct</p>
+                </div>
+                <strong>{{ attempt.percentage }}%</strong>
+              </li>
+            }
+          </ol>
+        </section>
+      </div>
+    }
+  }
+</div>

@@ -3,6 +3,9 @@ import { AppShell } from './layout/app-shell/app-shell/app-shell';
 import { AskPage } from './features/ask/pages/ask-page/ask-page';
 import { SourcesPage } from './features/sources/pages/sources-page/sources-page';
 
+const loadLifePage = () =>
+  import('./features/life/pages/life-page/life-page').then((module) => module.LifePage);
+
 export const routes: Routes = [
   {
     path: '',
@@ -30,6 +33,13 @@ export const routes: Routes = [
         path: 'quiz',
         loadComponent: () =>
           import('./features/quiz/pages/quiz-page/quiz-page').then((module) => module.QuizPage),
+      },
+      {
+        path: 'life',
+        children: [
+          { path: '', pathMatch: 'full', loadComponent: loadLifePage },
+          { path: 'topic/:sourceKey/:videoId', loadComponent: loadLifePage },
+        ],
       },
     ],
   },

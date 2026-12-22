@@ -85,10 +85,11 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | Review queue for all knowledge workflows | **Partial** | The persisted video workflow powers transcript review. The normalized ReviewItem entity is future work. | Add review items for creator identity, conflicts, missing evidence, and uncertain claims. |
 | User knowledge states | **Not implemented** | No UserKnowledge entity exists. | Add the specified states: already know, know/do, know/not consistently apply, new, irrelevant, disagree, explore, and remember. |
 | Generate source-grounded quizzes by topic | **Implemented** | The server builds questions from the selected approved transcript. Takeaway choices are complete statements prioritized by similar form and length, while definition choices are standalone descriptions. Correct choices, alternatives, and citations come from the same transcript. | Add semantic plausibility checks and approved multi-video topics. |
-| Persist quiz results for future Life analytics | **Implemented** | The server scores the submitted choices against the original quiz snapshot and stores the result with source, video, topic title, transcript version, completion time, and selected choices. Retries return the saved result. Retakes store separate records. | Build topic-level trends and missed-question analysis in Life. |
+| Persist quiz results for Life analytics | **Implemented** | The server scores the submitted choices against the original quiz snapshot and stores the result with source, video, topic title, transcript version, completion time, and selected choices. Retries return the saved result. Retakes store separate records. | Add analysis of recurring misses across attempts. |
 | Personal notes, goals, actions, and conclusions | **Not implemented** | No personal-state entities or APIs exist. | Store these separately from source knowledge with history and provenance. |
 | External research as a separate source class | **Not implemented** | Only YouTube source analysis exists. | Add web/document research with a distinct store and clear labeling. |
-| Life-event and reflective analytics data | **Partial** | Completed quiz attempts provide source- and topic-level records for future analysis. | Build Life events, topic-level quiz trends, and user-controlled observations with provenance. |
+| List and analyze completed quiz topics by source and video | **Implemented** | Life lists completed topics with their latest score and reads a selected topic’s attempt history, transcript versions, and missed questions with evidence from the latest saved quiz snapshot. | Add search and filtering for large result histories. |
+| Life-event and reflective analytics data | **Partial** | Life reads source-scoped quiz attempt history and question evidence from SQLite. | Build Life events and user-controlled observations with provenance. |
 
 ### Safety, operations, and cost controls
 
@@ -122,6 +123,8 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | `GET /api/sources/:sourceKey/videos/:videoId/quiz` | Previews two to five questions, options, answers, and evidence from the linked video’s approved transcript. |
 | `POST /api/sources/:sourceKey/videos/:videoId/quiz-attempts` | Starts a versioned attempt and returns its ID, prompts, and options. A short or repetitive transcript can return `422`. |
 | `PUT /api/sources/:sourceKey/videos/:videoId/quiz-attempts/:attemptId` | Accepts one option index per question, scores and saves the attempt, and returns the score and evidence. Repeat submissions return the original saved result. |
+| `GET /api/life/topics` | Lists one card per source and video with a completed quiz, ordered by latest completion. Returns the latest score, transcript version, source label, video metadata, and completed-attempt count. |
+| `GET /api/life/topics/:sourceKey/:videoId` | Returns one topic’s completed attempt history with version and score, plus missed questions and source evidence from the latest attempt. Returns `404` when the selected source and video have no completed results. |
 | `DELETE /api/sources/:sourceKey/videos/:videoId/transcript` | Removes all saved transcript versions, processing attempts, and quiz attempts tied to those versions. A skipped video keeps its status. Other videos return to `needs-review`. |
 | `PATCH /api/sources/:sourceKey/videos/:videoId/status` | Supports skipping discovered, needs-review, failed, and processed videos without deleting saved data. Repeating a skip returns the same state. Moving a skipped video back to review reuses its saved transcript and checks for captions when eligible. |
 | `POST /api/sources/:sourceKey/videos/:videoId/process` | Validates a supplied transcript, runs the processing adapter, and creates or reuses a content version. A successful response includes the available quiz percentage for the resulting current version and selected source. |
@@ -141,7 +144,7 @@ The process request is synchronous. Conversation endpoints persist the current c
 | `youtube_videos` | Stable YouTube ID, source ownership, metadata, workflow status, current content-version reference, and automatic transcript fetch state/draft metadata. Databases from the copied-summary release may retain its unused column. |
 | `video_processing_attempts` | Processing ownership, state, timing, safe error, and content-version reference. |
 | `content_versions` | Immutable content hash, adapter/provider, processor version, serialized source statements, and creation state. |
-| `quiz_attempts` | Source, video, transcript version, topic title, questions, chosen options, score numerator and denominator, and start/completion timestamps. A completed row is available for future topic analysis. Source or transcript-version deletion removes dependent attempts. |
+| `quiz_attempts` | Source, video, transcript version, topic title, questions, chosen options, score numerator and denominator, and start/completion timestamps. Completed rows power the Life topic grid and analysis. Source or transcript-version deletion removes dependent attempts. |
 | `conversations` | Local Ask session identity, first-question title, and created/updated timestamps. |
 | `conversation_turns` | Ordered questions, selected presentation modes, serialized client-generated answers, and timestamps for each session. |
 
@@ -178,7 +181,7 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 - The SQLite result payload is serialized JSON; normalized Claim, Segment, Provenance, Concept, and Relationship tables are still needed.
 - Ask conversation history is local and persistent, but the stored answers are still client-generated mock content; there is no search index, embedding store, knowledge graph, retrieval service, grounded synthesis, or retrieval trace.
 - Ask suggestion generation uses metadata and title-based rules. It does not use transcript text or conversation history.
-- Quiz generation uses local passage selection and explicit definitions in one approved transcript. Scoring uses the saved question snapshot. Older browser-only scores cannot be recovered, and unfinished attempts have no completed score. The inventory includes only the latest completed score for the selected source and current version. Life aggregation remains future work.
+- Quiz generation uses local passage selection and explicit definitions in one approved transcript. Scoring uses the saved question snapshot. Older browser-only scores cannot be recovered, and unfinished attempts have no completed score. The inventory includes only the latest completed score for the selected source and current version. Life reads completed scores across retained versions and includes question evidence from the latest attempt for that topic and source.
 - Conversation rename, search, pagination beyond the 30-item Recent list, export, and configurable retention are not implemented.
 - The review queue covers video transcript workflow states. Priorities and non-video review items are future work.
 - User knowledge states, other personal history, and external research storage remain future work.
@@ -197,13 +200,14 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 8. **Add personal knowledge:** user knowledge states, notes, goals, actions, conclusions, and versioned user history in separate tables. Extend Quiz to approved multi-video topics.
 9. **Add background operation:** durable queue, worker leases, scheduled source monitoring, notifications, retry policies, and observability.
 10. **Complete data ownership:** extend source deletion to future knowledge entities, then add Markdown/JSON export, full-account deletion, backup/restore, optional Google Drive backup, secure secrets, and production access controls.
-11. **Add external research and Life data:** retain distinct provenance. Use completed quiz attempts to show topic-level progress and missed questions while keeping other reflective analytics descriptive.
+11. **Extend Life data and add external research:** add analysis across quiz attempts and descriptive Life events while retaining distinct provenance.
 
 ## Verification evidence
 
 At this reconciliation point:
 
 - All **55 server tests** pass, including score persistence after reopening SQLite, retry deduplication, latest completed attempt selection, source and version isolation, and deletion cleanup. Local HTTP checks confirmed the saved current-version percentage in the inventory and individual video responses.
+- Life regression coverage checks that unfinished attempts stay out of the grid, linked sources keep separate results, historical versions remain readable, and deleting source data removes the corresponding analysis. Local HTTP checks returned the saved 80% result with one missed question and verified a missing topic returns `404`.
 - An isolated HTTP check verified server scoring, saved topic metadata, concurrent duplicate submission, and separate retake records.
 - A temporary-database HTTP check verified the queue, source-scoped transcript detail, skip, restore, and approval with timestamp preservation.
 - An isolated HTTP check verified source isolation, approval and skip eligibility, short-transcript handling, and the original source evidence. The restarted server generated quizzes for six approved topics in the local library.
@@ -238,6 +242,7 @@ At this reconciliation point:
 | 21 December 2026 | Replaced cloze fragments with source-native statements and definitions. Alternatives favor similar sentence form and length, with variety across the quiz. | The generator requires enough complete transcript material. | All 54 server tests passed, including a regression based on the reported question. The live API generated five questions for all six approved topics. |
 | 22 December 2026 | Added durable, server-scored quiz attempts with source, topic, version, answer choices, and completion timestamps for future Life analysis. | Life aggregation remains future work. Deleting a source or transcript removes its dependent attempts. | All 55 server tests passed. Isolated HTTP checks verified persistence, duplicate protection, and retakes. |
 | 22 December 2026 | Exposed the latest completed quiz percentage in video inventory, detail, and successful transcript processing responses. | The percentage is scoped to the selected source and current transcript version. Life analytics remain future work. | All 55 server tests passed. Local HTTP checks confirmed the saved 80% score in inventory and detail. |
+| 22 December 2026 | Added read-only Life endpoints for completed quiz cards and topic analysis with original transcript evidence. | Life analytics currently use completed quizzes and show misses from the latest attempt. Non-quiz Life data remains future work. | All 55 server tests passed. Local HTTP confirmed a saved topic, its score and missed question, and a 404 for a missing topic. |
 
 ## Source documents reconciled
 

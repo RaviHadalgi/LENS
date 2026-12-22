@@ -263,6 +263,25 @@ export async function listQuizTopics(req: Request, res: Response): Promise<void>
   res.json({ topics: await youtubeSyncStore.listQuizTopics(sourceKey) });
 }
 
+export async function listLifeQuizAnalyses(_req: Request, res: Response): Promise<void> {
+  res.json({ topics: await youtubeSyncStore.listQuizAnalysisTopics() });
+}
+
+export async function getLifeQuizAnalysis(req: Request, res: Response): Promise<void> {
+  const { sourceKey, videoId } = req.params;
+  if (typeof sourceKey !== "string" || typeof videoId !== "string") {
+    res.status(400).json({ message: "A source and video are required." });
+    return;
+  }
+
+  const analysis = await youtubeSyncStore.getQuizAnalysis(sourceKey, videoId);
+  if (!analysis) {
+    res.status(404).json({ message: "There are no saved quiz results for this topic and source." });
+    return;
+  }
+  res.json(analysis);
+}
+
 export async function getSourceQuiz(req: Request, res: Response): Promise<void> {
   const quiz = await loadSourceQuiz(req, res);
   if (quiz) res.json(quiz);

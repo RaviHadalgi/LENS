@@ -3,6 +3,7 @@ import express from 'express';
 
 import sourceRoutes from './routes/source.routes';
 import conversationRoutes from './routes/conversation.routes';
+import lifeRoutes from './routes/life.routes';
 
 const app = express();
 const PORT = 3000;
@@ -19,6 +20,7 @@ app.get('/api/health', (_req, res) => {
 
 app.use('/api/sources', sourceRoutes);
 app.use('/api/conversations', express.json(), conversationRoutes);
+app.use('/api/life', lifeRoutes);
 
 app.listen(PORT, () => {
   console.log(

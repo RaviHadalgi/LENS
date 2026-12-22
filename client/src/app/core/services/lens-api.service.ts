@@ -240,6 +240,34 @@ export interface QuizResult {
   questions: SourceQuiz['questions'];
 }
 
+export interface QuizAnalysisTopic {
+  sourceKey: string;
+  sourceName: string;
+  videoId: string;
+  title: string | null;
+  url: string;
+  versionId: number;
+  latestPercentage: number;
+  completedAt: string;
+  attemptCount: number;
+  canRetake: boolean;
+}
+
+export interface QuizAnalysisAttempt extends Pick<
+  QuizResult, 'attemptId' | 'completedAt' | 'correctCount' | 'questionCount'
+> {
+  versionId: number;
+  percentage: number;
+}
+
+export interface QuizAnalysis {
+  topic: QuizAnalysisTopic;
+  attempts: QuizAnalysisAttempt[];
+  missedQuestions: Array<Pick<
+    SourceQuiz['questions'][number], 'prompt' | 'correctAnswer' | 'evidence'
+  > & { selectedAnswer: string }>;
+}
+
 export interface ListSourceVideosResponse {
   sourceKey: string;
   videos: SourceVideo[];
@@ -395,6 +423,16 @@ export class LensApiService {
     return this.http.put<QuizResult>(
       `${this.baseUrl}/sources/${encodeURIComponent(attempt.sourceKey)}/videos/${encodeURIComponent(attempt.topic.videoId)}/quiz-attempts/${encodeURIComponent(attempt.attemptId)}`,
       { selectedOptions },
+    );
+  }
+
+  listQuizAnalyses(): Observable<{ topics: QuizAnalysisTopic[] }> {
+    return this.http.get<{ topics: QuizAnalysisTopic[] }>(`${this.baseUrl}/life/topics`);
+  }
+
+  getQuizAnalysis(sourceKey: string, videoId: string): Observable<QuizAnalysis> {
+    return this.http.get<QuizAnalysis>(
+      `${this.baseUrl}/life/topics/${encodeURIComponent(sourceKey)}/${encodeURIComponent(videoId)}`,
     );
   }
 
