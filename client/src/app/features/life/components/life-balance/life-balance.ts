@@ -47,6 +47,7 @@ export class LifeBalance implements OnInit {
   readonly editing = signal<LifeDimension | null>(null);
   readonly confirmingDelete = signal(false);
   readonly name = signal('');
+  readonly description = signal('');
   readonly color = signal('#5483bf');
   readonly busy = signal(false);
   readonly error = signal('');
@@ -175,6 +176,7 @@ export class LifeBalance implements OnInit {
     this.editing.set(dimension);
     this.confirmingDelete.set(false);
     this.name.set(dimension?.name ?? '');
+    this.description.set(dimension?.description ?? '');
     this.color.set(dimension?.color.toLowerCase() ?? '#5483bf');
     this.requestId = dimension ? '' : crypto.randomUUID();
     this.error.set('');
@@ -189,7 +191,7 @@ export class LifeBalance implements OnInit {
     const editing = this.editing();
     const input = { name, color: this.color() };
     const request = editing
-      ? this.api.updateLifeDimension(editing.id, input)
+      ? this.api.updateLifeDimension(editing.id, { ...input, description: this.description().trim() })
       : this.api.createLifeDimension(input, this.requestId);
 
     this.busy.set(true);

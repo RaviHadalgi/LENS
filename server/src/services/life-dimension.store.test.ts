@@ -24,10 +24,16 @@ test("seeds the reference dimensions and keeps changes and creation retries acro
     "Contribution & community", "Living environment", "Life management & independence",
   ]);
   const personalGrowth = dimensions[0];
+  assert.ok(dimensions.every(({ description }) => description.length > 0));
+  const description = "Build a practice.\nReflect each month.";
+  assert.equal(store.update(personalGrowth.id, {
+    name: personalGrowth.name, color: personalGrowth.color, description,
+  })?.description, description);
   const edited = store.update(personalGrowth.id, { name: "Learning", color: "#000000" });
   assert.equal(edited?.id, personalGrowth.id);
   assert.equal(edited?.createdAt, personalGrowth.createdAt);
   assert.equal(edited?.color, "#000000");
+  assert.equal(edited?.description, description);
   store.delete(dimensions[1].id);
   const requestId = "7d081937-eba2-46b5-8273-a0aa6f844448";
   const newDimension = { name: "Music", color: "#d158a4" };
@@ -38,7 +44,10 @@ test("seeds the reference dimensions and keeps changes and creation retries acro
   assert.equal(store.list().length, 15);
   assert.equal(store.list()[0].name, "Learning");
   assert.equal(store.list()[0].id, personalGrowth.id);
+  assert.equal(store.list()[0].description, description);
   assert.equal(store.list().at(-1)?.name, "Music");
+  assert.equal(store.list().at(-1)?.description, "");
+  assert.equal(store.update(personalGrowth.id, { name: "Learning", color: "#000000", description: "" })?.description, "");
   assert.equal(store.update(dimensions[1].id, newDimension), null);
 });
 
@@ -81,6 +90,7 @@ test("migrates existing dimensions in ID order without reseeding or replacing ID
   oldDb.close();
 
   assert.deepEqual(store.list().map(({ id, name }) => [id, name]), [[6, "Health"], [14, "Home"]]);
+  assert.ok(store.list().every(({ description }) => description === ""));
   assert.equal(store.reorder([14, 6]).applied, true);
   store.close();
   assert.deepEqual(store.list().map(({ id }) => id), [14, 6]);

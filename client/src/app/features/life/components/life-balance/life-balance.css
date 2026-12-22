@@ -130,6 +130,17 @@
   user-select: all;
 }
 
+.dimension-description {
+  margin: 0;
+  padding: 10px 14px;
+  border-top: 1px solid #e1e5ea;
+  color: #435064;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
 .balance-header p,
 .balance-state,
 .dimension-dialog p {

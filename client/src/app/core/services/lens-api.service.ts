@@ -275,6 +275,7 @@ export interface LifeDimensionInput {
 
 export interface LifeDimension extends LifeDimensionInput {
   id: number;
+  description: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -504,7 +505,10 @@ export class LensApiService {
     });
   }
 
-  updateLifeDimension(id: number, dimension: LifeDimensionInput): Observable<{ dimension: LifeDimension }> {
+  updateLifeDimension(
+    id: number,
+    dimension: LifeDimensionInput & { description?: string },
+  ): Observable<{ dimension: LifeDimension }> {
     return this.http.put<{ dimension: LifeDimension }>(`${this.baseUrl}/life/dimensions/${id}`, dimension);
   }
 

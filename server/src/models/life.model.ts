@@ -7,6 +7,7 @@ export interface LifeDimensionInput {
 
 export interface LifeDimension extends LifeDimensionInput {
   id: number;
+  description: string;
   createdAt: string;
   updatedAt: string;
 }

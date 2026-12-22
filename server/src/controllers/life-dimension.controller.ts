@@ -8,6 +8,9 @@ const dimensionInput = z.object({
   name: z.string().trim().min(1, "Enter a dimension name.").max(100, "Use 100 characters or fewer."),
   color: z.string().regex(/^#[0-9a-f]{6}$/i, "Choose a valid color."),
 });
+const dimensionUpdate = dimensionInput.extend({
+  description: z.string().trim().max(2000, "Use up to 2,000 characters for the description.").optional(),
+});
 const dimensionId = z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(z.number().int());
 const idOrder = z.object({ ids: z.array(z.number().int().positive()) });
 const goalInput = z.object({
@@ -151,8 +154,8 @@ export function reorderLifeGoals(req: Request, res: Response): void {
   res.json({ goals: result.goals });
 }
 
-function parseInput(req: Request, res: Response): z.infer<typeof dimensionInput> | null {
-  const input = dimensionInput.safeParse(req.body);
+function parseInput(req: Request, res: Response): z.infer<typeof dimensionUpdate> | null {
+  const input = dimensionUpdate.safeParse(req.body);
   if (input.success) return input.data;
   res.status(400).json({ message: input.error.issues[0]?.message ?? "Enter a name and choose a color." });
   return null;

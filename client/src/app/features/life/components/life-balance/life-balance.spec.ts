@@ -7,7 +7,7 @@ import { LifeBalance } from './life-balance';
 
 const personalGrowth: LifeDimension = {
   id: 1, name: 'Personal growth', color: '#5483bf',
-  createdAt: '2026-12-22T00:00:00Z', updatedAt: '2026-12-22T00:00:00Z',
+  description: 'Reflect on your habits.', createdAt: '2026-12-22T00:00:00Z', updatedAt: '2026-12-22T00:00:00Z',
 };
 
 describe('LifeBalance', () => {
@@ -54,11 +54,12 @@ describe('LifeBalance', () => {
   it('opens an accordion from its number or legend while only the pencil opens the editor', async () => {
     expect(page.querySelector('.wheel')?.getAttribute('aria-label')).toContain('1 slice');
     expect(page.querySelector('#life-dimension-1 .dimension-toggle')?.textContent).toContain('Personal growth');
-    const newDimension = { ...personalGrowth, id: 16, name: 'Music', color: '#a419d1' };
+    const newDimension = { ...personalGrowth, id: 16, name: 'Music', color: '#a419d1', description: '' };
     api.createLifeDimension.mockReturnValue(of({ dimension: newDimension }));
     button('Add dimension').click();
     fixture.detectChanges();
     await fixture.whenStable();
+    expect(dialog.querySelector('textarea')).toBeNull();
 
     const name = dialog.querySelector<HTMLInputElement>('input[type="text"]')!;
     const color = dialog.querySelector<HTMLInputElement>('input[type="color"]')!;
@@ -95,17 +96,25 @@ describe('LifeBalance', () => {
     expect(dialog.open).toBe(false);
     expect(api.listLifeGoals).toHaveBeenCalledExactlyOnceWith(16);
 
-    api.updateLifeDimension.mockReturnValue(of({ dimension: { ...newDimension, name: 'Playing music' } }));
+    const description = 'Make time to practice music.';
+    api.updateLifeDimension.mockReturnValue(of({
+      dimension: { ...newDimension, name: 'Playing music', description },
+    }));
     edit.click();
     fixture.detectChanges();
     await fixture.whenStable();
     name.value = 'Playing music';
     name.dispatchEvent(new Event('input'));
+    const descriptionField = dialog.querySelector('textarea')!;
+    descriptionField.value = description;
+    descriptionField.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     button('Save changes', dialog).click();
     fixture.detectChanges();
 
-    expect(api.updateLifeDimension).toHaveBeenCalledExactlyOnceWith(16, { name: 'Playing music', color: '#a419d1' });
+    expect(api.updateLifeDimension).toHaveBeenCalledExactlyOnceWith(16, { name: 'Playing music', color: '#a419d1', description });
+    expect(goalsPanel.querySelector('.dimension-description')?.textContent).toBe(description);
+    expect(page.querySelector('.balance-card')?.textContent).not.toContain(description);
     expect(page.querySelector('[aria-label="Edit Playing music"]')).toBeTruthy();
     expect(page.querySelector('#life-dimension-16')).toBe(section);
     expect(toggle.textContent).toContain('Playing music');
@@ -113,6 +122,8 @@ describe('LifeBalance', () => {
     page.querySelector<HTMLButtonElement>('[aria-label="Open Personal growth"]')!.click();
     fixture.detectChanges();
     expect(goalsPanel.hidden).toBe(true);
+    expect(goalsPanel.querySelector('.dimension-description')).toBeNull();
+    expect(page.querySelector('#life-dimension-1 .dimension-description')?.textContent).toBe(personalGrowth.description);
     expect(page.querySelector('#life-dimension-1 .dimension-toggle')?.getAttribute('aria-expanded')).toBe('true');
     expect(dialog.open).toBe(false);
   });

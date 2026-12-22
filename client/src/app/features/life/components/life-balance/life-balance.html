@@ -92,6 +92,9 @@
           </div>
         </div>
         <div [id]="'life-dimension-goals-' + dimension.id" [hidden]="openDimensionId() !== dimension.id">
+          @if (openDimensionId() === dimension.id && dimension.description) {
+            <p class="dimension-description">{{ dimension.description }}</p>
+          }
           <app-life-dimension-goals [dimensionId]="dimension.id" />
         </div>
       </div>
@@ -159,6 +162,13 @@
           <code aria-hidden="true">{{ color() }}</code>
         </div>
       </app-lens-form-field>
+      @if (editing()) {
+        <app-lens-form-field label="Description" forId="life-dimension-description">
+          <textarea id="life-dimension-description" class="lens-textarea" name="dimensionDescription"
+            [ngModel]="description()" (ngModelChange)="description.set($event)" rows="3"
+            maxlength="2000" [disabled]="busy()"></textarea>
+        </app-lens-form-field>
+      }
       @if (error()) {
         <p class="dialog-error" role="alert">{{ error() }}</p>
       }

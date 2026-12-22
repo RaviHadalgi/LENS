@@ -5,26 +5,26 @@ import { DatabaseSync } from "node:sqlite";
 import type { LifeDimension, LifeDimensionInput, LifeGoal, LifeGoalInput } from "../models/life.model";
 
 const DEFAULT_PATH = resolve(process.cwd(), "data/lens-life.sqlite");
-const columns = "id, name, color, created_at AS createdAt, updated_at AS updatedAt";
+const columns = "id, name, color, description, created_at AS createdAt, updated_at AS updatedAt";
 const goalColumns = `id, dimension_id AS dimensionId, title, goal_type AS type, frequency, description,
   created_at AS createdAt, updated_at AS updatedAt`;
 
 const starterDimensions = [
-  ["Personal growth", "#5483BF"],
-  ["Physical health", "#7499C6"],
-  ["Mental & emotional health", "#41968D"],
-  ["Career & professional growth", "#6AB0A1"],
-  ["Financial well-being", "#86AC68"],
-  ["Romantic relationships", "#A2B976"],
-  ["Family", "#C7AC60"],
-  ["Friendships & social life", "#D1A26E"],
-  ["Intellectual growth", "#D28D6E"],
-  ["Spirituality & inner peace", "#C77C88"],
-  ["Adventure & experiences", "#B382B5"],
-  ["Creativity & hobbies", "#9789BE"],
-  ["Contribution & community", "#7987BC"],
-  ["Living environment", "#668CA6"],
-  ["Life management & independence", "#5797B0"],
+  ["Personal growth", "#5483BF", "Develop the habits, self-awareness, and skills that help you become the person you want to be."],
+  ["Physical health", "#7499C6", "Make room for movement, rest, nutrition, and everyday care for your body."],
+  ["Mental & emotional health", "#41968D", "Notice what affects your mood and energy, and make time for emotional support and recovery."],
+  ["Career & professional growth", "#6AB0A1", "Build skills, pursue meaningful work, and plan the next steps in your career."],
+  ["Financial well-being", "#86AC68", "Understand your spending, saving, and financial commitments so you can plan for what matters to you."],
+  ["Romantic relationships", "#A2B976", "Make time for connection, communication, trust, and shared priorities in your romantic life."],
+  ["Family", "#C7AC60", "Stay connected with family and make time for shared moments, support, and responsibilities."],
+  ["Friendships & social life", "#D1A26E", "Maintain friendships, meet new people, and make time for social activities you enjoy."],
+  ["Intellectual growth", "#D28D6E", "Follow your curiosity through reading, study, discussion, or exploring unfamiliar ideas."],
+  ["Spirituality & inner peace", "#C77C88", "Make time for reflection, meaning, and practices that align with your beliefs and values."],
+  ["Adventure & experiences", "#B382B5", "Plan new experiences, explore unfamiliar places, and make room for adventures you want to try."],
+  ["Creativity & hobbies", "#9789BE", "Make time to create, play, and enjoy interests that matter to you."],
+  ["Contribution & community", "#7987BC", "Give time, skills, or support to people, causes, and communities you care about."],
+  ["Living environment", "#668CA6", "Care for the spaces where you live and work so they support your daily routines."],
+  ["Life management & independence", "#5797B0", "Build practical skills and routines for managing your time, responsibilities, and everyday decisions."],
 ] as const;
 
 export class LifeDimensionStore {
@@ -48,11 +48,11 @@ export class LifeDimensionStore {
     ).get(dimension.name, dimension.color, now, now, requestId) as unknown as LifeDimension;
   }
 
-  update(id: number, dimension: LifeDimensionInput): LifeDimension | null {
+  update(id: number, dimension: LifeDimensionInput & { description?: string }): LifeDimension | null {
     const row = this.database().prepare(
-      `UPDATE life_dimensions SET name = ?, color = ?, updated_at = ?
+      `UPDATE life_dimensions SET name = ?, color = ?, description = COALESCE(?, description), updated_at = ?
        WHERE id = ? RETURNING ${columns}`,
-    ).get(dimension.name, dimension.color, new Date().toISOString(), id);
+    ).get(dimension.name, dimension.color, dimension.description ?? null, new Date().toISOString(), id);
     return row ? row as unknown as LifeDimension : null;
   }
 
@@ -200,6 +200,14 @@ export class LifeDimensionStore {
           CREATE INDEX life_goals_dimension_position ON life_goals(dimension_id, position, id);
           PRAGMA user_version = 3;
         `);
+      }
+      if (version < 4) {
+        db.exec(`
+          ALTER TABLE life_dimensions ADD COLUMN description TEXT NOT NULL DEFAULT '' CHECK(length(description) <= 2000);
+          PRAGMA user_version = 4;
+        `);
+        const describeStarter = db.prepare("UPDATE life_dimensions SET description = ? WHERE id = ? AND name = ?");
+        starterDimensions.forEach(([name, , description], index) => describeStarter.run(description, index + 1, name));
       }
       db.exec("COMMIT");
       this.db = db;

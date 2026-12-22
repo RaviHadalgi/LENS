@@ -90,7 +90,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | Requirement from the shared documents | Status | Current client behavior | Remaining work |
 | --- | --- | --- | --- |
 | Browse Life analyses as an image grid and open each analysis separately | **Implemented** | Life shows one video thumbnail card per completed quiz topic and source. Each card opens a separate analysis with the latest score, version-matched comparisons, attempt history, and missed questions from the latest attempt with transcript evidence. | Add visual filters as the number of topics grows. |
-| Customize Life Balance dimensions | **Implemented** | Life shows an equal-slice donut chart above Quiz analyses, with the 15 reference dimensions on first use. Add a dimension, edit its name or slice color, or confirm deletion. The chart and legend reflect the saved list, including an empty list. | Add dimension-specific observations and history. |
+| Customize Life Balance dimensions | **Implemented** | Life shows an equal-slice donut chart with the 15 reference dimensions on first use. Starter dimensions come with descriptions. The pencil editor lets users change the name, slice color, and optional description or confirm deletion. | Add dimension-specific observations and history. |
 | Open saved Life dimensions as ID-linked accordion sections | **Implemented** | Clicking a numbered slice or a legend entry scrolls to and expands the matching accordion by its stable database ID. The right side of each header shows the current Order ID and a pencil for editing. The dimension name toggles its goals independently of the pencil. | Use database IDs to attach dimension-specific observations and history. |
 | Set the display priority of Life dimensions | **Implemented** | Reorder under Life dimensions lets users move dimensions up or down, save their order, or cancel. The saved order controls the chart slices, legend, and accordion sections and is restored on reload. | Use dimension IDs to associate future observations independently of priority. |
 | Manage goals within a Life dimension | **Implemented** | Expand a dimension to add, edit, delete, or reorder its goals. Each goal has a title, editable type and frequency, and an optional description. The twelve examples provide suggestions while accepting custom entries. The saved order follows stable goal and dimension IDs. | Add completion history and optional scheduling. |
@@ -155,7 +155,7 @@ The root route redirects to `/ask`, and unknown routes also redirect to `/ask`.
 
 1. Open Life from the sidebar. Select a chart number or legend entry to jump to that dimension and expand its goals. Select Add dimension to create one or use the pencil to edit an existing dimension’s name and color.
 2. Select Reorder under Life dimensions, move higher priorities up, and select Save order. The chart, legend, and sections update together. Cancel discards the draft order.
-3. Find the Order ID and edit pencil at the right of each header. The Order ID is the current position in the saved priority order. Select the dimension name to expand its goals. Use Add goal to set a title, type, frequency, and optional description.
+3. Find the Order ID and edit pencil at the right of each header. The Order ID is the current position in the saved priority order. Select the dimension name to expand its description and goals. Add, change, or clear a dimension description in the pencil editor. Use Add goal to set a goal’s title, type, frequency, and optional description.
 4. Use Edit to change a goal or confirm its deletion. Use Reorder goals to move goals up or down and save their priority. Each dimension keeps its own list.
 5. Confirm Delete dimension in the dimension editor to remove the slice, section, and associated goals. Cancel keeps the dimension and goals.
 6. Below the dimension sections, completed quizzes appear in the thumbnail grid, grouped by source and video and ordered by when the latest attempt was completed.
@@ -225,9 +225,10 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 
 At this reconciliation point:
 
-- All **80 client tests** pass, including navigation from chart numbers and legend entries, pencil-only dimension editing, and Order IDs updating after a reorder.
+- All **80 client tests** pass, including editing a description from the pencil, rendering it only within its open accordion, and keeping it out of the chart and legend.
 - The Angular production build passes.
-- The production bundle is approximately **469.16 kB raw** and **115.70 kB estimated transfer**. Life and Tracker load in separate route bundles of **57.19 kB raw** and **12.98 kB raw**, respectively.
+- The production bundle is approximately **469.16 kB raw** and **115.61 kB estimated transfer**. Life and Tracker load in separate route bundles of **58.23 kB raw** and **12.98 kB raw**, respectively.
+- The browser verified that the starter description appeared below the expanded header, was prefilled in the pencil editor, and was absent from the chart and the collapsed accordion.
 - The browser created, edited, reordered, and deleted goals on a temporary Life database. Reload preserved the order, and a different dimension kept its own list.
 - The browser moved a dimension to the first position and verified that the chart, legend, and accordion order matched after reload. The test used a temporary database copy.
 - The browser verified that a chart number scrolled to and focused the matching accordion, a legend entry opened its own goals, and the pencil opened the editor. In the reordered list, dimension 2 displayed Order ID 1.
@@ -285,6 +286,7 @@ At this reconciliation point:
 | 22 December 2026 | Added custom goals and saved goal order within each Life dimension accordion. | Frequency is planning text. Completion tracking and scheduling are future work. | All 80 client tests, the production build, and the browser workflow passed. |
 | 22 December 2026 | Moved the Dimension ID and Edit dimension to the right of the accordion header. | The dimension name expands one goals panel at a time. | All 80 client tests and the production build passed. The browser verified collapsed editing and keyboard expansion. |
 | 22 December 2026 | Connected the chart numbers and legend entries to their accordions, reserved editing for pencils, and displayed saved priority positions as Order IDs. | Chart numbers appear when the chart has up to 24 dimensions. The legend provides navigation for every dimension. | All 80 client tests and the production build passed. The browser verified scrolling, expansion, priority labels, and editing. |
+| 22 December 2026 | Added Life dimension descriptions below expanded headers and made them editable through the pencil. | Custom dimensions start with a blank description. The chart and legend show names and numbers. | All 80 client tests and the production build passed. The browser verified placement and editor prefill. |
 
 ## Source documents reconciled
 
