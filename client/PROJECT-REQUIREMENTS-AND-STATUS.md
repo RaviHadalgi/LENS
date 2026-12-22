@@ -80,7 +80,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | Review pending and skipped videos by source | **Implemented** | Review shows thumbnail cards on separate To review and Skipped tabs. Choose All sources or one saved source. Approve a transcript to remove its video from the queue, skip it to move it to Skipped, or restore it to To review. | Add review reasons, priority, and decision history. |
 | Central review queue | **Partial** | Review handles source video transcripts and uses their persisted workflow status. | Add creator identity, claims, conflicts, failures, and missing evidence where those workflows exist. |
 | Take a source-grounded quiz by topic | **Implemented** | Choose a saved source and a topic from its approved videos, or open Take quiz from a processed video’s Sources menu or the Review approval confirmation. The shortcut preselects the source and video. Answers show supporting transcript excerpts and time links when available. | Add optional quiz history and broader comprehension question formats. |
-| Save quiz scores for future topic analysis | **Implemented** | Check answers submits the selected choices to the server. Quiz shows the saved result and source evidence. Sources shows the latest completed quiz percentage beside the version for that source and transcript. Retaking starts a separate attempt, and a failed save can be retried. | Show trends and missed concepts by topic in Life. |
+| Save quiz scores for future topic analysis | **Implemented** | Check answers submits the selected choices to the server. Quiz shows the saved result and source evidence. Sources shows the latest completed quiz percentage as a bold badge beside the transcript version for that source. Scores from 0–49% are red, 50–74% are orange, 75–90% are blue, and 91–100% are green. Retaking starts a separate attempt, and a failed save can be retried. | Show trends and missed concepts by topic in Life. |
 | Mark knowledge as already know, know/do, know/not consistently apply, new, irrelevant, disagree, explore, or remember | **Not implemented** | No user knowledge controls exist. | Add clear controls and bind them to a UserKnowledge API. |
 | Keep personal notes, goals, actions, and conclusions separate from source knowledge | **Not implemented** | No personal knowledge workflow exists. | Add separate creation, linking, browsing, and history interfaces. |
 | Allow correction of creator/source classification | **Partial** | The creator profile form is editable during source setup. | Persist changes, show evidence and source of each field, and expose later editing. |
@@ -101,7 +101,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | Route | Current state |
 | --- | --- |
 | `/ask` | Working persistent multi-turn interface. `?chat=<conversationId>` restores a saved session; answers are still mock and no real retrieval occurs. |
-| `/sources` | Working local-server integration for analysis, channel sync, latest-content refresh, newest-first weekly inventory pages, compact knowledge-first video cards with version and available quiz score, expandable Transcript knowledge, transcript replacement/deletion, video status, processing, and confirmed source deletion. |
+| `/sources` | Working local-server integration for analysis, channel sync, latest-content refresh, newest-first weekly inventory pages, compact knowledge-first video cards with version and a bold, color-coded quiz score when available, expandable Transcript knowledge, transcript replacement/deletion, video status, processing, and confirmed source deletion. |
 | `/knowledge` | Not defined; sidebar navigation ultimately falls back to `/ask`. |
 | `/review` | Lists pending and skipped videos by source and supports transcript approval, skip, and restore. |
 | `/compare` | Not defined; sidebar navigation ultimately falls back to `/ask`. |
@@ -199,10 +199,10 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 
 At this reconciliation point:
 
-- All **66 client tests** pass, including quiz score placement beside the version, 0% display, score updates after transcript processing, scoring feedback, separate retakes, retries with the original selections, and quiz shortcuts.
+- All **66 client tests** pass, including quiz score placement, color boundaries, 0% display, score updates after transcript processing, scoring feedback, separate retakes, retries with the original selections, and quiz shortcuts.
 - The Angular production build passes.
-- The production bundle is approximately **457.61 kB raw** and **116.06 kB estimated transfer**. Quiz loads in a separate **14.98 kB raw** route bundle.
-- The local browser showed **Quiz score 80%** beside **Version 8** on a video with a saved result and omitted the score on a video with no completed quiz for its current version.
+- The production bundle is approximately **458.41 kB raw** and **116.35 kB estimated transfer**. Quiz loads in a separate **14.98 kB raw** route bundle.
+- The local browser showed the bold blue **Quiz score 80%** badge beside **Version 8** on a video with a saved result. The four badge text and background pairs have contrast ratios above 5:1.
 - The local browser followed Take quiz from the processed video’s Sources menu, verified both preselected fields, and started the five-question quiz.
 - The local browser opened Quiz from the sidebar, displayed six topics for the selected source, and completed a five-question quiz with a score and five transcript excerpts.
 - Retesting the reported “Feelings are temporary” question in the browser showed three standalone recommendations and preserved the cited feedback after submission.
@@ -244,6 +244,7 @@ At this reconciliation point:
 | 21 December 2026 | Added Take quiz to the Sources menu for processed videos and the Review approval confirmation. Quiz preselects the linked source and video. | The video must still have an approved transcript. Start quiz begins the selected attempt. | All 65 client tests and the production build passed. The local browser followed the Sources shortcut and started the correct quiz. |
 | 22 December 2026 | Check answers now saves the attempt through the server and shows the persisted score. Retakes start a separate attempt, and removal warnings cover affected quiz scores. | Quiz shows the current result. Topic history and Life analytics remain future work. | All 66 client tests and the production build passed. |
 | 22 December 2026 | Sources video cards show the latest completed quiz percentage beside the transcript version. | The card shows a score only for the selected source and current transcript version. Quiz history and Life analytics remain future work. | All 66 client tests and the production build passed. The local browser confirmed the saved 80% score and the unscored card. |
+| 22 December 2026 | Styled the Sources quiz percentage as a bold red, orange, blue, or green badge based on the displayed score. | The badge reflects the latest completed score for the current transcript version. Quiz history remains future work. | All 66 client tests and the production build passed. The browser confirmed the bold blue badge on a saved 80% score. |
 
 ## Source documents reconciled
 

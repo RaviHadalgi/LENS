@@ -6,7 +6,7 @@ import { map, switchMap, timeout } from 'rxjs';
 
 import { LensModal } from '../../../../shared/components/lens-modal/lens-modal';
 import { LensCard } from '../../../../shared/components/lens-card/lens-card';
-import { LensBadge } from '../../../../shared/components/lens-badge/lens-badge';
+import { LensBadge, type LensBadgeTone } from '../../../../shared/components/lens-badge/lens-badge';
 import { LensFormField } from '../../../../shared/components/lens-form-field/lens-form-field';
 import { LensButton } from '../../../../shared/components/lens-button/lens-button';
 import { LensToast } from '../../../../shared/components/lens-toast/lens-toast';
@@ -347,6 +347,13 @@ export class SourcesPage implements OnInit, OnDestroy {
       default:
         return 'neutral';
     }
+  }
+
+  getQuizScoreTone(percentage: number): LensBadgeTone {
+    if (percentage < 50) return 'danger';
+    if (percentage < 75) return 'orange';
+    if (percentage <= 90) return 'blue';
+    return 'success';
   }
 
   dismissProcessingToast(): void {

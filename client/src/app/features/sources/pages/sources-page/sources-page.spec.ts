@@ -490,6 +490,27 @@ describe('SourcesPage', () => {
       (item: Element) => item.textContent.trim(),
     );
     expect(versionAndScore.slice(-2)).toEqual(['Version 4', 'Quiz score 0%']);
+    const scoreTones = [
+      { percentage: 0, tone: 'danger' },
+      { percentage: 49, tone: 'danger' },
+      { percentage: 50, tone: 'orange' },
+      { percentage: 74, tone: 'orange' },
+      { percentage: 75, tone: 'blue' },
+      { percentage: 90, tone: 'blue' },
+      { percentage: 91, tone: 'success' },
+      { percentage: 100, tone: 'success' },
+    ];
+    const loadedVideo = component.sourceVideos[0]!;
+    for (const { percentage, tone } of scoreTones) {
+      apiMock.listSourceVideos.mockReturnValue(
+        of({ videos: [{ ...loadedVideo, latestQuizPercentage: percentage }] }),
+      );
+      component.selectSource(source);
+      fixture.detectChanges();
+      const score = fixture.nativeElement.querySelector('.source-video-metadata strong');
+      expect(score.textContent.trim()).toBe(`Quiz score ${percentage}%`);
+      expect(score.closest('.lens-badge').classList.contains(`lens-badge-${tone}`)).toBe(true);
+    }
     expect(fixture.nativeElement.textContent).not.toContain('My Notes');
     expect(fixture.nativeElement.textContent).not.toContain('Version History');
     component.toggleTranscript('VIDEO-1');

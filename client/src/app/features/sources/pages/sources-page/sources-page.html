@@ -433,8 +433,13 @@
                   </span>
                   @if (video.currentVersionId) {
                     <span class="metadata-item">Version {{ video.currentVersionId }}</span>
-                    @if (video.latestQuizPercentage != null) {
-                      <span class="metadata-item">Quiz score {{ video.latestQuizPercentage }}%</span>
+                    @let quizPercentage = video.latestQuizPercentage;
+                    @if (quizPercentage != null) {
+                      <span class="metadata-item whitespace-nowrap">
+                        <app-lens-badge [tone]="getQuizScoreTone(quizPercentage)" [pill]="true">
+                          <strong class="font-bold">Quiz score {{ quizPercentage }}%</strong>
+                        </app-lens-badge>
+                      </span>
                     }
                   }
                   @if (video.status === 'needs-review' && !video.sourceStatements.length) {

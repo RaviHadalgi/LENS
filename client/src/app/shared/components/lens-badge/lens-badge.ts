@@ -3,8 +3,10 @@ import { Component, Input } from '@angular/core';
 export type LensBadgeTone =
   | 'neutral'
   | 'info'
+  | 'blue'
   | 'success'
   | 'warning'
+  | 'orange'
   | 'danger';
 
 @Component({

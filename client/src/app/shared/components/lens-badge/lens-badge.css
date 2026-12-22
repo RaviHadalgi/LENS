@@ -27,6 +27,11 @@
   color: #4d4bc7;
 }
 
+.lens-badge-blue {
+  background: #edf4ff;
+  color: #2856a3;
+}
+
 .lens-badge-success {
   background: #edf8f1;
   color: #28754a;
@@ -35,6 +40,11 @@
 .lens-badge-warning {
   background: #fff7e8;
   color: #946200;
+}
+
+.lens-badge-orange {
+  background: #fff3e6;
+  color: #9a4c0d;
 }
 
 .lens-badge-danger {
