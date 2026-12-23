@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setTimeout } from "node:timers/promises";
 import type { ComparePassage } from "../models/compare.model";
-import { LocalAskSynthesis } from "./local-ask-synthesis";
+import { LocalAskSynthesis, savedSynthesis } from "./local-ask-synthesis";
 
 const passage: ComparePassage = {
   id: "indexed-ref:1",
@@ -96,6 +96,24 @@ test("reports no response when any Ollama readiness check times out", async () =
     assert.equal(status.modelStatus, "unchecked", timeoutPath);
     assert.equal(fixture.calls.at(-1)?.path, timeoutPath);
   }));
+});
+
+test("records a generation timeout and keeps cancelled or older unavailable answers distinct", async (context) => {
+  const deadline = AbortSignal.timeout.bind(AbortSignal);
+  context.mock.method(AbortSignal, "timeout", (milliseconds: number) => deadline(milliseconds > 10_000 ? 20 : milliseconds));
+  const fixture = ollamaFixture(validOutput, { timeoutPath: "/api/chat" });
+  const timeoutAnswer = await new LocalAskSynthesis("qwen3:4b", fixture.fetchLocal)
+    .answer("Battery care", [passage], new AbortController().signal);
+  assert.equal(fixture.calls.at(-1)?.path, "/api/chat");
+  assert.deepEqual(savedSynthesis.parse(timeoutAnswer), { status: "unavailable", reason: "timeout" });
+
+  const controller = new AbortController();
+  const cancelled = new LocalAskSynthesis("qwen3:4b", (input, init) => {
+    if (new URL(String(input)).pathname === "/api/chat") controller.abort();
+    return fixture.fetchLocal(input, init);
+  });
+  assert.deepEqual(await cancelled.answer("Battery care", [passage], controller.signal), { status: "unavailable" });
+  assert.deepEqual(savedSynthesis.parse({ status: "unavailable" }), { status: "unavailable" });
 });
 
 test("uses the chosen model for generation and honors explicit excerpts-only mode", async () => {

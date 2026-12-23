@@ -230,6 +230,31 @@ describe('Ask source suggestions', () => {
     expect(root.textContent).toContain('Store batteries at a moderate temperature.');
   });
 
+  it('highlights a model timeout on the saved answer and still renders its source excerpts', () => {
+    api.listAskSuggestions.mockReturnValue(of({ suggestions: [] }));
+    fixture.detectChanges();
+    active.next({
+      id: 'saved', title: 'Battery', createdAt: '', updatedAt: '', turnCount: 1,
+      turns: [{
+        id: 1, question: 'What temperature is recommended?', mode: 'all', createdAt: '',
+        answer: {
+          kind: 'local-knowledge-v1', categories: [], outcome: 'matches', indexing: false,
+          synthesis: { status: 'unavailable', reason: 'timeout' },
+          comparison: { question: '', sources: [], highlights: [{
+            id: 'passage:1', title: 'Battery storage', text: 'Store batteries at a moderate temperature.',
+            url: 'https://www.youtube.com/watch?v=abc', versionId: 2, startSeconds: 12, endSeconds: 20, sourceKeys: [],
+          }] },
+        },
+      }],
+    });
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.conversation-turn .lens-badge-warning')?.textContent).toContain('Local model timed out');
+    expect(root.textContent).toContain('Source excerpts');
+    expect(root.textContent).toContain('Store batteries at a moderate temperature.');
+  });
+
   it('displays a local synthesis separately from source excerpts and links its evidence', () => {
     api.listAskSuggestions.mockReturnValue(of({ suggestions: [] }));
     fixture.detectChanges();

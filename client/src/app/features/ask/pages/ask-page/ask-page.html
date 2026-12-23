@@ -91,7 +91,11 @@
                 <p class="conversation-error">The matching excerpts do not directly answer this question. Review the related material below.</p>
               }
               @case ('unavailable') {
-                <p class="conversation-saving">Local AI synthesis was unavailable. Here are the source excerpts.</p>
+                @if (synthesis.reason === 'timeout') {
+                  <p class="conversation-saving"><app-lens-badge tone="warning">Local model timed out</app-lens-badge></p>
+                } @else {
+                  <p class="conversation-saving">Local AI synthesis was unavailable. Here are the source excerpts.</p>
+                }
               }
             }
           }

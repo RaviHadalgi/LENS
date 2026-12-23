@@ -55,7 +55,7 @@ export const savedSynthesis = z.discriminatedUnion("status", [
     missing: z.string().max(240),
   }),
   z.object({ status: z.literal("insufficient") }),
-  z.object({ status: z.literal("unavailable") }),
+  z.object({ status: z.literal("unavailable"), reason: z.literal("timeout").optional() }),
 ]);
 
 export type LocalSynthesis = z.infer<typeof savedSynthesis>;
@@ -129,13 +129,17 @@ export class LocalAskSynthesis {
       return { status: "unavailable" };
     }
     this.running = true;
+    let generationDeadline: AbortSignal | undefined;
     try {
-      const preflight = AbortSignal.any([signal, AbortSignal.timeout(preflightDeadlineMs)]);
+      const preflightDeadline = AbortSignal.timeout(preflightDeadlineMs);
+      const preflight = AbortSignal.any([signal, preflightDeadline]);
       if (await this.connection(preflight) !== "connected" || await this.inspectModel(model, preflight) !== "ready") {
+        if (preflightDeadline.aborted && !signal.aborted) return { status: "unavailable", reason: "timeout" };
         return { status: "unavailable" };
       }
       const evidence = passages.slice(0, maxPassages);
-      const output = await this.request("/api/chat", AbortSignal.any([signal, AbortSignal.timeout(modelDeadlineMs)]), {
+      generationDeadline = AbortSignal.timeout(modelDeadlineMs);
+      const output = await this.request("/api/chat", AbortSignal.any([signal, generationDeadline]), {
         model,
         stream: false,
         think: false,
@@ -176,6 +180,7 @@ export class LocalAskSynthesis {
           : "",
       };
     } catch {
+      if (generationDeadline?.aborted && !signal.aborted) return { status: "unavailable", reason: "timeout" };
       return { status: "unavailable" };
     } finally {
       this.running = false;

@@ -61,7 +61,7 @@ export interface LocalKnowledgeAnswer extends CategoryConversationAnswer {
     model: string;
     blocks: Array<{ text: string; passageIds: string[] }>;
     missing: string;
-  } | { status: 'insufficient' | 'unavailable' };
+  } | { status: 'insufficient' } | { status: 'unavailable'; reason?: 'timeout' };
 }
 
 export type SaveConversationTurn = {
