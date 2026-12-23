@@ -64,7 +64,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 
 | Requirement from the shared documents | Status | Current client behavior | Remaining work |
 | --- | --- | --- | --- |
-| Check the connection and choose a local Ask model | **Implemented** | Ask labels and color-codes Ollama connection and selected-model readiness, including separate Offline and Not responding states. The Local model panel refreshes the list of installed models and saves a validated selection or Source excerpts only. | Model installation and cloud settings are managed in Ollama. |
+| Check the connection and choose a local Ask model | **Implemented** | Ask labels and color-codes Ollama connection and selected-model readiness, including separate Offline and Not responding states. Ask refreshes the badge automatically while the page is visible. The Local model panel refreshes the list of installed models and saves a validated selection or Source excerpts only. | Model installation and cloud settings are managed in Ollama. |
 | Natural-language Ask interface | **Partial** | Ask can show local AI synthesis with citation links separately from approved excerpts. When synthesis is unavailable, Ask shows source excerpts and explains missing or partial evidence. | Add semantic retrieval, streaming, and contextual follow-ups. |
 | Suggest questions based on saved sources | **Implemented** | A blank Ask session displays up to four questions derived from saved source names and recent video titles. Cards identify their source, and selecting one fills the editable question box without submitting. | Use transcript topics to improve relevance when saved titles are vague. |
 | Persist, resume, and delete Ask conversations | **Implemented** | The first question creates a session titled from that question. Follow-ups remain in the same context, update its position in Recent, and survive reload/restart. Selecting Recent restores every ordered turn. New chat immediately clears the page and invalidates older in-flight work so the next question creates a separate session. Each Recent row has a confirmed Delete action; deleting the open session returns Ask to a clean new chat. | Add conversation rename, search, pagination, and retention controls when required. |
@@ -194,7 +194,7 @@ The root and unknown routes redirect to `/ask`. Workspace routes require a valid
 - Hover over the `+N` chip to preview the other categories directly beneath it, or activate it to keep the list open. The popup can align to either edge of the chip to fit the viewport. Press Escape or click outside to dismiss it.
 - In Ask, open **Source categories** and select one or more groups. A source shared by two selected groups is searched once. The latest turn's available categories are selected again when you reopen a chat.
 - All-sources and category scopes on the same local retrieval path. New answers display source excerpts, versions, and source links. Partial matches show related excerpts with an explanation.
-- Open **Local model** in the Ask composer to check Ollama, choose an installed model, or select **Source excerpts only**. The server remembers the choice across reloads and chats. The status badge uses red for Offline, amber for Not responding or Unavailable, green for Ready or Connected, and gray while checking.
+- Open **Local model** in the Ask composer to check Ollama, choose an installed model, or select **Source excerpts only**. The server remembers the choice across reloads and chats. The status badge uses red for Offline, amber for Not responding or Unavailable, green for Ready or Connected, and gray during the initial or manual check. While Ask is visible and idle, the badge refreshes every 30 seconds and when the browser tab becomes visible again. Background refresh keeps showing the previous status until the new result arrives.
 - When a local model is configured, Ask shows its synthesis and verified citation links separately from the source excerpts. **Stop** cancels a pending request and keeps the current draft.
 - Older illustrative answer cards remain visible as saved previews.
 - Persistent multi-turn history. Each new question is searched independently within its current scope.
@@ -208,7 +208,7 @@ The local server stores Ask turns and their ordering. New turns restore previous
 
 - Suggested questions use local source names and a sample of recent video titles. Titles that lack useful context can yield broader source-based prompts.
 - Ask, Sources, Review, Compare, Quiz, Life, and Tracker are routable. Knowledge and Settings remain navigation placeholders.
-- Ask checks connection and text capability on entry and when the model panel is opened or refreshed. Actual generation also depends on the model and available hardware. Install or remove models through Ollama on the computer running LENS.
+- Automatic checks wait while Ask is hidden, an answer is pending, or the model panel is open. The panel checks when opened and offers **Check connection**. Actual generation also depends on the model and available hardware. Install or remove models through Ollama on the computer running LENS.
 - Compare uses its original excerpt ranking and keeps the answer for the current visit. Ask uses full-text retrieval and hides saved synthesis if any of its original evidence is no longer eligible. Local synthesis is optional and appears after validation. Semantic paraphrase matching and streaming remain future work.
 - Tracker counts sign-ins from this update onward. Reloads and additional tabs keep the current session. The legacy browser-visit total is shown separately when available. Content totals cover retained data and the daily series uses UTC.
 - Anyone who can open the login screen can reveal the saved hint. The hint serves as a reminder. Browser password recovery remains future work. An eight-hour session limit applies, and a server restart clears existing sessions.
@@ -249,7 +249,7 @@ The local server stores Ask turns and their ordering. New turns restore previous
 
 At this reconciliation point:
 
-- All **92 client tests** pass, including model selections, status labels and tones, timeouts, source-only answers, and cancellation. An isolated browser verified red Offline, amber Not responding, and green Ready with a local test instance.
+- All **93 client tests** pass, including background model-status refresh, tab visibility, and stopping refresh when leaving Ask. An isolated browser verified recovery from Offline to Ready without opening the model panel. Previous browser verification checked the red, amber, and green badges.
 - An isolated browser using an Ollama-compatible fixture verified a connection refresh, model selection, retention after reload, and synthesis with the saved model.
 - An isolated browser verified the synthesis panel, timestamped citation, replay after reload, and excerpt fallback with an Ollama-compatible test fixture.
 - An isolated browser verified cited results, category filtering, insufficient evidence, and the live Recent list with saved chat reopen and New chat.
@@ -259,7 +259,7 @@ At this reconciliation point:
 - An isolated browser verified both actions under the far-right avatar, returning to Tracker from Change password, and reaching login after Sign out.
 - The isolated server backup and restore check confirmed that LENS data can be recovered for a new installation. Backup and recovery use the server environment and command line.
 - The Angular production build passes with `NG_BUILD_CACHE_STORE=sqlite`. The Sources stylesheet produces a 230-byte budget warning.
-- The initial production bundle is approximately **413.15 kB raw** and **106.05 kB estimated transfer**. Sources loads in a separate **101.15 kB** raw route bundle.
+- The initial production bundle is approximately **414.41 kB raw** and **106.51 kB estimated transfer**. Sources loads in a separate **101.15 kB** raw route bundle.
 - In an isolated browser, Compare submitted two selected sources and showed timestamped excerpts. Selecting all included a third source with a clear no-match message. The local Compare route preserved the sign-in gate.
 - Browser verification covers initial sign-in, changing the starter password, the question and hint, sign-out, and reopening saved data with the new password.
 - An isolated browser preview verified the empty state, all eight prompts, saving and reloading two check-ins, changes between check-ins, earlier history, navigation back to the wheel, and a selected source's versioned and timestamped excerpt.
@@ -285,6 +285,7 @@ At this reconciliation point:
 
 | Date | Change recorded | Requirement/limitation impact | Verification |
 | --- | --- | --- | --- |
+| 23 December 2026 | Added automatic model-status refresh while Ask is visible and idle. | Refresh pauses while the picker is open, the tab is hidden, or an answer is pending. | All 93 client tests, the production build, and isolated browser recovery verification passed. |
 | 23 December 2026 | Color-coded and labeled the Ask model badge for offline, timeout, ready, and other connection states. | The badge reflects the last connection check. | All 92 client tests, the production build, and isolated browser verification passed. |
 | 23 December 2026 | Added the Local model picker and connection check to Ask. | A compatible Ollama installation on the LENS server host supplies the models. | All 91 client tests, the production build, and isolated browser verification passed. |
 | 23 December 2026 | Displayed optional local synthesis with citation links, source excerpts, fallback messages, and a Stop control. | Synthesis needs a configured local model and displays only after validation. | All 90 client tests, the production build, and isolated browser checks passed. |

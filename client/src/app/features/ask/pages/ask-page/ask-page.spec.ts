@@ -97,6 +97,55 @@ describe('Ask source suggestions', () => {
     expect(root.querySelector('[role="dialog"]')?.textContent).toContain('LENS took too long to check the connection');
   });
 
+  it('keeps the badge current while Ask is visible without interrupting the model picker', () => {
+    const ready: AskModelStatus = {
+      connection: 'connected', modelStatus: 'ready', selectedModel: 'qwen3:4b', models: ['qwen3:4b'],
+    };
+    const refresh = new Subject<AskModelStatus>();
+    api.listAskSuggestions.mockReturnValue(of({ suggestions: [] }));
+    api.getAskModel.mockReturnValue(of(ready)).mockReturnValueOnce(of(ready)).mockReturnValueOnce(refresh);
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+
+    try {
+      fixture.detectChanges();
+      const trigger = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.model-trigger')!;
+      vi.advanceTimersByTime(30_000);
+      fixture.detectChanges();
+      expect(api.getAskModel).toHaveBeenCalledTimes(2);
+      expect(trigger.textContent).toContain('Ready');
+
+      refresh.next(offline);
+      refresh.complete();
+      fixture.detectChanges();
+      expect(trigger.querySelector('.lens-badge-danger')?.textContent).toContain('Offline');
+
+      visibility.mockReturnValue('hidden');
+      vi.advanceTimersByTime(30_000);
+      expect(api.getAskModel).toHaveBeenCalledTimes(2);
+
+      visibility.mockReturnValue('visible');
+      document.dispatchEvent(new Event('visibilitychange'));
+      fixture.detectChanges();
+      expect(api.getAskModel).toHaveBeenCalledTimes(3);
+      expect(trigger.querySelector('.lens-badge-success')?.textContent).toContain('Ready');
+
+      trigger.click();
+      fixture.detectChanges();
+      expect(api.getAskModel).toHaveBeenCalledTimes(4);
+      vi.advanceTimersByTime(30_000);
+      expect(api.getAskModel).toHaveBeenCalledTimes(4);
+
+      fixture.destroy();
+      document.dispatchEvent(new Event('visibilitychange'));
+      vi.advanceTimersByTime(30_000);
+      expect(api.getAskModel).toHaveBeenCalledTimes(4);
+    } finally {
+      visibility.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it('uses current source suggestions on Ask and refreshes them for a new chat', async () => {
     const carQuestion = 'How do I maintain my car battery?';
     const relationshipQuestion = 'What do my sources say about dating and relationships?';

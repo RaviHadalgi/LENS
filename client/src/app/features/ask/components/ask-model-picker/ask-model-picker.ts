@@ -1,12 +1,14 @@
-import { Component, computed, DestroyRef, inject, input, OnInit, signal } from '@angular/core';
+import { Component, computed, DestroyRef, DOCUMENT, inject, input, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { finalize, timeout, TimeoutError } from 'rxjs';
+import { finalize, fromEvent, merge, timeout, TimeoutError, timer } from 'rxjs';
 import { LensApiService, type AskModelStatus } from '../../../../core/services/lens-api.service';
 import { LensBadge, type LensBadgeTone } from '../../../../shared/components/lens-badge/lens-badge';
 import { LensButton } from '../../../../shared/components/lens-button/lens-button';
 import { LensFormField } from '../../../../shared/components/lens-form-field/lens-form-field';
 import { LensModal } from '../../../../shared/components/lens-modal/lens-modal';
+
+const refreshIntervalMs = 30_000;
 
 @Component({
   selector: 'app-ask-model-picker',
@@ -29,6 +31,8 @@ import { LensModal } from '../../../../shared/components/lens-modal/lens-modal';
 export class AskModelPicker implements OnInit {
   private readonly api = inject(LensApiService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly document = inject(DOCUMENT);
+  private readonly checked = signal(false);
 
   readonly disabled = input(false);
   protected readonly opened = signal(false);
@@ -42,7 +46,7 @@ export class AskModelPicker implements OnInit {
 
   protected readonly indicator = computed<{ label: string; tone: LensBadgeTone }>(() => {
     const status = this.state();
-    if (this.checking()) return { label: 'Checking', tone: 'neutral' };
+    if (this.checking() && (!this.checked() || this.opened())) return { label: 'Checking', tone: 'neutral' };
     if (this.checkTimedOut() || status?.connection === 'not-responding') {
       return { label: 'Not responding', tone: 'warning' };
     }
@@ -79,6 +83,11 @@ export class AskModelPicker implements OnInit {
 
   ngOnInit(): void {
     this.check();
+    merge(timer(refreshIntervalMs, refreshIntervalMs), fromEvent(this.document, 'visibilitychange')).pipe(
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe(() => {
+      if (this.document.visibilityState === 'visible' && !this.opened() && !this.disabled()) this.check();
+    });
   }
 
   protected open(): void {
@@ -93,12 +102,17 @@ export class AskModelPicker implements OnInit {
   protected check(): void {
     if (this.busy()) return;
     this.checking.set(true);
-    this.checkTimedOut.set(false);
     this.error.set('');
     this.api.getAskModel().pipe(
-      timeout(7_000), takeUntilDestroyed(this.destroyRef), finalize(() => this.checking.set(false)),
+      timeout(7_000), takeUntilDestroyed(this.destroyRef), finalize(() => {
+        this.checked.set(true);
+        this.checking.set(false);
+      }),
     ).subscribe({
-      next: (status) => this.update(status),
+      next: (status) => {
+        this.checkTimedOut.set(false);
+        this.update(status);
+      },
       error: (error: unknown) => {
         this.state.set(null);
         this.checkTimedOut.set(error instanceof TimeoutError);
