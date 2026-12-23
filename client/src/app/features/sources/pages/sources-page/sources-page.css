@@ -322,10 +322,6 @@
   margin: 12px 0;
 }
 
-.source-category-chips {
-  position: relative;
-}
-
 .sources-pagination select,
 .week-picker {
   max-width: 100%;
