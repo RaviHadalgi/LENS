@@ -434,3 +434,41 @@ test("reports an unavailable transcript when a video exposes no caption tracks",
   assert.equal(result.status, "unavailable");
   assert.match(result.message, /no public transcript/i);
 });
+
+for (const playerStatus of [200, 429]) {
+  test(`manual review fetches captions with Transcript Plus and falls back on player HTTP ${playerStatus}`, async () => {
+    const requests: string[] = [];
+    const captionUrl = "https://www.youtube.com/api/timedtext?v=jNQXAC9IVRw";
+    const captionTracks = [{ baseUrl: captionUrl, languageCode: "en" }];
+    const provider = new YouTubeSourceProvider({
+      apiKey: "",
+      fetchImplementation: async (input, init) => {
+        const url = new URL(String(input));
+        assert.equal(init?.redirect, "error");
+        requests.push(url.pathname);
+        switch (url.pathname) {
+          case "/watch":
+            return response(200, JSON.stringify({ INNERTUBE_API_KEY: "fixture", captionTracks }));
+          case "/youtubei/v1/player":
+            assert.equal(init?.method, "POST");
+            return response(playerStatus, { captions: { playerCaptionsTracklistRenderer: { captionTracks } } });
+          case "/api/timedtext":
+            return url.searchParams.has("fmt")
+              ? response(200, { events: [{ tStartMs: 3500, dDurationMs: 2000, segs: [{ utf8: "Caption text." }] }] })
+              : response(200, '<transcript><text start="3.5" dur="2">Caption text.</text></transcript>');
+          default:
+            assert.fail(`Unexpected request ${url.pathname}`);
+        }
+      },
+    });
+
+    const result = await provider.getTranscript("jNQXAC9IVRw", "manual-review");
+    assert.equal(result.status, "available");
+    assert.equal(result.language, "en");
+    assert.equal(result.provider, playerStatus === 200 ? "youtube-transcript-plus" : "youtube-public-captions");
+    assert.deepEqual(result.segments, [{ text: "Caption text.", startSeconds: 3.5, endSeconds: 5.5 }]);
+    assert.deepEqual(requests, playerStatus === 200
+      ? ["/watch", "/youtubei/v1/player", "/api/timedtext"]
+      : ["/watch", "/youtubei/v1/player", "/watch", "/api/timedtext"]);
+  });
+}

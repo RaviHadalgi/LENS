@@ -52,7 +52,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 
 | Requirement from the shared documents | Status | Current client behavior | Remaining work |
 | --- | --- | --- | --- |
-| Obtain and process transcripts where permitted | **Partial** | Source sync and Move to review try public YouTube captions. If the manual action retrieves a transcript, the video immediately shows its timestamped draft and remains in `needs-review`. The user can add text manually when retrieval fails. | Add explicit refresh for videos already in review, configurable provider controls, and providers beyond public YouTube captions. |
+| Obtain and process transcripts where permitted | **Partial** | Move to review opens the editor with the fetched timestamped draft or a paste field when captions are unavailable. The video stays in `needs-review` until approval. | Add explicit refresh for videos already in review and configurable provider controls. |
 | Summarize a video’s transcript | **Implemented** | Expanding Knowledge shows up to three key excerpts from the current transcript above the full text. Time links are shown for timed excerpts. The summary follows the current caption draft or saved transcript and updates after edits. | Improve selection for repetitive captions and support optional paraphrased summaries if needed. |
 | Segment long-form content | **Partial** | Manually pasted or edited transcript text is submitted as one verbatim statement. Line breaks, blank lines, indentation, and spaces are kept in the viewer and editor. An unchanged timed transcript keeps its existing segments. | Add optional topic segmentation and explicit merge/split controls. |
 | Retain source timestamps | **Partial** | Automatic YouTube caption drafts retain start/end timestamps, render readable ranges, and link to the original source moment. Approving an unchanged draft preserves those timestamps; manually pasted or edited text currently sends `null` timestamps. | Add timestamp editing/import so manually changed statements can retain or receive source moments. |
@@ -140,7 +140,7 @@ The root and unknown routes redirect to `/ask`. Workspace routes require a valid
 7. Choose Older week or Newer week for adjacent pages. Beyond the oldest loaded week, LENS requests older uploads and stops at the end of the keyed uploads playlist or after up to three attempts.
 8. Choose Fetch latest to discover missing recent YouTube videos, refresh the inventory, return to the newest week, and receive an added/already-current message without duplicates.
 9. Use Edit profile to update the display name and saved profile notes. During source sync, LENS tries public YouTube captions and keeps any resulting draft in `needs-review`.
-10. Choose Move to review on a discovered video to check for captions and open any resulting draft. Choose Review transcript to edit or approve it. If no captions can be loaded, use Add transcript to paste text manually.
+10. Choose Move to review on a discovered video to check for captions and open the editor. Review or edit the prefilled draft when captions are available. Paste the transcript directly into the same editor when YouTube captions cannot be loaded.
 11. Approving unchanged automatic text preserves its language and timestamps. Pasted or edited text saves as a single statement with the original plain-text formatting. A temporary toast confirms processing. The card shows the latest completed quiz percentage beside the current transcript version when a score is available for that source.
 12. Expand Knowledge to see a summary of the current transcript above the full text. The transcript viewer shows caption review status, version where applicable, and links to the original source moments. Edit or approve the transcript through the existing transcript actions.
 13. Choose Delete transcript from the overflow menu, review the permanent-deletion warning, and either cancel or remove all transcript versions and processing history while retaining the source and video. The summary disappears with the transcript.
@@ -214,7 +214,7 @@ The local server stores Ask turns and their ordering. Category-scoped answers di
 - History loads in batches. A user continues through Older week. The modal does not list a channel's videos or playlists for bulk selection.
 - The week picker covers saved inventory. Use Older week to load history that is still on YouTube.
 - Skipping is manual per video. Show skipped applies to the current source view, and the same video shares its status across linked sources.
-- Automatic retrieval is limited to caption tracks exposed on the public YouTube video page. Videos without public captions require manual text, and edited/manual text does not yet capture timestamps.
+- Automatic retrieval depends on public YouTube captions. Videos without retrievable captions require manual text, and pasted or edited text currently saves as an untimed statement.
 - The transcript editor preserves plain text and accepts up to 200,000 characters. Previously split transcripts can be replaced by pasting the original text.
 - Current saved statements and basic context can be browsed, replaced as a complete transcript, or deleted. Individual statement/timestamp editing, rich provenance, attempt history, prior-version browsing, and version comparisons are not yet available. My Notes and Version History remain hidden.
 - Transcript summaries select excerpts from the available text in the browser. Very short transcripts can produce a single excerpt. The summary depends on caption quality and is available after a transcript has loaded.
@@ -246,12 +246,12 @@ The local server stores Ask turns and their ordering. Category-scoped answers di
 
 At this reconciliation point:
 
-- All **84 client tests** pass, including sending selected category IDs for a question.
+- All **85 client tests** pass, including opening the transcript editor with a draft and with the manual paste fallback.
 - An isolated browser verified overlapping source assignments, source filtering, a saved category-scoped answer with two distinct sources, a follow-up after reload, and selecting a category in Compare.
 - An isolated browser verified both actions under the far-right avatar, returning to Tracker from Change password, and reaching login after Sign out.
 - The isolated server backup and restore check confirmed that LENS data can be recovered for a new installation. Backup and recovery use the server environment and command line.
 - The Angular production build passes with `NG_BUILD_CACHE_STORE=sqlite`. The Sources stylesheet produces a 180-byte budget warning.
-- The initial production bundle is approximately **403.62 kB raw** and **104.19 kB estimated transfer**. Sources loads in a separate **96.11 kB** raw route bundle.
+- The initial production bundle is approximately **403.62 kB raw** and **104.08 kB estimated transfer**. Sources loads in a separate **96.53 kB** raw route bundle.
 - In an isolated browser, Compare submitted two selected sources and showed timestamped excerpts. Selecting all included a third source with a clear no-match message. The local Compare route preserved the sign-in gate.
 - Browser verification covers initial sign-in, changing the starter password, the question and hint, sign-out, and reopening saved data with the new password.
 - An isolated browser preview verified the empty state, all eight prompts, saving and reloading two check-ins, changes between check-ins, earlier history, navigation back to the wheel, and a selected source's versioned and timestamped excerpt.
@@ -277,6 +277,7 @@ At this reconciliation point:
 
 | Date | Change recorded | Requirement/limitation impact | Verification |
 | --- | --- | --- | --- |
+| 23 December 2026 | Made Move to review open the transcript editor with the fetched draft or an empty paste field when retrieval fails. | Approval is still required. Edited or pasted text saves as a single untimed source statement. | All 85 client tests and the production build passed. |
 | 23 December 2026 | Shared the Life dimension list across Sources, Ask, and Compare and clarified the deletion confirmations in Life and Sources. | Assign sources to a dimension before using it to scope a question. Ungrouped Ask still uses mock answers. | All 84 client tests and the production build passed. The shared workflow passed an isolated API check. |
 | 23 December 2026 | Added source category management, overlapping assignments, filtering, category-scoped Ask, and category selection in Compare. | Category-scoped answers use keyword-ranked evidence. Ungrouped Ask still uses mock answers. | All 84 client tests, the production build, and an isolated browser check passed. |
 | 24 November 2026 | Reconciled all five shared LENS documents with the current Angular client; documented the application shell, mock Ask experience, Sources integration, inventory states, transcript submission, retry, and content-version feedback. Added the mandatory documentation-maintenance rule. | Requirements are now classified as Implemented, Partial, or Not implemented. Ask retrieval, remaining product routes, automatic transcripts, persisted creator edits, review, user knowledge, Life, settings, and ownership controls remain future work. | All 28 client tests and the Angular production build passed. Documentation consistency check passed. |

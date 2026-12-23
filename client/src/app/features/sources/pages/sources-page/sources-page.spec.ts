@@ -810,7 +810,7 @@ describe('SourcesPage', () => {
     expect(apiMock.syncSource).toHaveBeenCalledTimes(3);
   });
 
-  it('moves a discovered video to review and opens its retrieved draft', () => {
+  it.each([true, false])('opens the transcript editor on Move to review (captions available: %s)', (captionsAvailable) => {
     const source = {
       name: 'test',
       perspective: 'YouTube source',
@@ -845,17 +845,17 @@ describe('SourcesPage', () => {
         video: {
           ...video,
           status: 'needs-review',
-          transcriptFetchStatus: 'available',
-          transcriptLanguage: 'en',
-          claimCount: 1,
-          sourceStatements: [
+          transcriptFetchStatus: captionsAvailable ? 'available' : 'failed',
+          transcriptLanguage: captionsAvailable ? 'en' : null,
+          claimCount: captionsAvailable ? 1 : 0,
+          sourceStatements: captionsAvailable ? [
             {
               text: 'Retrieved caption.',
               context: 'YouTube caption',
               startSeconds: 3,
               endSeconds: 8,
             },
-          ],
+          ] : [],
         },
       }),
     );
@@ -869,11 +869,12 @@ describe('SourcesPage', () => {
     );
     expect(video.status).toBe('needs-review');
     expect(video.currentVersionId).toBeNull();
-    expect(component.isTranscriptExpanded(video.videoId)).toBe(true);
-    expect(fixture.nativeElement.textContent).toContain('Retrieved caption.');
-    const summary = fixture.nativeElement.querySelector('.transcript-summary');
-    expect(summary.querySelector('li').textContent).toContain('Retrieved caption.');
-    expect(summary.querySelector('a').href).toContain('&t=3s');
+    expect(component.isTranscriptExpanded(video.videoId)).toBe(captionsAvailable);
+    expect(component.processingVideoId).toBe(video.videoId);
+    expect(component.processingTranscript).toBe(captionsAvailable ? 'Retrieved caption.' : '');
+    expect(fixture.nativeElement.querySelector('.transcript-panel').textContent).toContain(
+      captionsAvailable ? 'Approve transcript' : 'Paste the transcript to continue.',
+    );
     expect(apiMock.processSourceVideo).not.toHaveBeenCalled();
     expect(apiMock.listSourceVideos).not.toHaveBeenCalled();
   });

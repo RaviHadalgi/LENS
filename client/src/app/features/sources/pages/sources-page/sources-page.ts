@@ -251,10 +251,10 @@ export class SourcesPage implements OnInit, OnDestroy {
           }
         } else if (
           this.selectedSource?.sourceKey === source.sourceKey &&
-          current.status === 'needs-review' &&
-          current.sourceStatements.length
+          current.status === 'needs-review'
         ) {
-          this.expandedTranscriptVideoIds.add(current.videoId);
+          if (current.sourceStatements.length) this.expandedTranscriptVideoIds.add(current.videoId);
+          if (this.processingVideoId === null) this.openVideoProcessing(current);
         }
         this.updatingVideoIds.delete(video.videoId);
         this.changeDetector.detectChanges();

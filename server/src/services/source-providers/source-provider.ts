@@ -59,7 +59,7 @@ export interface YouTubeTranscriptSegment {
 export type YouTubeTranscriptResult =
   | {
       status: "available";
-      provider: "youtube-public-captions";
+      provider: "youtube-public-captions" | "youtube-transcript-plus";
       language: string;
       segments: YouTubeTranscriptSegment[];
       message: null;
@@ -97,5 +97,5 @@ export interface SourceProvider {
     options: YouTubeSyncOptions,
   ): Promise<YouTubeSyncResult>;
 
-  getTranscript?(videoId: string): Promise<YouTubeTranscriptResult>;
+  getTranscript?(videoId: string, trigger?: "sync" | "manual-review"): Promise<YouTubeTranscriptResult>;
 }

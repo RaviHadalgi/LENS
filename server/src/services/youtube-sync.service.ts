@@ -649,6 +649,7 @@ export class YouTubeSyncService {
       transcript = await this.providerRegistry.getTranscript(
         "youtube",
         videoId,
+        trigger,
       );
     } catch {
       transcript = null;

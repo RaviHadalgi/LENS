@@ -17,6 +17,7 @@
   "type": "commonjs",
   "dependencies": {
     "express": "^5.2.1",
+    "youtube-transcript-plus": "2.0.5",
     "zod": "^4.4.3"
   },
   "devDependencies": {

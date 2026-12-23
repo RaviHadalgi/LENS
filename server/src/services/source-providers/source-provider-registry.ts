@@ -82,6 +82,7 @@ export class SourceProviderRegistry {
   getTranscript(
     platform: DetectedSource["platform"],
     videoId: string,
+    trigger: "sync" | "manual-review",
   ): Promise<YouTubeTranscriptResult> {
     const provider = this.providers.find(
       (candidate) => candidate.platform === platform,
@@ -97,6 +98,6 @@ export class SourceProviderRegistry {
       });
     }
 
-    return provider.getTranscript(videoId);
+    return provider.getTranscript(videoId, trigger);
   }
 }

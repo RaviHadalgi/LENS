@@ -1,3 +1,4 @@
+import { fetchTranscript, type FetchParams } from "youtube-transcript-plus";
 import type {
   SourceMetadata,
   YouTubeRecentVideo,
@@ -14,6 +15,7 @@ import type {
   YouTubeTranscriptSegment,
 } from "./source-provider";
 import { YouTubeDataApi } from "./youtube-data-api";
+import { transcriptInputSchema } from "../video-processing.service";
 
 type FetchImplementation = typeof fetch;
 
@@ -367,7 +369,48 @@ export class YouTubeSourceProvider implements SourceProvider {
     }
   }
 
-  async getTranscript(videoId: string): Promise<YouTubeTranscriptResult> {
+  async getTranscript(videoId: string, trigger: "sync" | "manual-review" = "sync"): Promise<YouTubeTranscriptResult> {
+    if (trigger === "manual-review" && /^[A-Za-z0-9_-]{11}$/.test(videoId)) {
+      const draft = await this.fetchReviewCaptions(videoId);
+      if (draft) return draft;
+    }
+    return this.getPublicTranscript(videoId);
+  }
+
+  private async fetchReviewCaptions(videoId: string): Promise<YouTubeTranscriptResult | null> {
+    const fetchYouTube = ({ url, method, body, headers, signal, userAgent }: FetchParams, path: string) => {
+      const target = new URL(url);
+      if (target.protocol !== "https:" || !YOUTUBE_CAPTION_HOSTS.has(target.hostname) ||
+          target.port || target.username || target.password || target.pathname !== path) {
+        throw new Error("Unexpected YouTube caption endpoint");
+      }
+      return this.fetchImplementation(target, {
+        method, body, signal, redirect: "error",
+        headers: { ...(userAgent ? { "User-Agent": userAgent } : {}), ...headers },
+      });
+    };
+    try {
+      const captions = await fetchTranscript(videoId, {
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        videoFetch: (params) => fetchYouTube(params, "/watch"),
+        playerFetch: (params) => fetchYouTube(params, "/youtubei/v1/player"),
+        transcriptFetch: (params) => fetchYouTube(params, "/api/timedtext"),
+      });
+      const segments = captions.filter(({ text }) => text.trim()).map(({ text, offset, duration }) => ({
+        text, startSeconds: offset, endSeconds: offset + duration,
+      }));
+      const draft = transcriptInputSchema.safeParse({ language: captions[0]?.lang || "und", segments });
+      if (!draft.success) return null;
+      return {
+        status: "available", provider: "youtube-transcript-plus", language: draft.data.language,
+        segments, message: null,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  private async getPublicTranscript(videoId: string): Promise<YouTubeTranscriptResult> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 

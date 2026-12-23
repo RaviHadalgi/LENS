@@ -61,7 +61,7 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 
 | Requirement from the shared documents | Status | Current server behavior | Remaining work |
 | --- | --- | --- | --- |
-| Acquire transcripts where permitted | **Partial** | Sync and the manual move to `needs-review` check public YouTube captions. Manual review retries a lookup previously marked unavailable. Available text passes the processing limits before it is saved as a timestamped draft. Existing and explicitly deleted drafts are respected. Missing captions or upstream failure leave the video open for manual review and paste. | Add configurable provider/policy controls, retry timing and availability diagnostics, and providers for sources beyond public YouTube captions. |
+| Acquire transcripts where permitted | **Partial** | Sync checks public YouTube captions. Move to review tries `youtube-transcript-plus` first and falls back to the public watch-page provider. It preserves existing drafts, records available captions and timestamps, and leaves approval to the user. | Add configurable provider controls, more detailed caption availability messages, and providers beyond public YouTube captions. |
 | Provide transcript text for video summaries | **Implemented** | Source inventory returns the current caption draft or processed transcript with available time ranges. The client selects its summary excerpts from those statements. | Improve timestamp availability and caption quality through the transcript workflow. |
 | Segment long-form content with timestamps | **Partial** | The API accepts one pasted block or up to 2,000 timed segments within 200,000 total text characters and validates timestamp order. | Add optional topic segmentation, segment editing, overlap/context handling, and reliable timestamps. |
 | Extract claims while preserving the original statement | **Partial** | Each submitted transcript segment becomes one verbatim source statement. Validation rejects whitespace-only text and preserves whitespace in valid text. | Add normalized claim extraction, claim boundaries, evidence type, confidence, and human review. |
@@ -205,7 +205,7 @@ The architecture documents also call for Creator, ContentItem, Segment, Claim, C
 
 1. Analyze a YouTube URL without writing to the source library.
 2. Confirm the import and save the source profile. Discover a video, a playlist page, or channel uploads, then resume older pages on demand.
-3. During sync or on a manual move to review, try public YouTube captions. Save available language and timestamped text as a draft and keep the video in `needs-review`. The manual transition succeeds when captions are unavailable so the user can paste text.
+3. During sync, check public watch-page captions. On a manual move to review, try `youtube-transcript-plus` without an API key, then try the watch-page provider if needed. Save the language and timestamped text as a draft and keep the video in `needs-review`. The manual transition succeeds when captions are unavailable so the user can paste text.
 4. Let the user review or edit the draft, or move a video to review manually.
 5. Submit pasted text as one complete block, or approve existing timestamped caption segments.
 6. Validate text size and optional timestamps.
@@ -222,7 +222,7 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 
 - Playlist inventory requires a working API key. Without a key, channel imports use the public recent feed and individual videos use public metadata. Keyed history imports start in batches of up to three pages and preserve continuation for Older week. Older legacy channel inventories may need a bounded search for the first older page.
 - API statistics are fetched for source analysis. Persisted API-derived inventory metadata still needs an automated refresh or expiry policy for production use.
-- Automatic acquisition depends on YouTube serving usable text for a public caption track. YouTube may list a track and return an empty response. Moving a discovered video to review retries the public lookup, and manual text is available for videos without retrievable captions.
+- Automatic acquisition depends on YouTube serving usable public caption text. YouTube can rate-limit the package or return an empty caption response. Manual paste stays available after both providers fail.
 - The client derives summary excerpts from the available transcript. The server stores the canonical transcript and carries no summary-generation dependency.
 - A pasted transcript is preserved as one source statement. Semantic claims and optional segment editing are future work.
 - No model is used for segmentation, perspective classification, novelty, contradiction detection, synthesis, or verification.
@@ -261,7 +261,7 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 At this reconciliation point:
 
 - After restarting the local API in watch mode, the Angular proxy returned `200` for `/api/health` and the category endpoint requested sign-in. An isolated authenticated check verified the category workflow with the current server code.
-- All **73 server tests** pass, including persistence of overlapping categories and membership cleanup after source or category deletion.
+- All **75 server tests** pass, including Transcript Plus timestamp mapping, fallback after a simulated YouTube rate limit, and draft persistence without approval.
 - An isolated authenticated API check verified legacy assignment and chat migration, shared edits in both directions, one search per matching source, and retention of source content after dimension deletion.
 - An authenticated isolated API check verified that Ask searched the union of selected categories once per source, excluded an unrelated source, returned versioned timestamps, and reproduced the answer on reopening the chat.
 - The authenticated Compare endpoint returned relevant excerpts scoped to two selected sources in the isolated browser. A request for all sources included an explicit no-match group for an unrelated source.
@@ -285,6 +285,7 @@ At this reconciliation point:
 
 | Date | Change recorded | Requirement/limitation impact | Verification |
 | --- | --- | --- | --- |
+| 23 December 2026 | Integrated Transcript Plus into the manual move-to-review flow with public watch-page fallback. | Both providers depend on public captions and YouTube availability. Drafts still require approval. | All 75 server tests passed, including fixture-based success and rate-limit fallback. Both public samples in the feasibility check were rate-limited. |
 | 23 December 2026 | Made Life dimensions the shared categories for Sources, Ask, and Compare. Migrated previous assignments and preserved saved chat scopes. | Legacy names without a normalized match become new Life dimensions. Category-scoped Ask still uses keyword retrieval. | All 73 server tests and an isolated authenticated API check passed. |
 | 23 December 2026 | Restarted the local API in watch mode after a stale compiled process blocked category loading. | Watch mode reloads backend changes. Existing sessions require a fresh sign-in after server restarts. | Confirmed the live API responds through Angular and prompts for sign-in on the private category route. |
 | 23 December 2026 | Added persistent source categories, membership management, and category-scoped Ask retrieval from approved transcripts. | Saved turns keep the source selection and refresh evidence on reopen. Retrieval uses keyword ranking. | Server build, all 73 tests, and an isolated authenticated API check passed. |

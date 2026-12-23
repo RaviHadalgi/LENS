@@ -594,8 +594,13 @@
                       }}
                     </label>
                     <p>
-                      Pasted text is saved as one source statement, with its spacing and line
-                      breaks.
+                      @if (video.transcriptFetchStatus === 'available' && !video.currentVersionId) {
+                        Review the fetched captions before approving.
+                      } @else if (video.transcriptFetchStatus === 'unavailable' || video.transcriptFetchStatus === 'failed') {
+                        YouTube captions could not be loaded. Paste the transcript to continue.
+                      } @else {
+                        Pasted text keeps its spacing and line breaks.
+                      }
                     </p>
                     <textarea
                       class="lens-textarea transcript-input"
