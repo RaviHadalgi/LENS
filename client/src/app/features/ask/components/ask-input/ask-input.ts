@@ -3,8 +3,6 @@ import { FormsModule } from '@angular/forms';
 
 import { LensButton } from '../../../../shared/components/lens-button/lens-button';
 
-export type AnalysisMode = 'all' | 'related' | 'deep';
-
 @Component({
   selector: 'app-ask-input',
   imports: [FormsModule, LensButton],
@@ -13,11 +11,10 @@ export type AnalysisMode = 'all' | 'related' | 'deep';
 })
 export class AskInput {
   @Input() value = '';
-  @Input() selectedMode: AnalysisMode = 'all';
+  @Input() busy = false;
   @Input() scoped = false;
 
   @Output() valueChange = new EventEmitter<string>();
-  @Output() modeChange = new EventEmitter<AnalysisMode>();
   @Output() submitted = new EventEmitter<void>();
 
   handleInput(value: string): void {
@@ -32,14 +29,10 @@ export class AskInput {
     }
 
     keyboardEvent.preventDefault();
-    this.submitted.emit();
-  }
-
-  setMode(mode: AnalysisMode): void {
-    this.modeChange.emit(mode);
+    this.submit();
   }
 
   submit(): void {
-    this.submitted.emit();
+    if (!this.busy) this.submitted.emit();
   }
 }

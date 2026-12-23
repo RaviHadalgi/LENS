@@ -6,7 +6,6 @@ import { CompareResult } from '../../../compare/components/compare-result/compar
 
 import {
   AskInput,
-  AnalysisMode,
 } from '../../components/ask-input/ask-input';
 
 import {
@@ -19,12 +18,9 @@ import { ConversationStateService } from '../../../../core/services/conversation
 import {
   LensApiService,
   type AskSuggestion,
-  type ConversationAnswer,
   type ConversationTurn,
   type SourceCategory,
 } from '../../../../core/services/lens-api.service';
-
-export type LensAnswer = ConversationAnswer;
 
 @Component({
   selector: 'app-ask-page',
@@ -49,7 +45,6 @@ export class AskPage implements OnInit {
   private readonly suggestionRequests = new Subject<void>();
 
   question = '';
-  selectedMode: AnalysisMode = 'all';
   turns: ConversationTurn[] = [];
   activeConversationId: string | null = null;
   loadingConversation = false;
@@ -62,47 +57,6 @@ export class AskPage implements OnInit {
   readonly categoryIds = signal<number[]>([]);
   readonly selectedCategories = computed(() => this.categories().filter(({ id }) => this.categoryIds().includes(id)));
   readonly categoryError = signal(false);
-
-  private readonly baseAnswer: LensAnswer = {
-    summary:
-      'Your saved sources connect grooming with personal presentation, self-maintenance and social perception, but they approach the subject from different perspectives.',
-    sources: [
-      {
-        creator: 'Flourish with Laurin',
-        perspective: 'Female / lived experience',
-        context: 'Physical presentation → female perception',
-        statement:
-          'Grooming can be noticed as part of a man’s overall presentation and the effort he puts into himself.',
-        timestamp: '14:32',
-      },
-      {
-        creator: 'Rajneesh Kumar',
-        perspective: 'Male development / counseling',
-        context: 'Self-maintenance → discipline / self-respect',
-        statement:
-          'Personal maintenance can be viewed as part of maintaining standards and self-respect.',
-        timestamp: '08:17',
-      },
-      {
-        creator: 'Research-oriented source',
-        perspective: 'Scientific / research-oriented',
-        context: 'Appearance → social perception',
-        statement:
-          'Relevant research can help distinguish observable social-perception effects from broader interpretations.',
-        timestamp: '03:12',
-      },
-    ],
-    commonGround:
-      'Personal maintenance is treated as meaningful beyond the physical act itself: it can relate to presentation, standards and how a person is perceived.',
-    differences:
-      'Laurin emphasizes how a man may be perceived by women. Rajneesh emphasizes the man’s internal standards and self-respect. Scientific material should be evaluated according to the evidence supporting the specific claim.',
-    stats: {
-      sources: 3,
-      knowledgeItems: 7,
-      repeatedFiltered: 12,
-      newConnections: 2,
-    },
-  };
 
   get hasConversation(): boolean {
     return this.turns.length > 0;
@@ -129,12 +83,10 @@ export class AskPage implements OnInit {
 
         const lastTurn = conversation?.turns.at(-1);
         if (lastTurn) {
-          this.selectedMode = lastTurn.mode;
           const answer = lastTurn.answer;
           this.categoryIds.set('comparison' in answer ? answer.categories.map(({ id }) => id) : []);
         } else {
           this.question = '';
-          this.selectedMode = 'all';
           this.categoryIds.set([]);
           this.conversationError = '';
           this.loadingConversation = false;
@@ -177,15 +129,15 @@ export class AskPage implements OnInit {
     }
 
     const previousConversationId = this.activeConversationId;
-    const categoryIds = this.selectedCategories().map(({ id }) => id);
+    const categoryIds = this.categoryIds();
     this.savingConversation = true;
     this.conversationError = '';
 
     this.conversationState.saveTurn({
       conversationId: previousConversationId,
       question: cleaned,
-      mode: this.selectedMode,
-      ...(categoryIds.length ? { categoryIds } : { answer: this.buildMockAnswer(cleaned, this.selectedMode) }),
+      mode: 'all',
+      categoryIds,
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: ({ conversation }) => {
         this.question = '';
@@ -211,10 +163,6 @@ export class AskPage implements OnInit {
         if (error.status === 409) this.loadCategories();
       },
     });
-  }
-
-  setMode(mode: AnalysisMode): void {
-    this.selectedMode = mode;
   }
 
   useSuggestion(suggestion: string): void {
@@ -258,31 +206,5 @@ export class AskPage implements OnInit {
         this.loadSuggestions();
       },
     });
-  }
-
-  private buildMockAnswer(
-    query: string,
-    mode: AnalysisMode,
-  ): LensAnswer {
-    const lower = query.toLowerCase();
-
-    if (lower.includes('groom')) {
-      return {
-        ...this.baseAnswer,
-        summary:
-          mode === 'deep'
-            ? 'Across the saved material, grooming appears in several connected contexts: physical presentation, hygiene, female perception, self-respect and social signaling. The sources overlap on self-maintenance but assign different meanings to it.'
-            : mode === 'related'
-              ? 'This connects with existing LENS knowledge around hygiene, appearance, self-maintenance, female perception and self-respect. Most of the basic grooming idea is already represented; the useful part is how different sources frame it.'
-              : 'The current question is centered on grooming and how it may be perceived. The saved material contains perspectives that approach the topic differently.',
-      };
-    }
-
-    return {
-      ...this.baseAnswer,
-      summary:
-        `I found related material for "${query}". ` +
-        'This is currently a mock LENS response; the real retrieval engine will use your local knowledge base.',
-    };
   }
 }

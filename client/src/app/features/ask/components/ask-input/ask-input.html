@@ -8,6 +8,7 @@
     (ngModelChange)="handleInput($event)"
     name="question"
     rows="3"
+    maxlength="2000"
     placeholder="Ask anything about your sources..."
     (keydown.enter)="handleEnter($event)"
   ></textarea>
@@ -15,32 +16,7 @@
   <div class="ask-toolbar">
     <div class="analysis-modes">
       @if (!scoped) {
-      <button
-        class="mode-button"
-        [class.active]="selectedMode === 'all'"
-        type="button"
-        (click)="setMode('all')"
-      >
-        All sources
-      </button>
-
-      <button
-        class="mode-button"
-        [class.active]="selectedMode === 'related'"
-        type="button"
-        (click)="setMode('related')"
-      >
-        Related knowledge
-      </button>
-
-      <button
-        class="mode-button"
-        [class.active]="selectedMode === 'deep'"
-        type="button"
-        (click)="setMode('deep')"
-      >
-        Deep analysis
-      </button>
+        <span class="mode-button active">All sources</span>
       }
       <ng-content select="[ask-scope]" />
     </div>
@@ -49,7 +25,7 @@
       variant="primary"
       size="small"
       type="submit"
-      [disabled]="!value.trim()"
+      [disabled]="busy || !value.trim()"
       aria-label="Ask LENS"
     >
       ↑

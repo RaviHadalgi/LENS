@@ -96,4 +96,33 @@ describe('Ask source suggestions', () => {
       conversationId: null, question: 'What matters for a healthy relationship?', mode: 'all', categoryIds: [1, 2],
     });
   });
+
+  it('sends an unscoped question to the server and explains partial evidence', () => {
+    api.listAskSuggestions.mockReturnValue(of({ suggestions: [] }));
+    conversationState.saveTurn.mockReturnValue(of({ conversation: { id: 'saved' }, created: true }));
+    fixture.detectChanges();
+    fixture.componentInstance.question = 'How do electric car batteries handle extreme heat?';
+    fixture.componentInstance.ask();
+    expect(conversationState.saveTurn).toHaveBeenCalledWith({
+      conversationId: null, question: 'How do electric car batteries handle extreme heat?', mode: 'all', categoryIds: [],
+    });
+    active.next({
+      id: 'saved', title: 'Battery', createdAt: '', updatedAt: '', turnCount: 1,
+      turns: [{
+        id: 1, question: 'How do electric car batteries handle extreme heat?', mode: 'all', createdAt: '',
+        answer: {
+          kind: 'local-knowledge-v1', categories: [], outcome: 'related', indexing: false,
+          comparison: { question: '', sources: [], highlights: [{
+            id: 'passage:1', title: 'Battery storage', text: 'Store batteries at a moderate temperature.',
+            url: 'https://www.youtube.com/watch?v=abc', versionId: 2, startSeconds: 12, endSeconds: 20, sourceKeys: [],
+          }] },
+        },
+      }],
+    });
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.textContent).toContain('only match part of your question');
+    expect(root.textContent).toContain('Related excerpts');
+    expect(root.textContent).toContain('Store batteries at a moderate temperature.');
+  });
 });

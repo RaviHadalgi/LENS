@@ -70,6 +70,22 @@ test("compares selected approved transcripts, preserves provenance, and skips st
 
   const all = compareSources(question, accounts, store.compareVideos(keys));
   assert.equal(all.sources.find(({ sourceKey }) => sourceKey === "unselected")?.passages[0].title, "outside");
+
+  const index = store.getKnowledgeIndex();
+  const indexed = index.search("electric car batteries", selectedKeys);
+  assert.equal(indexed.outcome, "matches");
+  assert.deepEqual(indexed.passages.map(({ title }) => title).sort(), ["charging", "storage"]);
+  const indexedCharging = indexed.passages.find(({ title }) => title === "charging")!;
+  assert.deepEqual([...indexedCharging.sourceKeys].sort(), ["owner", "workshop"]);
+  assert.deepEqual([indexedCharging.startSeconds, indexedCharging.endSeconds], [12, 24]);
+  assert.deepEqual(index.restore(selectedKeys, [indexedCharging.id]).passages, [indexedCharging]);
+  assert.deepEqual(index.restore(["unselected"], [indexedCharging.id]).passages, []);
+  assert.equal(index.search("battery geothermal", selectedKeys).outcome, "related");
+  assert.equal(index.search('"OR" * geothermal', selectedKeys).outcome, "no-match");
+  assert.equal(index.search("battery", ["empty"]).outcome, "no-transcripts");
+  await store.deleteVideoTranscript("charging", "workshop");
+  assert.deepEqual(index.restore(selectedKeys, [indexedCharging.id]).passages, []);
+  assert.deepEqual(index.search("battery", selectedKeys).passages.map(({ title }) => title), ["storage"]);
 });
 
 test("shares Life dimensions with source categories and migrates existing memberships", async (t) => {

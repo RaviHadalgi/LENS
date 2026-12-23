@@ -27,7 +27,7 @@
             <div class="conversation-title">{{ turn.question }}</div>
 
             <div class="conversation-meta">
-              @if ('comparison' in answer) {
+              @if ('comparison' in answer && answer.categories.length) {
                 @for (category of answer.categories; track $index; let last = $last) {
                   {{ category.name }}{{ last ? '' : ' · ' }}
                 }
@@ -44,11 +44,33 @@
           </div>
         </div>
 
-        @if ('comparison' in answer) {
+        @if ('kind' in answer) {
+          @if (answer.indexing) {
+            <p class="conversation-state">LENS searched the passages indexed so far. Ask again to include more approved transcripts.</p>
+          }
+          @switch (answer.outcome) {
+            @case ('no-transcripts') {
+              <p class="conversation-state">This selection has no approved transcripts. Approve a transcript in <a routerLink="/review">Review</a> and ask again.</p>
+            }
+            @case ('no-match') {
+              <p class="conversation-state">The reviewed transcripts do not have a matching passage for this question. Try a specific term from the source or add a source that covers the topic.</p>
+            }
+            @case ('related') {
+              <p class="conversation-state">The reviewed transcripts only match part of your question. These excerpts may help.</p>
+            }
+            @case ('evidence-changed') {
+              <p class="conversation-state">Some evidence from this answer is no longer available. Ask again to search the current transcripts.</p>
+            }
+          }
+          @if (answer.comparison.highlights.length) {
+            <app-compare-result [answer]="answer.comparison" [showQuestion]="false" [showSourceContext]="false"
+              [heading]="answer.outcome === 'related' ? 'Related excerpts' : 'Source excerpts'" />
+          }
+        } @else if ('comparison' in answer) {
           <app-compare-result [answer]="answer.comparison" [showQuestion]="false" />
         } @else {
           <article class="answer-card">
-            <div class="answer-label">LENS synthesis</div>
+            <div class="answer-label">Saved preview answer</div>
 
             <p class="answer-summary">{{ answer.summary }}</p>
 
@@ -104,10 +126,9 @@
 
     <app-ask-input
       [value]="question"
-      [selectedMode]="selectedMode"
+      [busy]="savingConversation"
       [scoped]="selectedCategories().length > 0"
       (valueChange)="question = $event"
-      (modeChange)="setMode($event)"
       (submitted)="ask()"
     >
       @if (categories().length) {
@@ -136,7 +157,7 @@
     }
 
     @if (savingConversation) {
-      <p class="conversation-saving" role="status">Saving this conversation…</p>
+      <p class="conversation-saving" role="status">Searching approved transcripts…</p>
     }
 
     @if (!hasConversation) {

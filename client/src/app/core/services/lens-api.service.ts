@@ -43,7 +43,7 @@ export interface ConversationTurn {
   id: number;
   question: string;
   mode: ConversationMode;
-  answer: ConversationAnswer | CategoryConversationAnswer;
+  answer: ConversationAnswer | CategoryConversationAnswer | LocalKnowledgeAnswer;
   createdAt: string;
 }
 
@@ -52,11 +52,18 @@ export interface CategoryConversationAnswer {
   comparison: CompareAnswer;
 }
 
+export interface LocalKnowledgeAnswer extends CategoryConversationAnswer {
+  kind: 'local-knowledge-v1';
+  outcome: 'matches' | 'related' | 'no-match' | 'no-transcripts' | 'evidence-changed';
+  indexing: boolean;
+}
+
 export type SaveConversationTurn = {
   conversationId: string | null;
   question: string;
   mode: ConversationMode;
-} & ({ answer: ConversationAnswer } | { categoryIds: number[] });
+  categoryIds: number[];
+};
 
 export interface ConversationSummary {
   id: string;

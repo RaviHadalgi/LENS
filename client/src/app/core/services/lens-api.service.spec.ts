@@ -88,20 +88,13 @@ describe('LensApiService', () => {
 
   it('creates or appends a conversation turn and deletes a conversation', () => {
     const conversationId = '4c3ff1b7-2ed7-4e35-bd10-736f1d05ca6c';
-    const answer = {
-      summary: 'Saved answer',
-      sources: [],
-      commonGround: '',
-      differences: '',
-      stats: { sources: 0, knowledgeItems: 0, repeatedFiltered: 0, newConnections: 0 },
-    };
 
     service
       .saveConversationTurn({
         conversationId: null,
         question: 'Start a new context',
         mode: 'deep',
-        answer,
+        categoryIds: [1],
       })
       .subscribe((result) => {
         expect(result.created).toBe(true);
@@ -113,7 +106,7 @@ describe('LensApiService', () => {
       conversationId: null,
       question: 'Start a new context',
       mode: 'deep',
-      answer,
+      categoryIds: [1],
     });
     request.flush({
       created: true,

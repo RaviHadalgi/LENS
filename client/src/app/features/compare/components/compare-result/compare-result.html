@@ -1,7 +1,7 @@
 @let result = answer();
 <div class="compare-result" aria-live="polite">
-  <section class="answer-panel" aria-label="Answer from your sources">
-    <h2>Answer from your sources</h2>
+  <section class="answer-panel" [attr.aria-label]="heading()">
+    <h2>{{ heading() }}</h2>
     @if (showQuestion()) { <p class="submitted-question">{{ result.question }}</p> }
     @if (result.highlights.length) {
       <ul class="highlights">
@@ -22,6 +22,7 @@
     }
   </section>
 
+  @if (showSourceContext()) {
   <section aria-label="Context by source">
     <h2>Context by source</h2>
     <div class="context-list">
@@ -47,6 +48,7 @@
       }
     </div>
   </section>
+  }
 </div>
 
 <ng-template #citation let-passage>

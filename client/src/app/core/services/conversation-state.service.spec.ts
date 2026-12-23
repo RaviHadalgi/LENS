@@ -87,7 +87,7 @@ describe('ConversationStateService', () => {
       conversationId: null,
       question: conversation.title,
       mode: 'all',
-      answer: savedAnswer,
+      categoryIds: [],
     }).subscribe();
 
     expect(service.activeConversation?.id).toBe(conversation.id);
@@ -127,7 +127,7 @@ describe('ConversationStateService', () => {
       conversationId: null,
       question: conversation.title,
       mode: 'all',
-      answer: savedAnswer,
+      categoryIds: [],
     }).subscribe();
 
     service.startNewChat();

@@ -8,6 +8,8 @@ import type { QuizAnalysis, QuizAnalysisAttempt, QuizAnalysisTopic } from "../mo
 import type { TrackerCounts, TrackerDay, TrackerOverview } from "../models/tracker.model";
 import type { CompareVideo } from "../models/compare.model";
 import { dataDirectory, databaseNames } from "./database-paths";
+import { KnowledgeIndex } from "./knowledge-index";
+import { readSourceStatements } from "./source-statements";
 
 import type {
   AskSuggestionSource,
@@ -26,27 +28,6 @@ import type {
 
 const DEFAULT_PATH = join(dataDirectory, databaseNames.library);
 
-function readSourceStatements(stored: string | null): SourceStatement[] {
-  if (!stored) return [];
-  try {
-    const parsed = JSON.parse(stored) as { claims?: unknown } | unknown[] | null;
-    const claims = Array.isArray(parsed) ? parsed : parsed?.claims;
-    if (!Array.isArray(claims)) return [];
-    return claims.flatMap((value): SourceStatement[] => {
-      if (!value || typeof value !== "object") return [];
-      const { text, context, startSeconds, endSeconds } = value as Record<string, unknown>;
-      if (typeof text !== "string") return [];
-      return [{
-        text,
-        context: typeof context === "string" ? context : "",
-        startSeconds: typeof startSeconds === "number" ? startSeconds : null,
-        endSeconds: typeof endSeconds === "number" ? endSeconds : null,
-      }];
-    });
-  } catch {
-    return [];
-  }
-}
 const quizPercentageSql = "CAST(ROUND(100.0 * q.correct_count / q.question_count) AS INTEGER)";
 const latestQuizPercentageSql = `
   (SELECT ${quizPercentageSql}
@@ -136,6 +117,7 @@ export interface SaveTranscriptFetchInput {
 export class YouTubeSyncStore {
   private readonly filePath: string;
   private db: DatabaseSync | null = null;
+  private knowledgeIndex: KnowledgeIndex | null = null;
 
   constructor(filePath = DEFAULT_PATH) {
     this.filePath = filePath;
@@ -909,6 +891,10 @@ export class YouTubeSyncStore {
     });
   }
 
+  getKnowledgeIndex(): KnowledgeIndex {
+    return this.knowledgeIndex ??= new KnowledgeIndex(this.database());
+  }
+
   *compareVideos(sourceKeys: readonly string[]): Iterable<CompareVideo> {
     const rows = this.database().prepare(`
       WITH selected_videos AS (
@@ -1338,6 +1324,7 @@ export class YouTubeSyncStore {
 
     this.db.close();
     this.db = null;
+    this.knowledgeIndex = null;
   }
 
   private database(): DatabaseSync {

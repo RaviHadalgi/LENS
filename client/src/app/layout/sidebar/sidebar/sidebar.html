@@ -97,15 +97,15 @@
     <div class="nav-section recent-section">
       <div class="nav-label">Recent</div>
 
-      @for (chat of recentChats; track chat.id) {
+      @for (chat of recentChats(); track chat.id) {
         <div
           class="recent-row"
-          [class.active]="activeConversationId === chat.id"
+          [class.active]="activeConversation()?.id === chat.id"
         >
           <button
             class="recent-item"
             type="button"
-            [attr.aria-current]="activeConversationId === chat.id ? 'page' : null"
+            [attr.aria-current]="activeConversation()?.id === chat.id ? 'page' : null"
             [title]="chat.title"
             (click)="openChat(chat.id)"
           >

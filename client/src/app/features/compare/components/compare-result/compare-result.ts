@@ -12,6 +12,8 @@ import { formatStatementTimestamp, getStatementSourceUrl, getVideoTitle } from '
 export class CompareResult {
   readonly answer = input.required<CompareAnswer>();
   readonly showQuestion = input(true);
+  readonly showSourceContext = input(true);
+  readonly heading = input('Answer from your sources');
   protected readonly sourceNames = computed(() => new Map(
     this.answer().sources.map(({ sourceKey, name }) => [sourceKey, name]),
   ));

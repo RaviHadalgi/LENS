@@ -1,5 +1,5 @@
-import { Component, DestroyRef, inject, OnInit } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Component, inject, OnInit } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink, RouterLinkActive } from '@angular/router';
 
 import { ConversationStateService } from '../../../core/services/conversation-state.service';
@@ -16,27 +16,11 @@ import { LensModal } from '../../../shared/components/lens-modal/lens-modal';
 export class Sidebar implements OnInit {
   private readonly conversationState = inject(ConversationStateService);
   private readonly router = inject(Router);
-  private readonly destroyRef = inject(DestroyRef);
-
-  recentChats: ConversationSummary[] = [];
-  activeConversationId: string | null = null;
+  readonly recentChats = toSignal(this.conversationState.recentConversations$, { initialValue: [] });
+  readonly activeConversation = toSignal(this.conversationState.activeConversation$, { initialValue: null });
   conversationPendingDeletion: ConversationSummary | null = null;
   deletingConversation = false;
   deleteConversationError = '';
-
-  constructor() {
-    this.conversationState.recentConversations$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((conversations) => {
-        this.recentChats = conversations;
-      });
-
-    this.conversationState.activeConversation$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((conversation) => {
-        this.activeConversationId = conversation?.id ?? null;
-      });
-  }
 
   ngOnInit(): void {
     this.conversationState.refreshRecent();
@@ -80,7 +64,7 @@ export class Sidebar implements OnInit {
 
     const currentChat = this.router.parseUrl(this.router.url).queryParams['chat'];
     const deletingOpenConversation =
-      this.activeConversationId === conversation.id || currentChat === conversation.id;
+      this.activeConversation()?.id === conversation.id || currentChat === conversation.id;
 
     this.deletingConversation = true;
     this.deleteConversationError = '';
