@@ -112,6 +112,50 @@
   color: #6f7885;
 }
 
+.ask-progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ask-stop,
+.synthesis-citations a {
+  color: #3735a8;
+  text-decoration: underline;
+}
+
+.ask-stop {
+  padding: 6px;
+  cursor: pointer;
+}
+
+.synthesis-card {
+  margin-bottom: 16px;
+  padding: 18px;
+  border: 1px solid #dfe4ea;
+  border-radius: 12px;
+  color: #17202a;
+}
+
+.synthesis-card h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.synthesis-block p,
+.synthesis-gap {
+  margin: 12px 0 6px;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+
+.synthesis-citations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 14px;
+  font-size: 12px;
+}
+
 .conversation-header {
   display: flex;
   align-items: center;

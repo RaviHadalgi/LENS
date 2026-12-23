@@ -171,6 +171,27 @@ owned video, clears its current-version reference, and returns the retained vide
 Verification includes all 36 server tests and all 44 client tests, plus an Angular
 production build within the configured component-style budget.
 
+## Enable local AI synthesis in Ask
+
+Ask returns cited source excerpts by default. To enable optional synthesis on
+this computer, use a local Ollama installation.
+
+1. Install and start Ollama. Turn off its cloud features using
+   `OLLAMA_NO_CLOUD=1` when starting the Ollama server or set
+   `disable_ollama_cloud` to `true` in Ollama's existing `server.json` and restart
+   Ollama. [Ollama local-only setup](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features)
+2. Download a local model once, for example with `ollama pull qwen3:4b`.
+   [Qwen3 model sizes](https://ollama.com/library/qwen3)
+3. In the ignored `server/.env`, set `LENS_ASK_MODEL=qwen3:4b` to match the
+   installed tag and restart the LENS server. Leave it blank to keep excerpt-only Ask.
+
+LENS connects to `127.0.0.1:11434` and checks Ollama's cloud status and model
+metadata before each generation request. If those checks fail, if Ollama is
+unavailable, or if a generated citation contains an inaccurate quote, Ask keeps
+the cited source excerpts. Successful answers show **Local AI synthesis** and
+its citations separately from the transcript text. Select **Stop** to cancel a
+pending answer and keep the question in the composer.
+
 ## Back up LENS to Google Drive
 
 LENS runs on your computer. Google Drive for desktop can sync its encrypted

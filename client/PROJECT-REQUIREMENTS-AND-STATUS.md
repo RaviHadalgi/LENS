@@ -64,7 +64,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 
 | Requirement from the shared documents | Status | Current client behavior | Remaining work |
 | --- | --- | --- | --- |
-| Natural-language Ask interface | **Partial** | Ask searches approved transcripts for all sources or selected Life categories. It shows cited excerpts with versions and available timestamps, explains partial or missing matches, and saves turns locally. | Add local model synthesis, semantic retrieval, streaming, and contextual follow-ups. |
+| Natural-language Ask interface | **Partial** | Ask can show local AI synthesis with citation links separately from approved excerpts. When synthesis is unavailable, Ask shows source excerpts and explains missing or partial evidence. | Add semantic retrieval, streaming, and contextual follow-ups. |
 | Suggest questions based on saved sources | **Implemented** | A blank Ask session displays up to four questions derived from saved source names and recent video titles. Cards identify their source, and selecting one fills the editable question box without submitting. | Use transcript topics to improve relevance when saved titles are vague. |
 | Persist, resume, and delete Ask conversations | **Implemented** | The first question creates a session titled from that question. Follow-ups remain in the same context, update its position in Recent, and survive reload/restart. Selecting Recent restores every ordered turn. New chat immediately clears the page and invalidates older in-flight work so the next question creates a separate session. Each Recent row has a confirmed Delete action; deleting the open session returns Ask to a clean new chat. | Add conversation rename, search, pagination, and retention controls when required. |
 | Quick/current, related knowledge, and deep analysis levels | **Partial** | Ask displays the selected source scope and labels excerpts that match only part of the question. | Add distinct model-backed answer and comparison strategies after evaluation. |
@@ -193,6 +193,7 @@ The root and unknown routes redirect to `/ask`. Workspace routes require a valid
 - Hover over the `+N` chip to preview the other categories directly beneath it, or activate it to keep the list open. The popup can align to either edge of the chip to fit the viewport. Press Escape or click outside to dismiss it.
 - In Ask, open **Source categories** and select one or more groups. A source shared by two selected groups is searched once. The latest turn's available categories are selected again when you reopen a chat.
 - All-sources and category scopes on the same local retrieval path. New answers display source excerpts, versions, and source links. Partial matches show related excerpts with an explanation.
+- When a local model is configured, Ask shows its synthesis and verified citation links separately from the source excerpts. **Stop** cancels a pending request and keeps the current draft.
 - Older illustrative answer cards remain visible as saved previews.
 - Persistent multi-turn history. Each new question is searched independently within its current scope.
 - Recent sessions loaded in most-recently-updated order; choosing one restores its full context.
@@ -205,7 +206,7 @@ The local server stores Ask turns and their ordering. New turns restore previous
 
 - Suggested questions use local source names and a sample of recent video titles. Titles that lack useful context can yield broader source-based prompts.
 - Ask, Sources, Review, Compare, Quiz, Life, and Tracker are routable. Knowledge and Settings remain navigation placeholders.
-- Compare uses its original excerpt ranking and keeps the answer for the current visit. Ask uses full-text retrieval, stores its original scope and evidence references, and excludes citations whose transcript is no longer eligible. Semantic paraphrase matching and model-based inference remain future work.
+- Compare uses its original excerpt ranking and keeps the answer for the current visit. Ask uses full-text retrieval and hides saved synthesis if any of its original evidence is no longer eligible. Local synthesis is optional and appears after validation. Semantic paraphrase matching and streaming remain future work.
 - Tracker counts sign-ins from this update onward. Reloads and additional tabs keep the current session. The legacy browser-visit total is shown separately when available. Content totals cover retained data and the daily series uses UTC.
 - Anyone who can open the login screen can reveal the saved hint. The hint serves as a reminder. Browser password recovery remains future work. An eight-hour session limit applies, and a server restart clears existing sessions.
 - Review currently handles videos in `needs-review` and `skipped`. Newly discovered videos enter the queue when a caption draft is saved or the user chooses Move to review in Sources. Failed processing can be retried from Sources.
@@ -233,7 +234,7 @@ The local server stores Ask turns and their ordering. New turns restore previous
 3. **Improve transcript work:** add configurable caption-provider policy, user-requested refresh, availability/retry diagnostics, timestamp-aware editing, individual segment controls, better excerpt selection for repetitive captions, and personal notes stored separately from source statements.
 4. **Expose processing evidence:** add views for statements, normalized claims, provenance, attempts, versions, failures, changed-content diffs, and supported version-history actions.
 5. **Extend Review:** add source identity, failed content, uncertain claims, conflicts, and missing evidence alongside the transcript queues. Add decision reasons and review history.
-6. **Extend Ask retrieval:** evaluate local semantic retrieval, add optional local model synthesis and streaming, and resolve follow-up references. Use transcript topics to enrich suggestions.
+6. **Extend Ask retrieval:** evaluate local semantic retrieval and synthesis quality, add streaming, and resolve follow-up references. Use transcript topics to enrich suggestions.
 7. **Build Knowledge and extend Compare:** browse concepts, claims, and themes, inspect relationships, add semantic comparison, and show position changes over time.
 8. **Add user judgment:** implement the full knowledge-state vocabulary and separate notes, actions, and conclusions. Extend Life goals with completion history and Quiz with more comprehension question formats.
 9. **Build monitoring feedback:** background sync and processing progress, completion and failure notices, and new-content summaries.
@@ -245,7 +246,8 @@ The local server stores Ask turns and their ordering. New turns restore previous
 
 At this reconciliation point:
 
-- All **88 client tests** pass, including unscoped server requests, scoped requests, and rendering related excerpts with an insufficient-evidence message.
+- All **90 client tests** pass, including rendering local synthesis and its timestamp links, separating source excerpts, and stopping a pending request without losing the question.
+- An isolated browser verified the synthesis panel, timestamped citation, replay after reload, and excerpt fallback with an Ollama-compatible test fixture.
 - An isolated browser verified cited results, category filtering, insufficient evidence, and the live Recent list with saved chat reopen and New chat.
 - An isolated browser verified that five assigned categories show two chips and `+3`. Hover revealed the three remaining names, clicking kept them visible, and Escape closed the list without selecting the source card.
 - An isolated browser verified that the category popup aligns with the `+N` chip at both 1280 px and 390 px viewport widths and stays within the viewport horizontally.
@@ -253,7 +255,7 @@ At this reconciliation point:
 - An isolated browser verified both actions under the far-right avatar, returning to Tracker from Change password, and reaching login after Sign out.
 - The isolated server backup and restore check confirmed that LENS data can be recovered for a new installation. Backup and recovery use the server environment and command line.
 - The Angular production build passes with `NG_BUILD_CACHE_STORE=sqlite`. The Sources stylesheet produces a 230-byte budget warning.
-- The initial production bundle is approximately **402.37 kB raw** and **103.69 kB estimated transfer**. Sources loads in a separate **101.18 kB** raw route bundle.
+- The initial production bundle is approximately **405.42 kB raw** and **104.27 kB estimated transfer**. Sources loads in a separate **101.18 kB** raw route bundle.
 - In an isolated browser, Compare submitted two selected sources and showed timestamped excerpts. Selecting all included a third source with a clear no-match message. The local Compare route preserved the sign-in gate.
 - Browser verification covers initial sign-in, changing the starter password, the question and hint, sign-out, and reopening saved data with the new password.
 - An isolated browser preview verified the empty state, all eight prompts, saving and reloading two check-ins, changes between check-ins, earlier history, navigation back to the wheel, and a selected source's versioned and timestamped excerpt.
@@ -279,6 +281,7 @@ At this reconciliation point:
 
 | Date | Change recorded | Requirement/limitation impact | Verification |
 | --- | --- | --- | --- |
+| 23 December 2026 | Displayed optional local synthesis with citation links, source excerpts, fallback messages, and a Stop control. | Synthesis needs a configured local model and displays only after validation. | All 90 client tests, the production build, and isolated browser checks passed. |
 | 23 December 2026 | Replaced new Ask preview answers with local cited transcript results and updated Recent when a turn is saved. | Answers are extractive and questions are searched independently. Local model synthesis and semantic retrieval are future work. | All 88 client tests, the production build, and isolated browser checks passed. |
 | 23 December 2026 | Added Retry captions to the Sources editor for pending videos without a draft and preserved manually entered text on retry. | Caption access still depends on YouTube. Manual paste remains available. | All 87 client tests and the production build passed. |
 | 23 December 2026 | Anchored the category popup directly beneath the `+N` chip and aligned it to the chip edge with room in the viewport. | Category overflow keeps its existing hover and activation controls. | All 86 client tests and the production build passed. Browser measurements verified placement at 1280 px and 390 px. |

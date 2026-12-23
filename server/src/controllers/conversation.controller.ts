@@ -5,12 +5,14 @@ import { ConversationStore, type Conversation } from "../services/conversation.s
 import { compareSources } from "../services/compare.service";
 import { YouTubeSyncStore } from "../services/youtube-sync.store";
 import { sourceCategories } from "../services/source-category.service";
+import { LocalAskSynthesis } from "../services/local-ask-synthesis";
 import {
   knowledgeAnswer, knowledgeCategories, knowledgeQuestion, savedKnowledgeScope, selectKnowledgeSources,
 } from "../services/knowledge-search.service";
 
 const conversationStore = new ConversationStore();
 const libraryStore = new YouTubeSyncStore();
+const localSynthesis = new LocalAskSynthesis();
 
 const appendTurnSchema = z.object({
   conversationId: z.string().uuid().nullable(),
@@ -40,15 +42,16 @@ async function withGroupAnswers(conversation: Conversation): Promise<Conversatio
     turns: conversation.turns.map((turn, index) => {
       const { knowledge, group } = scopes[index];
       if (knowledge.success) {
-        const { categories, sourceKeys, passageIds, outcome, indexing } = knowledge.data;
+        const { categories, sourceKeys, passageIds, outcome, indexing, synthesis } = knowledge.data;
         const selected = sourceKeys.flatMap((key) => library.get(key) ?? []);
         const restored = libraryStore.getKnowledgeIndex().restore(selected.map(({ sourceKey }) => sourceKey), passageIds);
+        const evidenceChanged = restored.passages.length !== passageIds.length;
         return {
           ...turn,
           answer: knowledgeAnswer(turn.question, categories, selected, {
             ...restored, indexing,
-            outcome: restored.passages.length === passageIds.length ? outcome : "evidence-changed",
-          }),
+            outcome: evidenceChanged ? "evidence-changed" : outcome,
+          }, evidenceChanged ? undefined : synthesis),
         };
       }
       if (!group.success) return turn;
@@ -134,11 +137,24 @@ export async function appendConversationTurn(
     return;
   }
   const sourceKeys = scope.selected.map(({ sourceKey }) => sourceKey);
-  const retrieval = libraryStore.getKnowledgeIndex().search(question, sourceKeys);
+  const index = libraryStore.getKnowledgeIndex();
+  const retrieval = index.search(question, sourceKeys);
+  const passageIds = retrieval.passages.map(({ id }) => id);
+  if (res.destroyed) return;
+  const controller = new AbortController();
+  const disconnect = () => controller.abort();
+  res.once("close", disconnect);
+  const synthesis = retrieval.outcome === "matches" && !retrieval.indexing
+    ? await localSynthesis.answer(question, retrieval.passages, controller.signal)
+    : undefined;
+  res.off("close", disconnect);
+  if (res.destroyed) return;
+  const evidenceStillEligible = synthesis?.status !== "generated" ||
+    index.restore(sourceKeys, passageIds).passages.length === passageIds.length;
   const answer = {
     kind: "local-knowledge-v1", categories: scope.categories, sourceKeys,
-    passageIds: retrieval.passages.map(({ id }) => id),
-    outcome: retrieval.outcome, indexing: retrieval.indexing,
+    passageIds, outcome: retrieval.outcome, indexing: retrieval.indexing,
+    synthesis: evidenceStillEligible ? synthesis : undefined,
   };
   const result = await conversationStore.appendTurn({ conversationId, question, mode, answer });
 

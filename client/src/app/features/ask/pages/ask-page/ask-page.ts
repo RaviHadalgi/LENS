@@ -1,8 +1,9 @@
 import { ChangeDetectorRef, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { catchError, distinctUntilChanged, map, of, Subject, switchMap, timeout } from 'rxjs';
+import { catchError, distinctUntilChanged, map, of, Subject, switchMap, takeUntil, timeout } from 'rxjs';
 import { CompareResult } from '../../../compare/components/compare-result/compare-result';
+import { formatStatementTimestamp, getStatementSourceUrl, getVideoTitle } from '../../../sources/source-video';
 
 import {
   AskInput,
@@ -43,6 +44,11 @@ export class AskPage implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly suggestionRequests = new Subject<void>();
+  private readonly stopRequests = new Subject<void>();
+
+  protected readonly formatStatementTimestamp = formatStatementTimestamp;
+  protected readonly getStatementSourceUrl = getStatementSourceUrl;
+  protected readonly getVideoTitle = getVideoTitle;
 
   question = '';
   turns: ConversationTurn[] = [];
@@ -86,6 +92,7 @@ export class AskPage implements OnInit {
           const answer = lastTurn.answer;
           this.categoryIds.set('comparison' in answer ? answer.categories.map(({ id }) => id) : []);
         } else {
+          this.stopAsk();
           this.question = '';
           this.categoryIds.set([]);
           this.conversationError = '';
@@ -132,15 +139,16 @@ export class AskPage implements OnInit {
     const categoryIds = this.categoryIds();
     this.savingConversation = true;
     this.conversationError = '';
+    this.changeDetector.markForCheck();
 
     this.conversationState.saveTurn({
       conversationId: previousConversationId,
       question: cleaned,
       mode: 'all',
       categoryIds,
-    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    }).pipe(takeUntil(this.stopRequests), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: ({ conversation }) => {
-        this.question = '';
+        if (this.question.trim() === cleaned) this.question = '';
         this.savingConversation = false;
         this.changeDetector.markForCheck();
 
@@ -163,6 +171,13 @@ export class AskPage implements OnInit {
         if (error.status === 409) this.loadCategories();
       },
     });
+  }
+
+  stopAsk(): void {
+    if (!this.savingConversation) return;
+    this.stopRequests.next();
+    this.savingConversation = false;
+    this.changeDetector.markForCheck();
   }
 
   useSuggestion(suggestion: string): void {
@@ -189,6 +204,7 @@ export class AskPage implements OnInit {
       return;
     }
 
+    this.stopAsk();
     this.loadingConversation = true;
     this.conversationState.loadConversation(conversationId).subscribe({
       next: () => {

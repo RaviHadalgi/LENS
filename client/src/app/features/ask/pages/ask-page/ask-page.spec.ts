@@ -1,6 +1,6 @@
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { BehaviorSubject, of, throwError } from 'rxjs';
+import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ConversationStateService } from '../../../../core/services/conversation-state.service';
@@ -124,5 +124,48 @@ describe('Ask source suggestions', () => {
     expect(root.textContent).toContain('only match part of your question');
     expect(root.textContent).toContain('Related excerpts');
     expect(root.textContent).toContain('Store batteries at a moderate temperature.');
+  });
+
+  it('displays a local synthesis separately from source excerpts and links its evidence', () => {
+    api.listAskSuggestions.mockReturnValue(of({ suggestions: [] }));
+    fixture.detectChanges();
+    active.next({
+      id: 'saved', title: 'Battery', createdAt: '', updatedAt: '', turnCount: 1,
+      turns: [{
+        id: 1, question: 'What temperature is recommended?', mode: 'all', createdAt: '',
+        answer: {
+          kind: 'local-knowledge-v1', categories: [], outcome: 'matches', indexing: false,
+          synthesis: { status: 'generated', model: 'qwen3:4b', missing: 'The excerpt gives no exact temperature.',
+            blocks: [{ text: 'The source suggests storing batteries somewhere temperate.', passageIds: ['passage:1'] }],
+          },
+          comparison: { question: '', sources: [], highlights: [{
+            id: 'passage:1', title: 'Battery storage', text: 'Store batteries at a moderate temperature.',
+            url: 'https://www.youtube.com/watch?v=abc', versionId: 2, startSeconds: 12, endSeconds: 20, sourceKeys: [],
+          }] },
+        },
+      }],
+    });
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const synthesis = root.querySelector('[aria-label="Local AI synthesis"]')!;
+    expect(synthesis.textContent).toContain('The excerpt gives no exact temperature.');
+    expect(synthesis.querySelector('a')?.getAttribute('href')).toContain('t=12s');
+    expect(root.querySelector('[aria-label="Source excerpts"] blockquote')?.textContent).toContain('Store batteries at a moderate temperature.');
+  });
+
+  it('lets the user stop an in-progress answer and keeps the question in the composer', () => {
+    const pending = new Subject<unknown>();
+    api.listAskSuggestions.mockReturnValue(of({ suggestions: [] }));
+    conversationState.saveTurn.mockReturnValue(pending);
+    fixture.detectChanges();
+    fixture.componentInstance.question = 'How should I charge the battery?';
+    fixture.componentInstance.ask();
+    fixture.detectChanges();
+    expect(pending.observed).toBe(true);
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.ask-stop')!.click();
+    fixture.detectChanges();
+    expect(pending.observed).toBe(false);
+    expect(fixture.componentInstance.question).toBe('How should I charge the battery?');
+    expect(fixture.componentInstance.savingConversation).toBe(false);
   });
 });

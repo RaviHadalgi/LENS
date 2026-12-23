@@ -62,9 +62,42 @@
               <p class="conversation-state">Some evidence from this answer is no longer available. Ask again to search the current transcripts.</p>
             }
           }
+          @if (answer.synthesis; as synthesis) {
+            @switch (synthesis.status) {
+              @case ('generated') {
+                <section class="synthesis-card" aria-label="Local AI synthesis">
+                  <h2>Local AI synthesis</h2>
+                  @for (block of synthesis.blocks; track $index) {
+                    <div class="synthesis-block">
+                      <p>{{ block.text }}</p>
+                      <div class="synthesis-citations">
+                        @for (passage of answer.comparison.highlights; track passage.id) {
+                          @if (block.passageIds.includes(passage.id)) {
+                            <a [href]="getStatementSourceUrl(passage, passage)" target="_blank" rel="noopener noreferrer">
+                              {{ getVideoTitle(passage.title) }}
+                              @if (formatStatementTimestamp(passage); as time) { · {{ time }} }
+                            </a>
+                          }
+                        }
+                      </div>
+                    </div>
+                  }
+                  @if (synthesis.missing) {
+                    <p class="synthesis-gap"><strong>What’s missing</strong> {{ synthesis.missing }}</p>
+                  }
+                </section>
+              }
+              @case ('insufficient') {
+                <p class="conversation-error">The matching excerpts do not directly answer this question. Review the related material below.</p>
+              }
+              @case ('unavailable') {
+                <p class="conversation-saving">Local AI synthesis was unavailable. Here are the source excerpts.</p>
+              }
+            }
+          }
           @if (answer.comparison.highlights.length) {
             <app-compare-result [answer]="answer.comparison" [showQuestion]="false" [showSourceContext]="false"
-              [heading]="answer.outcome === 'related' ? 'Related excerpts' : 'Source excerpts'" />
+              [heading]="answer.outcome === 'related' || answer.synthesis?.status === 'insufficient' ? 'Related excerpts' : 'Source excerpts'" />
           }
         } @else if ('comparison' in answer) {
           <app-compare-result [answer]="answer.comparison" [showQuestion]="false" />
@@ -157,7 +190,10 @@
     }
 
     @if (savingConversation) {
-      <p class="conversation-saving" role="status">Searching approved transcripts…</p>
+      <div class="ask-progress">
+        <p class="conversation-saving" role="status">Working with approved transcripts…</p>
+        <button class="ask-stop" type="button" (click)="stopAsk()">Stop</button>
+      </div>
     }
 
     @if (!hasConversation) {

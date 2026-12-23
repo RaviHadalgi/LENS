@@ -56,6 +56,12 @@ export interface LocalKnowledgeAnswer extends CategoryConversationAnswer {
   kind: 'local-knowledge-v1';
   outcome: 'matches' | 'related' | 'no-match' | 'no-transcripts' | 'evidence-changed';
   indexing: boolean;
+  synthesis?: {
+    status: 'generated';
+    model: string;
+    blocks: Array<{ text: string; passageIds: string[] }>;
+    missing: string;
+  } | { status: 'insufficient' | 'unavailable' };
 }
 
 export type SaveConversationTurn = {

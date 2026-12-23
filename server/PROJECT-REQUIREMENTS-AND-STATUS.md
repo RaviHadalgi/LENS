@@ -77,7 +77,7 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | Requirement from the shared documents | Status | Current server behavior | Remaining work |
 | --- | --- | --- | --- |
 | Persist, resume, and delete Ask conversations | **Implemented** | The local conversation store creates a session from the first question, appends later question/answer turns to that session, updates its recent timestamp, lists the 30 most recently updated sessions, restores the full ordered context after a restart, and permanently deletes a selected session with all turns through SQLite cascade ownership. | Add rename, search, pagination, and retention controls when required. |
-| Retrieval-first Ask service | **Partial** | Local SQLite FTS5 searches approved versions across all sources or selected Life categories. The server returns cited matching or related excerpts and reports insufficient evidence. | Evaluate semantic retrieval and add local model synthesis, streaming, and follow-up context. |
+| Retrieval-first Ask service | **Partial** | Local SQLite FTS5 returns approved evidence across all sources or selected Life categories. Optional local Ollama synthesizes direct matches with verified quote references. Ask falls back to excerpts when synthesis is unavailable or evidence is insufficient. | Evaluate semantic retrieval, generation quality with real models, streaming, and follow-up context. |
 | Share Life dimensions and source categories | **Implemented** | Both APIs use the same stable dimension IDs and Life priority order. Sources may belong to several dimensions. Renaming retains memberships. Deleting a dimension removes its goals and assignments while retaining the sources and their transcripts. | Add category suggestions from approved transcripts if needed. |
 | Compare across selected saved sources | **Implemented** | The server ranks relevant extracts from current approved transcripts, returns answer highlights and up to three passages per source, and preserves video, version, timestamps, and memberships for shared videos. | Add semantic matching, comparison of agreement or disagreement, and optional saved history. |
 | Suggest Ask questions from saved sources | **Implemented** | The server derives up to four distinct questions from saved source names and up to 16 recent eligible titles per source. It balances title-based suggestions across sources, recognizes common topics, and excludes skipped videos. | Incorporate reviewed transcripts and richer topic ranking when available. |
@@ -174,10 +174,10 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | `GET /api/conversations` | Lists up to 30 Ask sessions in most-recently-updated order with titles and turn counts. |
 | `GET /api/conversations/:conversationId` | Restores one Ask session with all question/answer turns in chronological order. |
 | `POST /api/knowledge/search` | Searches approved transcript passages locally and returns excerpts, citation details, and evidence coverage without saving a conversation turn. Accepts an optional list of category IDs. |
-| `POST /api/conversations/turns` | Creates or appends a turn with local retrieval results. Empty or omitted `categoryIds` searches the approved library. A removed category returns `409`. |
+| `POST /api/conversations/turns` | Creates or appends a turn with approved source excerpts and optional local synthesis. Empty or omitted `categoryIds` searches the approved library. A removed category returns `409`. |
 | `DELETE /api/conversations/:conversationId` | Permanently deletes one Ask session and all of its saved turns; missing sessions return `404`. |
 
-Processing and Ask retrieval are synchronous. New Ask turns store server-generated evidence references. Compare uses its original excerpt retrieval independently.
+Ask retrieves evidence before optional local generation, then returns a single validated answer. At most one generation runs at a time. New Ask turns save evidence references and any valid synthesis. Compare and independent knowledge search remain model-free.
 
 ### Persisted data
 
@@ -227,12 +227,12 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 - Automatic acquisition depends on YouTube serving usable public caption text. YouTube can rate-limit the package or return an empty caption response. Manual paste stays available after both providers fail.
 - The client derives summary excerpts from the available transcript. The server stores the canonical transcript and carries no summary-generation dependency.
 - A pasted transcript is preserved as one source statement. Semantic claims and optional segment editing are future work.
-- No model is used for segmentation, perspective classification, novelty, contradiction detection, synthesis, or verification.
+- Optional Ask synthesis uses a selected local Ollama model only. The model sees at most four approved excerpts and the current question. Structured output and matching quote references are checked before display. Those checks validate provenance but cannot establish that every interpretation is correct.
 - Processing runs inside the request instead of a durable background queue.
 - Skip is stored on the canonical video and applies to all its source links. It is a manual decision without an automated relevance score.
 - The current version's source statements are exposed in the source inventory. Prior content-version and processing-attempt histories remain hidden unless the user deletes the transcript, which removes those records together.
 - The SQLite result payload is serialized JSON; normalized Claim, Segment, Provenance, Concept, and Relationship tables are still needed.
-- Ask indexes up to 16 previously unindexed approved versions per search and indicates when more remain. Ranking uses English-oriented lexical search and runs each question independently. Saved references resolve only while the original version and source scope remain eligible. Superseded and deleted excerpts are omitted on reopen. Earlier preview and category-scoped turn formats remain readable.
+- Ask indexes up to 16 previously unindexed approved versions per search. Lexical ranking uses English-oriented stemming and searches each question independently. An old answer hides its synthesis when any saved evidence is no longer eligible. Earlier preview and category-scoped turn formats remain readable.
 - The category migration matches old names to existing Life dimensions by normalized name and adds unmatched names to Life with the default color. Saved chats keep their historical labels and source scope.
 - Compare searches the selected sources’ current approved transcript versions directly with keyword ranking. Drafts, skipped videos, and historical versions are ineligible. Compare returns exact excerpts with provenance. Semantic matching and cross-source inference remain future work.
 - Ask suggestion generation uses metadata and title-based rules. It does not use transcript text or conversation history.
@@ -252,7 +252,7 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 4. **Implement semantic processing:** topic segmentation, original/normalized claim pairs, context, evidence type, perspective, confidence, ambiguity, and conservative verification.
 5. **Compare new knowledge:** retrieve relevant prior claims and classify repeat, reinforcement, refinement, new perspective, contradiction, and new concept.
 6. **Extend review workflows:** queue uncertain identity, metadata, claims, conflicts, missing evidence, and failed content alongside transcript review. Carry skipped status into future review and retrieval candidates.
-7. **Extend Ask and Compare:** evaluate local semantic indexing, add background indexing and bounded follow-up memory, and implement optional local synthesis, streaming, and conflict views.
+7. **Extend Ask and Compare:** evaluate local synthesis and semantic indexing with approved examples, add background indexing and bounded follow-up memory, and implement streaming and conflict views.
 8. **Add personal knowledge:** user knowledge states, notes, actions, conclusions, and versioned history in separate tables. Add completion history for Life goals and extend Quiz to approved multi-video topics.
 9. **Add background operation:** durable queue, worker leases, scheduled source monitoring, notifications, retry policies, and observability.
 10. **Complete data ownership:** extend source deletion to future knowledge entities, then add Markdown/JSON export, full-account deletion, backup status and retention controls, hosted secrets, and production access controls.
@@ -263,7 +263,8 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 At this reconciliation point:
 
 - After restarting the local API in watch mode, the Angular proxy returned `200` for `/api/health` and the category endpoint requested sign-in. An isolated authenticated check verified the category workflow with the current server code.
-- All **75 server tests** pass. Retrieval coverage verifies shared-video provenance, version and timestamp preservation, category source isolation, partial matches, and invalidation on transcript deletion.
+- All **78 server tests** pass. Local model coverage verifies loopback-only requests, cloud-disabled and local-model checks before prompts, exact citation quotes, and excerpt fallback.
+- An isolated Ollama-compatible fixture verified synthesis, citation persistence, fallback for an inaccurate quote, and hiding saved synthesis after deleting its evidence. Model quality and latency require a local model installation.
 - An isolated authenticated API check verified independent search, server-derived turn results, matching evidence IDs on save, and removal of deleted evidence from saved conversations.
 - A live check for the reported video returned HTTP 429 on the caption download in both providers. The test made no library changes.
 - An isolated authenticated API check verified legacy assignment and chat migration, shared edits in both directions, one search per matching source, and retention of source content after dimension deletion.
@@ -289,6 +290,7 @@ At this reconciliation point:
 
 | Date | Change recorded | Requirement/limitation impact | Verification |
 | --- | --- | --- | --- |
+| 23 December 2026 | Added optional Ollama synthesis for direct Ask matches and validated every generated block's passage references and quotes. | Runtime requires a locally installed model and verified disabled cloud features. Responses are returned after validation. | All 78 server tests and an isolated authenticated API check with a model fixture passed. |
 | 23 December 2026 | Added local FTS5 retrieval for all Ask questions, independent authenticated search, and saved evidence references. | Ranking is lexical and indexing runs in bounded batches on demand. Local model synthesis, semantic retrieval, and streaming remain future work. | All 75 server tests and isolated authenticated API checks passed. |
 | 23 December 2026 | Allowed caption retries from `needs-review` and shared concurrent retries for the same video. | YouTube rate limits still prevent retrieval. The review status and manual paste path remain available. | All 75 server tests passed. Both providers received HTTP 429 for the reported video's caption download. |
 | 23 December 2026 | Integrated Transcript Plus into the manual move-to-review flow with public watch-page fallback. | Both providers depend on public captions and YouTube availability. Drafts still require approval. | All 75 server tests passed, including fixture-based success and rate-limit fallback. Both public samples in the feasibility check were rate-limited. |
