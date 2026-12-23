@@ -1,0 +1,124 @@
+import { Component, computed, DestroyRef, inject, input, OnInit, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
+import { finalize, timeout } from 'rxjs';
+import { LensApiService, type AskModelStatus } from '../../../../core/services/lens-api.service';
+import { LensButton } from '../../../../shared/components/lens-button/lens-button';
+import { LensFormField } from '../../../../shared/components/lens-form-field/lens-form-field';
+import { LensModal } from '../../../../shared/components/lens-modal/lens-modal';
+
+@Component({
+  selector: 'app-ask-model-picker',
+  imports: [FormsModule, LensButton, LensFormField, LensModal],
+  templateUrl: './ask-model-picker.html',
+  styles: `
+    .model-trigger {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 10px;
+      border: 1px solid #dce2e9;
+      border-radius: 8px;
+      background: #fff;
+      color: #485465;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .model-trigger:disabled { opacity: .55; cursor: default; }
+    .model-indicator { width: 7px; height: 7px; border-radius: 50%; background: #909aaa; }
+    .model-indicator.ready { background: #28754a; }
+    .model-status { margin: 0 0 14px; color: #626d7c; font-size: 13px; overflow-wrap: anywhere; }
+    .model-error { margin: 10px 0 0; color: #963c3c; font-size: 13px; }
+  `,
+})
+export class AskModelPicker implements OnInit {
+  private readonly api = inject(LensApiService);
+  private readonly destroyRef = inject(DestroyRef);
+
+  readonly disabled = input(false);
+  protected readonly opened = signal(false);
+  protected readonly checking = signal(false);
+  protected readonly saving = signal(false);
+  protected readonly state = signal<AskModelStatus | null>(null);
+  protected readonly selection = signal<string | null>(null);
+  protected readonly error = signal('');
+  protected readonly busy = computed(() => this.checking() || this.saving());
+
+  protected readonly indicator = computed(() => {
+    const status = this.state();
+    if (this.checking()) return 'Checking';
+    if (!status) return 'Status unknown';
+    if (status.connection === 'offline') return 'Offline';
+    if (status.connection !== 'connected') return 'Unavailable';
+    if (status.modelStatus === 'ready') return 'Ready';
+    return status.modelStatus === 'off' ? 'Connected' : 'Model unavailable';
+  });
+
+  protected readonly message = computed(() => {
+    const status = this.state();
+    if (this.checking()) return 'Checking the Ollama connection…';
+    if (!status) return 'LENS could not check the model connection.';
+    switch (status.connection) {
+      case 'offline': return 'Ollama is offline. Start it on the computer running LENS and check again.';
+      case 'cloud-enabled': return 'Turn off Ollama cloud features to use local models in LENS.';
+      case 'unverified': return 'LENS could not confirm local-only mode or load the installed models.';
+    }
+    switch (status.modelStatus) {
+      case 'ready': return `${status.selectedModel} is available for Ask.`;
+      case 'missing': return `${status.selectedModel} is no longer installed in Ollama.`;
+      case 'incompatible': return `${status.selectedModel} does not support local text answers.`;
+      case 'unchecked': return 'Ollama is connected. The selected model could not be verified.';
+      case 'off': return status.models.length
+        ? 'Ollama is connected. Ask is using source excerpts only.'
+        : 'Ollama is connected. Install a local chat model to enable synthesis.';
+    }
+  });
+
+  ngOnInit(): void {
+    this.check();
+  }
+
+  protected open(): void {
+    this.opened.set(true);
+    this.check();
+  }
+
+  protected close(): void {
+    if (!this.saving()) this.opened.set(false);
+  }
+
+  protected check(): void {
+    if (this.busy()) return;
+    this.checking.set(true);
+    this.error.set('');
+    this.api.getAskModel().pipe(
+      timeout(7_000), takeUntilDestroyed(this.destroyRef), finalize(() => this.checking.set(false)),
+    ).subscribe({
+      next: (status) => this.update(status),
+      error: () => {
+        this.state.set(null);
+        this.error.set('Could not check the model connection. Try again.');
+      },
+    });
+  }
+
+  protected save(): void {
+    const state = this.state();
+    const model = this.selection();
+    if (!state || this.busy() || this.disabled() || model === state.selectedModel) return;
+
+    this.saving.set(true);
+    this.error.set('');
+    this.api.setAskModel(model).pipe(
+      timeout(7_000), takeUntilDestroyed(this.destroyRef), finalize(() => this.saving.set(false)),
+    ).subscribe({
+      next: (status) => this.update(status),
+      error: (error) => this.error.set(error?.error?.message ?? 'Could not save the model. Try again.'),
+    });
+  }
+
+  private update(status: AskModelStatus): void {
+    this.state.set(status);
+    this.selection.set(status.selectedModel);
+  }
+}

@@ -19,6 +19,24 @@ const answer = {
   },
 };
 
+test("persists the selected Ask model and an explicit switch to excerpts only", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "lens-ask-model-"));
+  const databasePath = join(directory, "conversations.sqlite");
+  const store = new ConversationStore(databasePath);
+  try {
+    assert.equal(store.getPreferredAskModel(), undefined);
+    store.setPreferredAskModel("owner/custom:latest");
+    await store.close();
+    assert.equal(store.getPreferredAskModel(), "owner/custom:latest");
+    store.setPreferredAskModel(null);
+    await store.close();
+    assert.equal(store.getPreferredAskModel(), null);
+  } finally {
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("creates a conversation and appends later turns to the same context", async () => {
   const directory = await mkdtemp(join(tmpdir(), "lens-conversations-"));
   const databasePath = join(directory, "conversations.sqlite");

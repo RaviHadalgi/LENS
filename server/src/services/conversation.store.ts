@@ -40,6 +40,19 @@ export class ConversationStore {
 
   constructor(private readonly filePath = DEFAULT_PATH) {}
 
+  getPreferredAskModel(): string | null | undefined {
+    const row = this.database().prepare("SELECT model FROM ask_model_preference WHERE id = 1")
+      .get() as { model: string | null } | undefined;
+    return row?.model;
+  }
+
+  setPreferredAskModel(model: string | null): void {
+    this.database().prepare(`
+      INSERT INTO ask_model_preference (id, model) VALUES (1, ?)
+      ON CONFLICT(id) DO UPDATE SET model = excluded.model
+    `).run(model);
+  }
+
   async listConversations(limit = 30): Promise<ConversationSummary[]> {
     return this.database()
       .prepare(`
@@ -216,6 +229,11 @@ export class ConversationStore {
         created_at TEXT NOT NULL,
         FOREIGN KEY(conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
       );
+
+      CREATE TABLE IF NOT EXISTS ask_model_preference (
+        id INTEGER PRIMARY KEY CHECK(id = 1),
+        model TEXT CHECK(model IS NULL OR length(model) BETWEEN 1 AND 200)
+      ) STRICT;
 
       CREATE INDEX IF NOT EXISTS idx_conversations_updated_at
         ON conversations(updated_at DESC);

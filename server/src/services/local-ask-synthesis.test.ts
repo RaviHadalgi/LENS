@@ -22,7 +22,7 @@ const validOutput = {
   }],
 };
 
-function ollamaFixture(output: unknown, options: { cloudDisabled?: boolean; remote?: boolean } = {}) {
+function ollamaFixture(output: unknown, options: { cloudDisabled?: boolean; remote?: boolean; offline?: boolean } = {}) {
   const calls: Array<{ path: string; body: unknown }> = [];
   const fetchLocal: typeof fetch = async (input, init) => {
     const url = new URL(String(input));
@@ -31,9 +31,23 @@ function ollamaFixture(output: unknown, options: { cloudDisabled?: boolean; remo
     calls.push({ path: url.pathname, body: init?.body ? JSON.parse(String(init.body)) : undefined });
     switch (url.pathname) {
       case "/api/status":
+        if (options.offline) throw new TypeError("Connection refused");
         return Response.json({ cloud: { disabled: options.cloudDisabled ?? true } });
+      case "/api/tags":
+        return Response.json({ models: [
+          { name: "owner/custom:latest", size: 10 },
+          { name: "qwen3:4b", size: 20 },
+          { name: "embed:latest", size: 10 },
+          { name: "network:latest", size: 10, remote_model: "network" },
+          { name: "missing-size:latest", remote_host: "https://example.com" },
+          { name: "model:cloud", size: 10 },
+        ] });
       case "/api/show":
-        return Response.json({ details: { format: "gguf" }, ...(options.remote ? { remote_host: "https://example.com" } : {}) });
+        return Response.json({
+          details: { format: "gguf" },
+          capabilities: String(init?.body).includes("embed:latest") ? ["embedding"] : ["completion"],
+          ...(options.remote ? { remote_host: "https://example.com" } : {}),
+        });
       case "/api/chat":
         return Response.json({ done: true, message: { content: JSON.stringify(output) } });
       default:
@@ -42,6 +56,39 @@ function ollamaFixture(output: unknown, options: { cloudDisabled?: boolean; remo
   };
   return { calls, fetchLocal };
 }
+
+test("checks the connection and verifies the selected installed model without asking a question", async () => {
+  const fixture = ollamaFixture(validOutput);
+  const synthesis = new LocalAskSynthesis("owner/custom", fixture.fetchLocal);
+  assert.deepEqual(await synthesis.status(), {
+    connection: "connected", selectedModel: "owner/custom:latest", modelStatus: "ready",
+    models: ["embed:latest", "owner/custom:latest", "qwen3:4b"],
+  });
+  assert.equal((await synthesis.status("embed:latest")).modelStatus, "incompatible");
+  assert.equal((await synthesis.status("unknown:latest")).modelStatus, "missing");
+  assert.equal((await synthesis.status(null)).modelStatus, "off");
+  assert.ok(!fixture.calls.some(({ path }) => path === "/api/chat"));
+});
+
+test("reports offline and cloud-enabled Ollama without inspecting models", async () => {
+  const offline = ollamaFixture(validOutput, { offline: true });
+  const cloud = ollamaFixture(validOutput, { cloudDisabled: false });
+  assert.equal((await new LocalAskSynthesis(null, offline.fetchLocal).status()).connection, "offline");
+  assert.equal((await new LocalAskSynthesis(null, cloud.fetchLocal).status()).connection, "cloud-enabled");
+  assert.deepEqual(offline.calls.map(({ path }) => path), ["/api/status"]);
+  assert.deepEqual(cloud.calls.map(({ path }) => path), ["/api/status"]);
+});
+
+test("uses the chosen model for generation and honors explicit excerpts-only mode", async () => {
+  const fixture = ollamaFixture(validOutput);
+  const synthesis = new LocalAskSynthesis("qwen3:4b", fixture.fetchLocal);
+  const signal = new AbortController().signal;
+  assert.equal(await synthesis.answer("Battery care", [passage], signal, null), undefined);
+  assert.equal(fixture.calls.length, 0);
+  const answer = await synthesis.answer("Battery care", [passage], signal, "owner/custom:latest");
+  assert.equal(answer?.status, "generated");
+  assert.equal((fixture.calls.at(-1)?.body as { model: string }).model, "owner/custom:latest");
+});
 
 test("uses only selected excerpts and maps exact supporting quotes to saved passage IDs", async () => {
   const fixture = ollamaFixture(validOutput);

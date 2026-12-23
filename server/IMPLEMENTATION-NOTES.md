@@ -182,8 +182,13 @@ this computer, use a local Ollama installation.
    Ollama. [Ollama local-only setup](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features)
 2. Download a local model once, for example with `ollama pull qwen3:4b`.
    [Qwen3 model sizes](https://ollama.com/library/qwen3)
-3. In the ignored `server/.env`, set `LENS_ASK_MODEL=qwen3:4b` to match the
-   installed tag and restart the LENS server. Leave it blank to keep excerpt-only Ask.
+3. In LENS, open **Ask → Local model** and use **Check connection**. Choose an
+   installed text model, including one you created or imported into Ollama, then
+   select **Save selection**. Choose **Source excerpts only** to turn synthesis off.
+
+The choice is saved in the conversation database. You can optionally set an initial
+`LENS_ASK_MODEL` in the ignored `server/.env` before a choice is saved. Backups
+include the preference. Install the chosen model in Ollama on each LENS host.
 
 LENS connects to `127.0.0.1:11434` and checks Ollama's cloud status and model
 metadata before each generation request. If those checks fail, if Ollama is

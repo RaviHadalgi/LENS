@@ -77,6 +77,7 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | Requirement from the shared documents | Status | Current server behavior | Remaining work |
 | --- | --- | --- | --- |
 | Persist, resume, and delete Ask conversations | **Implemented** | The local conversation store creates a session from the first question, appends later question/answer turns to that session, updates its recent timestamp, lists the 30 most recently updated sessions, restores the full ordered context after a restart, and permanently deletes a selected session with all turns through SQLite cascade ownership. | Add rename, search, pagination, and retention controls when required. |
+| Check and configure the local Ask model | **Implemented** | Authenticated endpoints check Ollama, list installed local models, verify text capability for the selected model, and store the owner’s choice for subsequent Ask turns. | Ollama handles model installation and local-only configuration. |
 | Retrieval-first Ask service | **Partial** | Local SQLite FTS5 returns approved evidence across all sources or selected Life categories. Optional local Ollama synthesizes direct matches with verified quote references. Ask falls back to excerpts when synthesis is unavailable or evidence is insufficient. | Evaluate semantic retrieval, generation quality with real models, streaming, and follow-up context. |
 | Share Life dimensions and source categories | **Implemented** | Both APIs use the same stable dimension IDs and Life priority order. Sources may belong to several dimensions. Renaming retains memberships. Deleting a dimension removes its goals and assignments while retaining the sources and their transcripts. | Add category suggestions from approved transcripts if needed. |
 | Compare across selected saved sources | **Implemented** | The server ranks relevant extracts from current approved transcripts, returns answer highlights and up to three passages per source, and preserves video, version, timestamps, and memberships for shared videos. | Add semantic matching, comparison of agreement or disagreement, and optional saved history. |
@@ -108,7 +109,7 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | Secure secrets | **Partial** | The Git-ignored server environment holds provider and backup keys. The owner database stores a salted scrypt password hash and a user-provided public display hint. An existing environment password can be imported once. | Add managed secret storage and rotation for hosted deployments. |
 | Password protection for the local owner | **Implemented** | The loopback-only server seeds the `admin` owner and limits the starter password to the change-password flow. Changing the password verifies the current one, accepts a new password of 5–15 characters, saves the question and hint, and revokes earlier sessions. Failed attempts are throttled, and a browser session expires after eight hours. | Add recovery and optional inactivity locking. |
 | Authentication and remote-access security | **Partial** | The single-owner password gate protects local API access, and the API accepts state changes from the configured app origin. | Design separately for hosted TLS, multiple accounts, per-user data ownership, and remote recovery. |
-| Cost-aware processing | **Partial** | No paid model or media processing is invoked; unchanged transcript input is deduplicated. | Add budgets, usage accounting, caching, model selection, and explicit consent before paid processing. |
+| Cost-aware processing | **Partial** | No paid model or media processing is invoked; unchanged transcript input is deduplicated. | Add budgets, usage accounting, caching, and explicit consent before paid processing. |
 | Backup and recovery through Google Drive | **Implemented** | An opt-in server setting writes encrypted, dated SQLite snapshots to a Google Drive for desktop folder. Manual backup and restore commands are available. The server checks hourly while running and makes one automatic backup per UTC day. | Add backup status in Settings, retention controls, and optional hosted backup support. |
 
 ## Implemented server surface
@@ -172,12 +173,14 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | `PATCH /api/sources/:sourceKey/videos/:videoId/status` | Supports skipping without deleting saved data. Setting `needs-review` again retries eligible captions while preserving the review state. Existing or explicitly removed drafts are respected. |
 | `POST /api/sources/:sourceKey/videos/:videoId/process` | Validates a supplied transcript, runs the processing adapter, and creates or reuses a content version. A successful response includes the available quiz percentage for the resulting current version and selected source. |
 | `GET /api/conversations` | Lists up to 30 Ask sessions in most-recently-updated order with titles and turn counts. |
+| `GET /api/conversations/model` | Reports the saved or initial model, Ollama connection, selected-model readiness, and installed local model names. |
+| `PUT /api/conversations/model` | Saves an installed text-capable model by name or accepts `{"model":null}` for excerpts only. Rejects unavailable choices with `409`. |
 | `GET /api/conversations/:conversationId` | Restores one Ask session with all question/answer turns in chronological order. |
 | `POST /api/knowledge/search` | Searches approved transcript passages locally and returns excerpts, citation details, and evidence coverage without saving a conversation turn. Accepts an optional list of category IDs. |
 | `POST /api/conversations/turns` | Creates or appends a turn with approved source excerpts and optional local synthesis. Empty or omitted `categoryIds` searches the approved library. A removed category returns `409`. |
 | `DELETE /api/conversations/:conversationId` | Permanently deletes one Ask session and all of its saved turns; missing sessions return `404`. |
 
-Ask retrieves evidence before optional local generation, then returns a single validated answer. At most one generation runs at a time. New Ask turns save evidence references and any valid synthesis. Compare and independent knowledge search remain model-free.
+The owner’s saved model or excerpts-only choice overrides the optional initial `LENS_ASK_MODEL` environment value. The connection check reads Ollama metadata. Ask retrieves evidence before optional local generation, then returns a single validated answer. At most one generation runs at a time. New Ask turns save evidence references and any valid synthesis. Compare and independent knowledge search remain model-free.
 
 ### Persisted data
 
@@ -199,6 +202,7 @@ Ask retrieves evidence before optional local generation, then returns a single v
 | `life_check_ins` | Life schema version 5 adds check-in ID, timestamp, unique request UUID, and a JSON snapshot of answers, self-ratings, dimension IDs and labels, and selected source keys. Removing a dimension leaves its historical ratings available. |
 | `owner_credentials` | One owner row in `lens-auth.sqlite` stores the username, salted password hash, starter-password flag, hint question and reminder, and credential version. |
 | `conversations` | Local Ask session identity, first-question title, and created/updated timestamps. |
+| `ask_model_preference` | One owner preference in the conversation database. A null model selects excerpts only. Before the first save, the server uses its optional environment default. |
 | `conversation_turns` | Ordered questions, presentation modes, and timestamps. New turns store the original source scope, retrieval outcome, and passage IDs. Earlier turn formats remain readable. |
 
 The architecture documents also call for Creator, ContentItem, Segment, Claim, Concept, SharedTheme, Relationship, UserKnowledge, PersonalNote, Goal, Action, Conclusion, Provenance, ReviewItem, LifeEvent, and richer ProcessingLog models. Those normalized entities are not yet present.
@@ -227,6 +231,7 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 - Automatic acquisition depends on YouTube serving usable public caption text. YouTube can rate-limit the package or return an empty caption response. Manual paste stays available after both providers fail.
 - The client derives summary excerpts from the available transcript. The server stores the canonical transcript and carries no summary-generation dependency.
 - A pasted transcript is preserved as one source statement. Semantic claims and optional segment editing are future work.
+- Ask discovers models through Ollama on the server host at `127.0.0.1:11434` with cloud features disabled. Readiness checks installed model metadata and completion capability. Actual generation can still fail because of model or hardware limits. Backups include the preference. Install model files separately on a restored host.
 - Optional Ask synthesis uses a selected local Ollama model only. The model sees at most four approved excerpts and the current question. Structured output and matching quote references are checked before display. Those checks validate provenance but cannot establish that every interpretation is correct.
 - Processing runs inside the request instead of a durable background queue.
 - Skip is stored on the canonical video and applies to all its source links. It is a manual decision without an automated relevance score.
@@ -252,7 +257,7 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 4. **Implement semantic processing:** topic segmentation, original/normalized claim pairs, context, evidence type, perspective, confidence, ambiguity, and conservative verification.
 5. **Compare new knowledge:** retrieve relevant prior claims and classify repeat, reinforcement, refinement, new perspective, contradiction, and new concept.
 6. **Extend review workflows:** queue uncertain identity, metadata, claims, conflicts, missing evidence, and failed content alongside transcript review. Carry skipped status into future review and retrieval candidates.
-7. **Extend Ask and Compare:** evaluate local synthesis and semantic indexing with approved examples, add background indexing and bounded follow-up memory, and implement streaming and conflict views.
+7. **Extend Ask and Compare:** evaluate local model choices and semantic indexing with approved examples, add background indexing and bounded follow-up memory, and implement streaming and conflict views.
 8. **Add personal knowledge:** user knowledge states, notes, actions, conclusions, and versioned history in separate tables. Add completion history for Life goals and extend Quiz to approved multi-video topics.
 9. **Add background operation:** durable queue, worker leases, scheduled source monitoring, notifications, retry policies, and observability.
 10. **Complete data ownership:** extend source deletion to future knowledge entities, then add Markdown/JSON export, full-account deletion, backup status and retention controls, hosted secrets, and production access controls.
@@ -263,7 +268,8 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 At this reconciliation point:
 
 - After restarting the local API in watch mode, the Angular proxy returned `200` for `/api/health` and the category endpoint requested sign-in. An isolated authenticated check verified the category workflow with the current server code.
-- All **78 server tests** pass. Local model coverage verifies loopback-only requests, cloud-disabled and local-model checks before prompts, exact citation quotes, and excerpt fallback.
+- All **82 server tests** pass. Model coverage checks offline and cloud-enabled states, installed model filtering, text capability, preference persistence, selected-model generation, and excerpt fallback.
+- An isolated authenticated test verified model listing, selecting a different model, rejecting unavailable and embedding-only choices, using the saved model for synthesis, and restoring excerpts-only answers.
 - An isolated Ollama-compatible fixture verified synthesis, citation persistence, fallback for an inaccurate quote, and hiding saved synthesis after deleting its evidence. Model quality and latency require a local model installation.
 - An isolated authenticated API check verified independent search, server-derived turn results, matching evidence IDs on save, and removal of deleted evidence from saved conversations.
 - A live check for the reported video returned HTTP 429 on the caption download in both providers. The test made no library changes.
@@ -290,6 +296,7 @@ At this reconciliation point:
 
 | Date | Change recorded | Requirement/limitation impact | Verification |
 | --- | --- | --- | --- |
+| 23 December 2026 | Added authenticated Ollama status and model preference endpoints and applied the saved selection to new Ask answers. | Model readiness uses metadata from local Ollama. | All 82 server tests and isolated authenticated API checks passed. |
 | 23 December 2026 | Added optional Ollama synthesis for direct Ask matches and validated every generated block's passage references and quotes. | Runtime requires a locally installed model and verified disabled cloud features. Responses are returned after validation. | All 78 server tests and an isolated authenticated API check with a model fixture passed. |
 | 23 December 2026 | Added local FTS5 retrieval for all Ask questions, independent authenticated search, and saved evidence references. | Ranking is lexical and indexing runs in bounded batches on demand. Local model synthesis, semantic retrieval, and streaming remain future work. | All 75 server tests and isolated authenticated API checks passed. |
 | 23 December 2026 | Allowed caption retries from `needs-review` and shared concurrent retries for the same video. | YouTube rate limits still prevent retrieval. The review status and manual paste path remain available. | All 75 server tests passed. Both providers received HTTP 429 for the reported video's caption download. |

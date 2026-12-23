@@ -1,0 +1,35 @@
+<button class="model-trigger" type="button" [disabled]="disabled()" aria-haspopup="dialog" (click)="open()">
+  <span class="model-indicator" [class.ready]="indicator() === 'Ready'" aria-hidden="true"></span>
+  Local model · {{ indicator() }}
+</button>
+
+<app-lens-modal title="Local model" [open]="opened()" [closeOnBackdrop]="!saving()" (closed)="close()">
+  <p class="model-status" role="status">{{ message() }}</p>
+  @if (state(); as status) {
+    <app-lens-form-field label="Model for Ask" forId="ask-model-choice">
+      <select id="ask-model-choice" class="lens-select" [ngModel]="selection()"
+        [ngModelOptions]="{ standalone: true }" (ngModelChange)="selection.set($event)"
+        [disabled]="busy() || disabled()">
+        <option [ngValue]="null">Source excerpts only</option>
+        @if (status.selectedModel && !status.models.includes(status.selectedModel)) {
+          <option [ngValue]="status.selectedModel" disabled>{{ status.selectedModel }} (unavailable)</option>
+        }
+        @for (model of status.models; track model) {
+          <option [ngValue]="model">{{ model }}</option>
+        }
+      </select>
+    </app-lens-form-field>
+  }
+  @if (error()) {
+    <p class="model-error" role="alert">{{ error() }}</p>
+  }
+  <div lens-modal-footer>
+    <app-lens-button variant="secondary" [loading]="checking()" [disabled]="busy()" (click)="check()">
+      Check connection
+    </app-lens-button>
+    <app-lens-button [loading]="saving()" [disabled]="busy() || disabled() || !state() || selection() === state()?.selectedModel"
+      (click)="save()">
+      Save selection
+    </app-lens-button>
+  </div>
+</app-lens-modal>

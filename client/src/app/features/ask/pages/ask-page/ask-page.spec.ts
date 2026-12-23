@@ -4,14 +4,15 @@ import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ConversationStateService } from '../../../../core/services/conversation-state.service';
-import { LensApiService, type LensConversation } from '../../../../core/services/lens-api.service';
+import { LensApiService, type AskModelStatus, type LensConversation } from '../../../../core/services/lens-api.service';
 import { AskPage } from './ask-page';
 
 describe('Ask source suggestions', () => {
   let fixture: ComponentFixture<AskPage>;
   let routeParams: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
   let active: BehaviorSubject<LensConversation | null>;
-  const api = { listAskSuggestions: vi.fn(), listSourceCategories: vi.fn() };
+  const api = { listAskSuggestions: vi.fn(), listSourceCategories: vi.fn(), getAskModel: vi.fn(), setAskModel: vi.fn() };
+  const offline: AskModelStatus = { connection: 'offline', selectedModel: null, modelStatus: 'off', models: [] };
   const conversationState = {
     get activeConversation() {
       return active.value;
@@ -27,6 +28,7 @@ describe('Ask source suggestions', () => {
   beforeEach(async () => {
     vi.resetAllMocks();
     api.listSourceCategories.mockReturnValue(of({ categories: [] }));
+    api.getAskModel.mockReturnValue(of(offline));
     active = new BehaviorSubject<LensConversation | null>(null);
     routeParams = new BehaviorSubject(convertToParamMap({}));
     conversationState.loadConversation.mockReturnValue(of(null));
@@ -40,6 +42,41 @@ describe('Ask source suggestions', () => {
       ],
     }).compileComponents();
     fixture = TestBed.createComponent(AskPage);
+  });
+
+  it('checks Ollama and lets the user save an installed model or use excerpts only', async () => {
+    const installed = 'owner/custom:latest';
+    const connected: AskModelStatus = { ...offline, connection: 'connected', models: ['qwen3:4b', installed] };
+    api.listAskSuggestions.mockReturnValue(of({ suggestions: [] }));
+    api.getAskModel.mockReturnValueOnce(of(offline)).mockReturnValueOnce(of(offline)).mockReturnValueOnce(of(connected));
+    api.setAskModel.mockReturnValueOnce(of({ ...connected, selectedModel: installed, modelStatus: 'ready' }))
+      .mockReturnValueOnce(of(connected));
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const trigger = root.querySelector<HTMLButtonElement>('.model-trigger')!;
+    expect(trigger.textContent).toContain('Offline');
+    trigger.click();
+    fixture.detectChanges();
+    const dialog = root.querySelector<HTMLElement>('[role="dialog"]')!;
+    const action = (label: string) => [...dialog.querySelectorAll('button')]
+      .find((button) => button.textContent?.trim() === label)!;
+    expect(dialog.textContent).toContain('Ollama is offline');
+    action('Check connection').click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(trigger.textContent).toContain('Connected');
+
+    for (const [label, model] of [[installed, installed], ['Source excerpts only', null]] as const) {
+      const select = dialog.querySelector<HTMLSelectElement>('#ask-model-choice')!;
+      select.value = [...select.options].find((option) => option.text === label)!.value;
+      select.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      action('Save selection').click();
+      fixture.detectChanges();
+      expect(api.setAskModel).toHaveBeenLastCalledWith(model);
+      expect(trigger.textContent).toContain(model ? 'Ready' : 'Connected');
+    }
   });
 
   it('uses current source suggestions on Ask and refreshes them for a new chat', async () => {

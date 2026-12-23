@@ -14,6 +14,7 @@ import {
 } from '../../components/source-perspective-card/source-perspective-card';
 
 import { SuggestionCard } from '../../components/suggestion-card/suggestion-card';
+import { AskModelPicker } from '../../components/ask-model-picker/ask-model-picker';
 import { LensBadge } from '../../../../shared/components/lens-badge/lens-badge';
 import { ConversationStateService } from '../../../../core/services/conversation-state.service';
 import {
@@ -32,6 +33,7 @@ import {
     LensBadge,
     RouterLink,
     CompareResult,
+    AskModelPicker,
   ],
   templateUrl: './ask-page.html',
   styleUrl: './ask-page.css',

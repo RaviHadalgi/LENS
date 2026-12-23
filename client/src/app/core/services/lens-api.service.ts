@@ -71,6 +71,13 @@ export type SaveConversationTurn = {
   categoryIds: number[];
 };
 
+export interface AskModelStatus {
+  connection: 'connected' | 'offline' | 'cloud-enabled' | 'unverified';
+  selectedModel: string | null;
+  modelStatus: 'off' | 'unchecked' | 'missing' | 'incompatible' | 'ready';
+  models: string[];
+}
+
 export interface ConversationSummary {
   id: string;
   title: string;
@@ -436,6 +443,14 @@ export class LensApiService {
 
   listConversations(): Observable<{ conversations: ConversationSummary[] }> {
     return this.http.get<{ conversations: ConversationSummary[] }>(`${this.baseUrl}/conversations`);
+  }
+
+  getAskModel(): Observable<AskModelStatus> {
+    return this.http.get<AskModelStatus>(`${this.baseUrl}/conversations/model`);
+  }
+
+  setAskModel(model: string | null): Observable<AskModelStatus> {
+    return this.http.put<AskModelStatus>(`${this.baseUrl}/conversations/model`, { model });
   }
 
   getConversation(conversationId: string): Observable<{ conversation: LensConversation }> {

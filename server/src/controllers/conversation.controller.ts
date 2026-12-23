@@ -13,6 +13,7 @@ import {
 const conversationStore = new ConversationStore();
 const libraryStore = new YouTubeSyncStore();
 const localSynthesis = new LocalAskSynthesis();
+const modelPreferenceInput = z.object({ model: z.string().trim().min(1).max(200).nullable() });
 
 const appendTurnSchema = z.object({
   conversationId: z.string().uuid().nullable(),
@@ -77,6 +78,28 @@ export async function listConversations(
   res.status(200).json({
     conversations: await conversationStore.listConversations(),
   });
+}
+
+export async function getAskModel(_req: Request, res: Response): Promise<void> {
+  res.json(await localSynthesis.status(conversationStore.getPreferredAskModel()));
+}
+
+export async function setAskModel(req: Request, res: Response): Promise<void> {
+  const input = modelPreferenceInput.safeParse(req.body);
+  if (!input.success) {
+    res.status(400).json({ message: "Choose an installed model or Source excerpts only." });
+    return;
+  }
+  const { model } = input.data;
+  const status = await localSynthesis.status(model);
+  if (model !== null && status.modelStatus !== "ready") {
+    res.status(409).json({ message: status.modelStatus === "incompatible"
+      ? "That model does not support text answers. Choose a chat model."
+      : "This model is unavailable. Check Ollama's connection and choose an installed local model." });
+    return;
+  }
+  conversationStore.setPreferredAskModel(status.selectedModel);
+  res.json(status);
 }
 
 export async function getConversation(
@@ -145,7 +168,7 @@ export async function appendConversationTurn(
   const disconnect = () => controller.abort();
   res.once("close", disconnect);
   const synthesis = retrieval.outcome === "matches" && !retrieval.indexing
-    ? await localSynthesis.answer(question, retrieval.passages, controller.signal)
+    ? await localSynthesis.answer(question, retrieval.passages, controller.signal, conversationStore.getPreferredAskModel())
     : undefined;
   res.off("close", disconnect);
   if (res.destroyed) return;
