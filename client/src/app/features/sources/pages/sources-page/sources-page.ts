@@ -12,6 +12,7 @@ import { LensButton } from '../../../../shared/components/lens-button/lens-butto
 import { LensToast } from '../../../../shared/components/lens-toast/lens-toast';
 import { LensApiService } from '../../../../core/services/lens-api.service';
 import { SourceCategoryEditor } from '../../components/source-category-editor/source-category-editor';
+import { SourceCategoryOverflow } from '../../components/source-category-overflow/source-category-overflow';
 import { TranscriptSummaryPipe } from './transcript-summary.pipe';
 import {
   formatStatementTimestamp,
@@ -82,6 +83,7 @@ interface CreatorProfile extends SourceProfile {
     DecimalPipe,
     TranscriptSummaryPipe,
     SourceCategoryEditor,
+    SourceCategoryOverflow,
   ],
   templateUrl: './sources-page.html',
   styleUrl: './sources-page.css',

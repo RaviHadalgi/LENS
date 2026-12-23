@@ -36,7 +36,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | Requirement from the shared documents | Status | Current client behavior | Remaining work |
 | --- | --- | --- | --- |
 | Add a YouTube channel, playlist, or video by URL | **Implemented** | The modal previews supported YouTube URLs. Save source imports a channel, a playlist, or one video and opens its inventory. Playlists require a working server API key. | Add additional source platforms. |
-| Organize saved sources by Life dimension | **Implemented** | Sources shares its categories with Life. A source can belong to several dimensions. Filter by category narrows the source cards and their pagination. Life priority controls category order. | Add assignment suggestions if needed. |
+| Organize saved sources by Life dimension | **Implemented** | Sources shares its categories with Life. Each card shows the first two assigned dimensions in Life priority order and a `+N` chip for any others. The chip reveals the remaining names on hover or activation. Filter by category searches all assignments. | Add assignment suggestions if needed. |
 | Show source metadata before processing | **Implemented** | The analysis step shows a conservative creator draft and the available source metadata. With a server API key, it also shows YouTube's channel statistics or public video and playlist details when provided. | Add source identity corrections and display more of the available metadata where useful. |
 | Review and edit creator identity without fabricated credentials | **Partial** | The profile step uses public metadata and marks identity for review. Profile changes and personal notes save with the source and can be reopened and changed with Edit profile. | Store evidence for individual profile fields and verify credentials independently. |
 | Choose full channel, playlists, recent videos, or selected videos | **Partial** | Add a specific playlist or video by its URL. A channel or playlist can start with one page or import a larger history batch. Older week continues from the saved position. | Add multi-select from a channel and a background import for its full history. |
@@ -190,6 +190,7 @@ The root and unknown routes redirect to `/ask`. Workspace routes require a valid
 
 - Natural-language input and up to four suggestion cards from the current library. Ask reloads them on a new chat, excludes skipped videos, and links users to Sources when suggestions are unavailable for an empty library.
 - Create or rename shared categories from **Life** or **Sources → Manage categories**. Select a source and use **Categories** to assign it to one or more Life dimensions. Use **Filter by category** to narrow the library. The delete confirmation explains that the dimension's goals and source assignments are removed.
+- Hover over the `+N` chip on a source card to preview the other categories, or activate it to keep the list open. Press Escape or click outside to dismiss it.
 - In Ask, open **Source categories** and select one or more groups. A source shared by two selected groups is searched once. The latest turn's available categories are selected again when you reopen a chat.
 - Current/all, related, and deep analysis selector.
 - Source perspective cards with creator, perspective, context, statement, and timestamp presentation.
@@ -246,12 +247,13 @@ The local server stores Ask turns and their ordering. Category-scoped answers di
 
 At this reconciliation point:
 
-- All **85 client tests** pass, including opening the transcript editor with a draft and with the manual paste fallback.
+- All **86 client tests** pass, including the source card's two-chip limit, overflow count, hover, click, and Escape behavior.
+- An isolated browser verified that five assigned categories show two chips and `+3`. Hover revealed the three remaining names, clicking kept them visible, and Escape closed the list without selecting the source card.
 - An isolated browser verified overlapping source assignments, source filtering, a saved category-scoped answer with two distinct sources, a follow-up after reload, and selecting a category in Compare.
 - An isolated browser verified both actions under the far-right avatar, returning to Tracker from Change password, and reaching login after Sign out.
 - The isolated server backup and restore check confirmed that LENS data can be recovered for a new installation. Backup and recovery use the server environment and command line.
-- The Angular production build passes with `NG_BUILD_CACHE_STORE=sqlite`. The Sources stylesheet produces a 180-byte budget warning.
-- The initial production bundle is approximately **403.62 kB raw** and **104.08 kB estimated transfer**. Sources loads in a separate **96.53 kB** raw route bundle.
+- The Angular production build passes with `NG_BUILD_CACHE_STORE=sqlite`. The Sources stylesheet produces a 271-byte budget warning.
+- The initial production bundle is approximately **403.80 kB raw** and **104.13 kB estimated transfer**. Sources loads in a separate **99.49 kB** raw route bundle.
 - In an isolated browser, Compare submitted two selected sources and showed timestamped excerpts. Selecting all included a third source with a clear no-match message. The local Compare route preserved the sign-in gate.
 - Browser verification covers initial sign-in, changing the starter password, the question and hint, sign-out, and reopening saved data with the new password.
 - An isolated browser preview verified the empty state, all eight prompts, saving and reloading two check-ins, changes between check-ins, earlier history, navigation back to the wheel, and a selected source's versioned and timestamped excerpt.
@@ -277,6 +279,7 @@ At this reconciliation point:
 
 | Date | Change recorded | Requirement/limitation impact | Verification |
 | --- | --- | --- | --- |
+| 23 December 2026 | Limited source cards to two category chips and added `+N` overflow with hover and click or keyboard activation. | Category filtering and assignments continue to use every assigned dimension. | All 86 client tests and the production build passed. Verified hover, click, and Escape in an isolated browser. |
 | 23 December 2026 | Made Move to review open the transcript editor with the fetched draft or an empty paste field when retrieval fails. | Approval is still required. Edited or pasted text saves as a single untimed source statement. | All 85 client tests and the production build passed. |
 | 23 December 2026 | Shared the Life dimension list across Sources, Ask, and Compare and clarified the deletion confirmations in Life and Sources. | Assign sources to a dimension before using it to scope a question. Ungrouped Ask still uses mock answers. | All 84 client tests and the production build passed. The shared workflow passed an isolated API check. |
 | 23 December 2026 | Added source category management, overlapping assignments, filtering, category-scoped Ask, and category selection in Compare. | Category-scoped answers use keyword-ranked evidence. Ungrouped Ask still uses mock answers. | All 84 client tests, the production build, and an isolated browser check passed. |

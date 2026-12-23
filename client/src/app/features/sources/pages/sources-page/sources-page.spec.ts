@@ -79,6 +79,47 @@ describe('SourcesPage', () => {
     expect(component).toBeTruthy();
   });
 
+  it('shows two category chips and reveals the remaining names without selecting the source', () => {
+    component.sources = [{
+      sourceKey: 'saved', name: 'Saved source', perspective: 'YouTube channel',
+      status: 'verified', contentCount: 5, conceptCount: 0,
+    }];
+    const categories = ['Personal growth', 'Mental health', 'Relationships', 'Family', 'Life management']
+      .map((name, index) => ({ id: index + 1, name, sourceKeys: ['saved'] }));
+    component.updateCategories(categories.slice(0, 2));
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.source-category-chips button')).toBeNull();
+
+    component.updateCategories(categories);
+    fixture.detectChanges();
+    const chipRow = root.querySelector('.source-category-chips')!;
+    expect(Array.from(chipRow.querySelectorAll(':scope > app-lens-badge'), (badge) => badge.textContent.trim()))
+      .toEqual(['Personal growth', 'Mental health']);
+    const overflow = chipRow.querySelector('app-source-category-overflow')!;
+    const trigger = overflow.querySelector('button')!;
+    expect(trigger.textContent.trim()).toBe('+3');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(overflow.querySelector('ul')).toBeNull();
+
+    overflow.dispatchEvent(Object.assign(new Event('pointerenter'), { pointerType: 'mouse' }));
+    fixture.detectChanges();
+    expect(Array.from(overflow.querySelectorAll('li'), (item) => item.textContent.trim()))
+      .toEqual(['Relationships', 'Family', 'Life management']);
+    overflow.dispatchEvent(new Event('pointerleave'));
+    fixture.detectChanges();
+    expect(overflow.querySelector('ul')).toBeNull();
+
+    const selectSource = vi.spyOn(component, 'selectSource');
+    trigger.click();
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(selectSource).not.toHaveBeenCalled();
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  });
+
   it('should load sources from the API', () => {
     apiMock.listSources.mockReturnValue(
       of({

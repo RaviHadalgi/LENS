@@ -84,6 +84,10 @@
   display: grid;
 }
 
+.source-grid-item:has(.categories-open) {
+  z-index: 1;
+}
+
 .source-card {
   min-height: 190px;
   display: flex;
@@ -316,6 +320,10 @@
 
 .sources-pagination {
   margin: 12px 0;
+}
+
+.source-category-chips {
+  position: relative;
 }
 
 .sources-pagination select,

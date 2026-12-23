@@ -108,8 +108,11 @@
                 @if (categoriesFor(source.sourceKey); as assigned) {
                   @if (assigned.length) {
                     <div class="source-category-chips">
-                      @for (category of assigned; track category.id) {
+                      @for (category of assigned.slice(0, 2); track category.id) {
                         <app-lens-badge tone="neutral">{{ category.name }}</app-lens-badge>
+                      }
+                      @if (assigned.length > 2) {
+                        <app-source-category-overflow [categories]="assigned.slice(2)" />
                       }
                     </div>
                   }
