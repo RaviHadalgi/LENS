@@ -19,6 +19,7 @@ it('sends only checked sources and shows their attributed context', async () => 
     ],
   };
   const api = {
+    listSourceCategories: () => of({ categories: [] }),
     listSources: () => of({ sources: [
       { sourceKey: 'workshop', displayName: 'Workshop' },
       { sourceKey: 'owner', displayName: 'Owner' },

@@ -1,7 +1,8 @@
-import { Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { catchError, distinctUntilChanged, map, of, Subject, switchMap, timeout } from 'rxjs';
+import { CompareResult } from '../../../compare/components/compare-result/compare-result';
 
 import {
   AskInput,
@@ -20,6 +21,7 @@ import {
   type AskSuggestion,
   type ConversationAnswer,
   type ConversationTurn,
+  type SourceCategory,
 } from '../../../../core/services/lens-api.service';
 
 export type LensAnswer = ConversationAnswer;
@@ -32,6 +34,7 @@ export type LensAnswer = ConversationAnswer;
     SuggestionCard,
     LensBadge,
     RouterLink,
+    CompareResult,
   ],
   templateUrl: './ask-page.html',
   styleUrl: './ask-page.css',
@@ -42,6 +45,7 @@ export class AskPage implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly suggestionRequests = new Subject<void>();
 
   question = '';
@@ -54,6 +58,10 @@ export class AskPage implements OnInit {
 
   readonly suggestions = signal<AskSuggestion[]>([]);
   readonly suggestionState = signal<'loading' | 'ready' | 'error'>('loading');
+  readonly categories = signal<SourceCategory[]>([]);
+  readonly categoryIds = signal<number[]>([]);
+  readonly selectedCategories = computed(() => this.categories().filter(({ id }) => this.categoryIds().includes(id)));
+  readonly categoryError = signal(false);
 
   private readonly baseAnswer: LensAnswer = {
     summary:
@@ -101,6 +109,7 @@ export class AskPage implements OnInit {
   }
 
   ngOnInit(): void {
+    this.loadCategories();
     this.suggestionRequests.pipe(
       switchMap(() => this.api.listAskSuggestions().pipe(
         timeout(10_000),
@@ -118,15 +127,20 @@ export class AskPage implements OnInit {
         this.activeConversationId = conversation?.id ?? null;
         this.turns = conversation?.turns ?? [];
 
-        if (conversation?.turns.length) {
-          this.selectedMode = conversation.turns.at(-1)?.mode ?? 'all';
+        const lastTurn = conversation?.turns.at(-1);
+        if (lastTurn) {
+          this.selectedMode = lastTurn.mode;
+          const answer = lastTurn.answer;
+          this.categoryIds.set('comparison' in answer ? answer.categories.map(({ id }) => id) : []);
         } else {
           this.question = '';
           this.selectedMode = 'all';
+          this.categoryIds.set([]);
           this.conversationError = '';
           this.loadingConversation = false;
           this.savingConversation = false;
         }
+        this.changeDetector.markForCheck();
       });
 
     this.route.queryParamMap
@@ -140,6 +154,21 @@ export class AskPage implements OnInit {
       });
   }
 
+  loadCategories(): void {
+    this.categoryError.set(false);
+    this.api.listSourceCategories().pipe(timeout(10_000), takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: ({ categories }) => {
+        this.categories.set(categories);
+        this.categoryIds.update((ids) => ids.filter((id) => categories.some((category) => category.id === id)));
+      },
+      error: () => this.categoryError.set(true),
+    });
+  }
+
+  toggleCategory(id: number, checked: boolean): void {
+    this.categoryIds.update((ids) => checked ? [...new Set([...ids, id])] : ids.filter((item) => item !== id));
+  }
+
   ask(): void {
     const cleaned = this.question.trim();
 
@@ -148,7 +177,7 @@ export class AskPage implements OnInit {
     }
 
     const previousConversationId = this.activeConversationId;
-    const answer = this.buildMockAnswer(cleaned, this.selectedMode);
+    const categoryIds = this.selectedCategories().map(({ id }) => id);
     this.savingConversation = true;
     this.conversationError = '';
 
@@ -156,11 +185,12 @@ export class AskPage implements OnInit {
       conversationId: previousConversationId,
       question: cleaned,
       mode: this.selectedMode,
-      answer,
-    }).subscribe({
+      ...(categoryIds.length ? { categoryIds } : { answer: this.buildMockAnswer(cleaned, this.selectedMode) }),
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: ({ conversation }) => {
         this.question = '';
         this.savingConversation = false;
+        this.changeDetector.markForCheck();
 
         if (
           !previousConversationId &&
@@ -177,6 +207,8 @@ export class AskPage implements OnInit {
         this.savingConversation = false;
         this.conversationError =
           error?.error?.message ?? 'LENS could not save this conversation. Please try again.';
+        this.changeDetector.markForCheck();
+        if (error.status === 409) this.loadCategories();
       },
     });
   }
@@ -213,6 +245,7 @@ export class AskPage implements OnInit {
     this.conversationState.loadConversation(conversationId).subscribe({
       next: () => {
         this.loadingConversation = false;
+        this.changeDetector.markForCheck();
       },
       error: (error) => {
         console.error('Failed to load conversation:', error);

@@ -1,7 +1,6 @@
 import { Routes } from '@angular/router';
 import { AppShell } from './layout/app-shell/app-shell/app-shell';
 import { AskPage } from './features/ask/pages/ask-page/ask-page';
-import { SourcesPage } from './features/sources/pages/sources-page/sources-page';
 import { requireSignIn } from './core/auth/auth-access';
 
 const loadQuizAnalysisPage = () =>
@@ -24,7 +23,8 @@ export const routes: Routes = [
       },
       {
         path: 'sources',
-        component: SourcesPage,
+        loadComponent: () =>
+          import('./features/sources/pages/sources-page/sources-page').then((module) => module.SourcesPage),
       },
       {
         path: 'review',

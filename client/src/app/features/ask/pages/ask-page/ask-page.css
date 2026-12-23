@@ -246,3 +246,28 @@
     padding: 20px;
   }
 }
+.ask-category-picker { position: relative; font-size: 13px; }
+.ask-category-picker summary {
+  padding: 6px 9px;
+  border: 1px solid #dce2e9;
+  border-radius: 8px;
+  background: #f7f8fa;
+  cursor: pointer;
+}
+.ask-category-picker fieldset {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  gap: 7px;
+  width: min(210px, 55vw);
+  max-height: 190px;
+  overflow: auto;
+  padding: 10px;
+  border: 1px solid #dce2e9;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 8px 18px #17202a18;
+}
+.ask-category-picker label { display: flex; gap: 8px; align-items: center; overflow-wrap: anywhere; }
+.ask-category-picker input { accent-color: #5149b8; }
+.ask-category-picker button { color: #443aa2; text-align: left; text-decoration: underline; }

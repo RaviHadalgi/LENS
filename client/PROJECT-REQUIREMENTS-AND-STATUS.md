@@ -1,6 +1,6 @@
 # LENS Client Requirements and Implementation Status
 
-Last reconciled: 22 December 2026
+Last reconciled: 23 December 2026
 
 This document reconciles the LENS product specification, technical architecture, development checkpoint, and implementation trackers with the client code that exists today. The shared Word documents describe intended behavior and earlier plans; the checked-in Angular application is the authority for current behavior.
 
@@ -36,6 +36,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | Requirement from the shared documents | Status | Current client behavior | Remaining work |
 | --- | --- | --- | --- |
 | Add a YouTube channel, playlist, or video by URL | **Implemented** | The modal previews supported YouTube URLs. Save source imports a channel, a playlist, or one video and opens its inventory. Playlists require a working server API key. | Add additional source platforms. |
+| Organize saved sources into user-defined categories | **Implemented** | Manage categories creates, renames, and deletes categories. A source can belong to several categories. Filter by category narrows the source cards and their pagination. | Add category ordering if needed. |
 | Show source metadata before processing | **Implemented** | The analysis step shows a conservative creator draft and the available source metadata. With a server API key, it also shows YouTube's channel statistics or public video and playlist details when provided. | Add source identity corrections and display more of the available metadata where useful. |
 | Review and edit creator identity without fabricated credentials | **Partial** | The profile step uses public metadata and marks identity for review. Profile changes and personal notes save with the source and can be reopened and changed with Edit profile. | Store evidence for individual profile fields and verify credentials independently. |
 | Choose full channel, playlists, recent videos, or selected videos | **Partial** | Add a specific playlist or video by its URL. A channel or playlist can start with one page or import a larger history batch. Older week continues from the saved position. | Add multi-select from a channel and a background import for its full history. |
@@ -63,7 +64,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 
 | Requirement from the shared documents | Status | Current client behavior | Remaining work |
 | --- | --- | --- | --- |
-| Natural-language Ask interface | **Partial** | Ask input, submission behavior, Enter/Shift+Enter handling, suggestions, multi-turn conversation layout, and answer cards are implemented. Each submitted turn is saved to the active local session, but responses are generated from local mock data. | Connect Ask to a real server retrieval and synthesis API. |
+| Natural-language Ask interface | **Partial** | Ask saves turns to local sessions. Selecting one or more Source categories searches those groups’ approved transcripts and shows source links, timestamps, versions, and context. Ungrouped Ask still uses mock answers. | Extend grounded retrieval to ungrouped Ask and semantic follow-up questions. |
 | Suggest questions based on saved sources | **Implemented** | A blank Ask session displays up to four questions derived from saved source names and recent video titles. Cards identify their source, and selecting one fills the editable question box without submitting. | Use transcript topics to improve relevance when saved titles are vague. |
 | Persist, resume, and delete Ask conversations | **Implemented** | The first question creates a session titled from that question. Follow-ups remain in the same context, update its position in Recent, and survive reload/restart. Selecting Recent restores every ordered turn. New chat immediately clears the page and invalidates older in-flight work so the next question creates a separate session. Each Recent row has a confirmed Delete action; deleting the open session returns Ask to a clean new chat. | Add conversation rename, search, pagination, and retention controls when required. |
 | Quick/current, related knowledge, and deep analysis levels | **Partial** | The interface exposes All, Related, and Deep modes and changes mock copy. | Define the final names/contracts and send mode-specific queries to the server. |
@@ -112,11 +113,11 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 | --- | --- |
 | `/login` | Shows the username and password fields. First-time users see the starter credentials, and anyone can select a saved hint question to reveal its reminder. |
 | `/change-password` | Lets a signed-in owner enter the current password, a new password of 5–15 characters twice, and the optional hint question and reminder. The first sign-in opens this form before the workspace. |
-| `/ask` | Working persistent multi-turn interface. `?chat=<conversationId>` restores a saved session; answers are still mock and no real retrieval occurs. |
-| `/sources` | Working local-server integration for analysis, channel sync, latest-content refresh, newest-first weekly inventory pages, compact knowledge-first video cards with version and a bold, color-coded quiz score when available, expandable Transcript knowledge, transcript replacement/deletion, video status, processing, and confirmed source deletion. |
+| `/ask` | Persistent multi-turn interface. Source categories limits a question to selected groups and returns cited transcript evidence. `?chat=<conversationId>` restores a saved session. |
+| `/sources` | Saved source categories and category filtering, channel sync, latest-content refresh, weekly inventory, versioned transcripts, video review and processing, quiz scores, and confirmed source deletion. |
 | `/knowledge` | Not defined; sidebar navigation ultimately falls back to `/ask`. |
 | `/review` | Lists pending and skipped videos by source and supports transcript approval, skip, and restore. |
-| `/compare` | Ask a question across one, several, or all saved sources, then open cited transcript excerpts and inspect each source’s context. |
+| `/compare` | Ask a question across one, several, or all saved sources. Select by category fills the source selection, which can then be adjusted. |
 | `/quiz` | Builds a source-only quiz from an approved video transcript. A link with `source` and `topic` parameters preselects those items when they are still eligible. |
 | `/quiz/analysis` | Shows the completed quiz thumbnail grid with the latest score and attempt count for each source and topic. |
 | `/quiz/analysis/:sourceKey/:videoId` | Opens one topic’s scores, version-matched comparison, attempt history, and latest missed questions with source evidence. |
@@ -188,6 +189,8 @@ The root and unknown routes redirect to `/ask`. Workspace routes require a valid
 ### Working Ask presentation
 
 - Natural-language input and up to four suggestion cards from the current library. Ask reloads them on a new chat, excludes skipped videos, and links users to Sources when suggestions are unavailable for an empty library.
+- In Sources, use **Manage categories** to create, rename, or delete categories. Select a source and use **Categories** to assign it to one or more groups. Use **Filter by category** to narrow the library.
+- In Ask, open **Source categories** and select one or more groups. A source shared by two selected groups is searched once. The latest turn's available categories are selected again when you reopen a chat.
 - Current/all, related, and deep analysis selector.
 - Source perspective cards with creator, perspective, context, statement, and timestamp presentation.
 - Common-ground and differences sections.
@@ -197,14 +200,13 @@ The root and unknown routes redirect to `/ask`. Workspace routes require a valid
 - New chat clears the active session and URL immediately; late load/save responses cannot restore the previous context.
 - Each Recent session has a Delete action with a permanent-deletion confirmation. Confirming removes the session and all messages; cancel leaves it unchanged.
 
-Ask questions, modes, answers, and ordering are stored by the local server. Answer content and statistics are currently mock data and must not be treated as retrieved LENS knowledge.
+The local server stores Ask turns and their ordering. Category-scoped answers display excerpts and citations from the current approved source transcripts. Ungrouped answers and their statistics use mock data.
 
 ## Current limitations
 
-- Ask calls the server to persist and restore conversation history, but it does not search source knowledge or generate grounded answers.
 - Suggested questions use local source names and a sample of recent video titles. Titles that lack useful context can yield broader source-based prompts.
 - Ask, Sources, Review, Compare, Quiz, Life, and Tracker are routable. Knowledge and Settings remain navigation placeholders.
-- Compare uses keyword-ranked excerpts from the current approved transcripts. Questions run independently and the current answer is held in the page for that visit. Semantic paraphrase matching and inference about agreement or disagreement remain future work.
+- Compare and category-scoped Ask use keyword-ranked excerpts from current approved transcripts. Compare questions run independently and its current answer is held for that visit. A saved category-scoped Ask turn retains its original source selection and refreshes the evidence on reopen. Semantic paraphrase matching and inference about agreement or disagreement remain future work.
 - Tracker counts sign-ins from this update onward. Reloads and additional tabs keep the current session. The legacy browser-visit total is shown separately when available. Content totals cover retained data and the daily series uses UTC.
 - Anyone who can open the login screen can reveal the saved hint. The hint serves as a reminder. Browser password recovery remains future work. An eight-hour session limit applies, and a server restart clears existing sessions.
 - Review currently handles videos in `needs-review` and `skipped`. Newly discovered videos enter the queue when a caption draft is saved or the user chooses Move to review in Sources. Failed processing can be retried from Sources.
@@ -232,7 +234,7 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 3. **Improve transcript work:** add configurable caption-provider policy, user-requested refresh, availability/retry diagnostics, timestamp-aware editing, individual segment controls, better excerpt selection for repetitive captions, and personal notes stored separately from source statements.
 4. **Expose processing evidence:** add views for statements, normalized claims, provenance, attempts, versions, failures, changed-content diffs, and supported version-history actions.
 5. **Extend Review:** add source identity, failed content, uncertain claims, conflicts, and missing evidence alongside the transcript queues. Add decision reasons and review history.
-6. **Connect Ask to retrieval:** replace mock answers with real local queries, citations, timestamps, and retrieval explanations. Use transcript topics to enrich suggestions and retain the implemented persistent session flow.
+6. **Extend Ask retrieval:** use approved transcripts for ungrouped questions, improve follow-up context, and explain why excerpts matched. Use transcript topics to enrich suggestions.
 7. **Build Knowledge and extend Compare:** browse concepts, claims, and themes, inspect relationships, add semantic comparison, and show position changes over time.
 8. **Add user judgment:** implement the full knowledge-state vocabulary and separate notes, actions, and conclusions. Extend Life goals with completion history and Quiz with more comprehension question formats.
 9. **Build monitoring feedback:** background sync and processing progress, completion and failure notices, and new-content summaries.
@@ -244,11 +246,12 @@ Ask questions, modes, answers, and ordering are stored by the local server. Answ
 
 At this reconciliation point:
 
-- All **83 client tests** pass. The avatar menu test covers opening, Escape and outside-click dismissal, password navigation, and retry after a sign-out error.
+- All **84 client tests** pass, including sending selected category IDs for a question.
+- An isolated browser verified overlapping source assignments, source filtering, a saved category-scoped answer with two distinct sources, a follow-up after reload, and selecting a category in Compare.
 - An isolated browser verified both actions under the far-right avatar, returning to Tracker from Change password, and reaching login after Sign out.
 - The isolated server backup and restore check confirmed that LENS data can be recovered for a new installation. Backup and recovery use the server environment and command line.
-- The Angular production build passes.
-- The production bundle is approximately **479.48 kB raw** and **117.74 kB estimated transfer**. Tracker loads in a separate **13.16 kB** raw route bundle.
+- The Angular production build passes with `NG_BUILD_CACHE_STORE=sqlite`. The Sources stylesheet produces a 180-byte budget warning.
+- The initial production bundle is approximately **403.63 kB raw** and **104.08 kB estimated transfer**. Sources loads in a separate **95.75 kB** raw route bundle.
 - In an isolated browser, Compare submitted two selected sources and showed timestamped excerpts. Selecting all included a third source with a clear no-match message. The local Compare route preserved the sign-in gate.
 - Browser verification covers initial sign-in, changing the starter password, the question and hint, sign-out, and reopening saved data with the new password.
 - An isolated browser preview verified the empty state, all eight prompts, saving and reloading two check-ins, changes between check-ins, earlier history, navigation back to the wheel, and a selected source's versioned and timestamped excerpt.
@@ -274,6 +277,7 @@ At this reconciliation point:
 
 | Date | Change recorded | Requirement/limitation impact | Verification |
 | --- | --- | --- | --- |
+| 23 December 2026 | Added source category management, overlapping assignments, filtering, category-scoped Ask, and category selection in Compare. | Category-scoped answers use keyword-ranked evidence. Ungrouped Ask still uses mock answers. | All 84 client tests, the production build, and an isolated browser check passed. |
 | 24 November 2026 | Reconciled all five shared LENS documents with the current Angular client; documented the application shell, mock Ask experience, Sources integration, inventory states, transcript submission, retry, and content-version feedback. Added the mandatory documentation-maintenance rule. | Requirements are now classified as Implemented, Partial, or Not implemented. Ask retrieval, remaining product routes, automatic transcripts, persisted creator edits, review, user knowledge, Life, settings, and ownership controls remain future work. | All 28 client tests and the Angular production build passed. Documentation consistency check passed. |
 | 24 November 2026 | Added a Remove source action and confirmation modal. Cancel/close preserves the source; confirmation calls the deletion API, removes the source from the library, and clears selected content state. Failed deletion leaves the source visible and shows a retryable error. | Confirmed source deletion is implemented. Export, backup, full-account deletion, and deletion coverage for future knowledge entities remain future work. | All 32 client tests passed; the production build and documentation consistency checks passed. |
 | 24 November 2026 | Added Fetch latest beside the selected source controls. It refreshes the saved source, reloads its inventory and count, blocks overlapping refreshes, and reports new-content or already-current outcomes. | Manual latest-content refresh is implemented for saved YouTube channels. Scheduled refresh and non-channel source support remain future work. | All 35 client tests passed; server deduplication coverage and the Angular production build passed. |

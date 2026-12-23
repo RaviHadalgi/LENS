@@ -17,8 +17,26 @@
         <p>Creators and channels LENS is learning from.</p>
       </div>
 
-      <app-lens-badge tone="neutral" [pill]="true"> {{ sources.length }} sources </app-lens-badge>
+      <div class="source-category-controls">
+        @if (categories.length) {
+          <select class="lens-select" aria-label="Filter by category" [ngModel]="categoryFilter"
+            (ngModelChange)="setCategoryFilter($event)">
+            <option [ngValue]="null">All categories</option>
+            @for (category of categories; track category.id) {
+              <option [ngValue]="category.id">{{ category.name }}</option>
+            }
+          </select>
+        }
+        <app-lens-button variant="secondary" size="small" [disabled]="categoriesLoading || categoryLoadError"
+          (click)="categoryEditor = 'manage'">Manage categories</app-lens-button>
+        <app-lens-badge tone="neutral" [pill]="true">{{ filteredSources.length }} sources</app-lens-badge>
+      </div>
     </div>
+    @if (categoryLoadError) {
+      <p class="source-library-state error" role="alert">Could not load categories.
+        <button type="button" (click)="loadCategories()">Try again</button>
+      </p>
+    }
 
     @if (sourcesLoading) {
       <div class="source-library-state">Loading sources…</div>
@@ -28,6 +46,8 @@
       </div>
     } @else if (sources.length === 0) {
       <div class="source-library-state">No sources have been added yet.</div>
+    } @else if (!filteredSources.length) {
+      <div class="source-library-state">This category has no saved sources.</div>
     } @else {
       @if (sourceLibraryPageCount > 1) {
         <nav class="sources-pagination" aria-label="Source library pages">
@@ -85,6 +105,15 @@
                 <div class="source-stats">
                   <span>{{ source.contentCount }} items</span>
                 </div>
+                @if (categoriesFor(source.sourceKey); as assigned) {
+                  @if (assigned.length) {
+                    <div class="source-category-chips">
+                      @for (category of assigned; track category.id) {
+                        <app-lens-badge tone="neutral">{{ category.name }}</app-lens-badge>
+                      }
+                    </div>
+                  }
+                }
 
                 <div class="source-card-footer">
                   @if (source.status === 'verified') {
@@ -124,6 +153,8 @@
           </div>
 
           <div class="source-inventory-actions">
+            <app-lens-button variant="secondary" size="small" [disabled]="categoriesLoading || categoryLoadError"
+              (click)="categoryEditor = selectedSource">Categories</app-lens-button>
             <app-lens-button
               variant="secondary"
               size="small"
@@ -1197,4 +1228,8 @@
       }
     </div>
   </app-lens-modal>
+  @if (categoryEditor !== null) {
+    <app-source-category-editor [categories]="categories" [source]="categoryEditor === 'manage' ? null : categoryEditor"
+      (updated)="updateCategories($event)" (closed)="categoryEditor = null" />
+  }
 </section>

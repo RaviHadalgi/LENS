@@ -11,6 +11,7 @@ import { LensFormField } from '../../../../shared/components/lens-form-field/len
 import { LensButton } from '../../../../shared/components/lens-button/lens-button';
 import { LensToast } from '../../../../shared/components/lens-toast/lens-toast';
 import { LensApiService } from '../../../../core/services/lens-api.service';
+import { SourceCategoryEditor } from '../../components/source-category-editor/source-category-editor';
 import { TranscriptSummaryPipe } from './transcript-summary.pipe';
 import {
   formatStatementTimestamp,
@@ -26,6 +27,7 @@ import {
 
 import type {
   SourceType,
+  SourceCategory,
   SourceBackfill,
   SourceProfile,
   AnalyzeSourceResponse,
@@ -79,6 +81,7 @@ interface CreatorProfile extends SourceProfile {
     DatePipe,
     DecimalPipe,
     TranscriptSummaryPipe,
+    SourceCategoryEditor,
   ],
   templateUrl: './sources-page.html',
   styleUrl: './sources-page.css',
@@ -127,6 +130,11 @@ export class SourcesPage implements OnInit, OnDestroy {
   sourcesError = '';
   readonly sourcesPerPage = 3;
   sourceLibraryPage = 1;
+  categories: SourceCategory[] = [];
+  categoryFilter: number | null = null;
+  categoriesLoading = false;
+  categoryLoadError = false;
+  categoryEditor: 'manage' | Source | null = null;
 
   selectedSource: Source | null = null;
   showDeleteSource = false;
@@ -149,6 +157,7 @@ export class SourcesPage implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.loadSources();
+    this.loadCategories();
   }
 
   ngOnDestroy(): void {
@@ -158,7 +167,7 @@ export class SourcesPage implements OnInit, OnDestroy {
   }
 
   get sourceLibraryPageCount(): number {
-    return Math.max(1, Math.ceil(this.sources.length / this.sourcesPerPage));
+    return Math.max(1, Math.ceil(this.filteredSources.length / this.sourcesPerPage));
   }
 
   get sourceLibraryPages(): number[] {
@@ -167,7 +176,45 @@ export class SourcesPage implements OnInit, OnDestroy {
 
   get visibleSources(): Source[] {
     const firstIndex = (this.sourceLibraryPage - 1) * this.sourcesPerPage;
-    return this.sources.slice(firstIndex, firstIndex + this.sourcesPerPage);
+    return this.filteredSources.slice(firstIndex, firstIndex + this.sourcesPerPage);
+  }
+
+  get filteredSources(): Source[] {
+    if (this.categoryFilter === null) return this.sources;
+    const keys = new Set(this.categories.find(({ id }) => id === this.categoryFilter)?.sourceKeys);
+    return this.sources.filter(({ sourceKey }) => keys.has(sourceKey));
+  }
+
+  categoriesFor(sourceKey: string): SourceCategory[] {
+    return this.categories.filter(({ sourceKeys }) => sourceKeys.includes(sourceKey));
+  }
+
+  setCategoryFilter(category: number | null): void {
+    this.categoryFilter = category;
+    this.sourceLibraryPage = 1;
+  }
+
+  loadCategories(): void {
+    this.categoriesLoading = true;
+    this.categoryLoadError = false;
+    this.api.listSourceCategories().pipe(timeout(10_000)).subscribe({
+      next: ({ categories }) => {
+        this.categoriesLoading = false;
+        this.updateCategories(categories);
+      },
+      error: () => {
+        this.categoriesLoading = false;
+        this.categoryLoadError = true;
+        this.changeDetector.markForCheck();
+      },
+    });
+  }
+
+  updateCategories(categories: SourceCategory[]): void {
+    this.categories = categories;
+    if (this.categoryFilter !== null && !categories.some(({ id }) => id === this.categoryFilter)) this.setCategoryFilter(null);
+    this.showSourcePage(this.sourceLibraryPage);
+    this.changeDetector.markForCheck();
   }
 
   showSourcePage(page: number): void {
@@ -473,6 +520,7 @@ export class SourcesPage implements OnInit, OnDestroy {
         }));
 
         this.sourcesLoading = false;
+        if (selectSourceKey) this.setCategoryFilter(null);
         const selectedIndex = this.sources.findIndex(
           (source) => source.sourceKey === selectSourceKey,
         );
@@ -877,6 +925,9 @@ export class SourcesPage implements OnInit, OnDestroy {
     this.api.deleteSource(source.sourceKey).subscribe({
       next: () => {
         this.sources = this.sources.filter((item) => item.sourceKey !== source.sourceKey);
+        this.updateCategories(this.categories.map((category) => ({
+          ...category, sourceKeys: category.sourceKeys.filter((key) => key !== source.sourceKey),
+        })));
         this.showSourcePage(this.sourceLibraryPage);
 
         if (this.selectedSource?.sourceKey === source.sourceKey) {

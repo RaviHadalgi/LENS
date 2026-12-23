@@ -1,16 +1,15 @@
-import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { finalize, timeout } from 'rxjs';
-import { LensApiService, type CompareAnswer, type SourceAccount } from '../../../core/services/lens-api.service';
+import { LensApiService, type CompareAnswer, type SourceAccount, type SourceCategory } from '../../../core/services/lens-api.service';
 import { LensButton } from '../../../shared/components/lens-button/lens-button';
-import { formatStatementTimestamp, getStatementSourceUrl, getVideoTitle } from '../../sources/source-video';
+import { CompareResult } from '../components/compare-result/compare-result';
 
 @Component({
   selector: 'app-compare-page',
-  imports: [FormsModule, LensButton, NgTemplateOutlet, RouterLink],
+  imports: [FormsModule, LensButton, CompareResult, RouterLink],
   templateUrl: './compare-page.html',
   styleUrl: './compare-page.css',
 })
@@ -20,6 +19,7 @@ export class ComparePage implements OnInit {
   private loadedSources = false;
 
   protected readonly sources = signal<SourceAccount[]>([]);
+  protected readonly categories = signal<SourceCategory[]>([]);
   protected readonly selected = signal(new Set<string>());
   protected readonly filter = signal('');
   protected readonly question = signal('');
@@ -28,18 +28,11 @@ export class ComparePage implements OnInit {
   protected readonly submitting = signal(false);
   protected readonly error = signal('');
   protected readonly answer = signal<CompareAnswer | null>(null);
-  protected readonly getVideoTitle = getVideoTitle;
-  protected readonly formatStatementTimestamp = formatStatementTimestamp;
-  protected readonly getStatementSourceUrl = getStatementSourceUrl;
 
   protected readonly filteredSources = computed(() => {
     const filter = this.filter().trim().toLowerCase();
     return this.sources().filter((source) => this.sourceName(source).toLowerCase().includes(filter));
   });
-  protected readonly sourceNames = computed(() => new Map(
-    this.answer()?.sources.map(({ sourceKey, name }) => [sourceKey, name]),
-  ));
-
   ngOnInit(): void {
     this.loadSources();
   }
@@ -47,6 +40,10 @@ export class ComparePage implements OnInit {
   protected loadSources(): void {
     this.loading.set(true);
     this.sourceError.set(false);
+    this.api.listSourceCategories().pipe(timeout(10_000), takeUntilDestroyed(this.destroy)).subscribe({
+      next: ({ categories }) => this.categories.set(categories),
+      error: () => this.categories.set([]),
+    });
     this.api.listSources().pipe(
       timeout(10_000), takeUntilDestroyed(this.destroy), finalize(() => this.loading.set(false)),
     ).subscribe({
@@ -60,6 +57,11 @@ export class ComparePage implements OnInit {
       },
       error: () => this.sourceError.set(true),
     });
+  }
+
+  protected selectCategory(id: number): void {
+    const category = this.categories().find((item) => item.id === id);
+    if (category) this.selected.set(new Set(category.sourceKeys.filter((key) => this.sources().some((source) => source.sourceKey === key))));
   }
 
   protected sourceName(source: SourceAccount): string {

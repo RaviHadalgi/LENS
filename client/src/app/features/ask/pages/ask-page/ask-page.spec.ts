@@ -11,7 +11,7 @@ describe('Ask source suggestions', () => {
   let fixture: ComponentFixture<AskPage>;
   let routeParams: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
   let active: BehaviorSubject<LensConversation | null>;
-  const api = { listAskSuggestions: vi.fn() };
+  const api = { listAskSuggestions: vi.fn(), listSourceCategories: vi.fn() };
   const conversationState = {
     get activeConversation() {
       return active.value;
@@ -26,6 +26,7 @@ describe('Ask source suggestions', () => {
 
   beforeEach(async () => {
     vi.resetAllMocks();
+    api.listSourceCategories.mockReturnValue(of({ categories: [] }));
     active = new BehaviorSubject<LensConversation | null>(null);
     routeParams = new BehaviorSubject(convertToParamMap({}));
     conversationState.loadConversation.mockReturnValue(of(null));
@@ -77,5 +78,22 @@ describe('Ask source suggestions', () => {
     fixture.detectChanges();
     expect(root.querySelector('.suggestion-feedback a')?.getAttribute('href')).toBe('/sources');
     expect(root.querySelector('.suggestion-card')).toBeNull();
+  });
+
+  it('submits source categories instead of using the default answer for that question', () => {
+    api.listSourceCategories.mockReturnValue(of({ categories: [
+      { id: 1, name: 'Health', sourceKeys: ['shared'] },
+      { id: 2, name: 'Relationships', sourceKeys: ['shared'] },
+    ] }));
+    api.listAskSuggestions.mockReturnValue(of({ suggestions: [] }));
+    conversationState.saveTurn.mockReturnValue(of({ conversation: { id: 'saved' }, created: true }));
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    root.querySelectorAll<HTMLInputElement>('.ask-category-picker input').forEach((choice) => choice.click());
+    fixture.componentInstance.question = 'What matters for a healthy relationship?';
+    fixture.componentInstance.ask();
+    expect(conversationState.saveTurn).toHaveBeenCalledWith({
+      conversationId: null, question: 'What matters for a healthy relationship?', mode: 'all', categoryIds: [1, 2],
+    });
   });
 });

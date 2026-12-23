@@ -68,6 +68,12 @@ export interface SourceInventory {
   contentCount: number;
 }
 
+export interface SourceCategory {
+  id: number;
+  name: string;
+  sourceKeys: string[];
+}
+
 export interface SourceAccount {
   sourceKey: string;
   platform: "youtube";
@@ -455,6 +461,63 @@ export class YouTubeSyncStore {
       .all() as unknown as Array<SourceAccount & SourceInventory>;
 
     return rows;
+  }
+
+  listSourceCategories(): SourceCategory[] {
+    const rows = this.database().prepare(`
+      SELECT category.id, category.name,
+        json_group_array(membership.source_key) FILTER (WHERE membership.source_key IS NOT NULL) AS members
+      FROM source_categories AS category
+      LEFT JOIN source_category_memberships AS membership ON membership.category_id = category.id
+      GROUP BY category.id
+      ORDER BY category.name_key, category.id
+    `).all() as unknown as Array<{ id: number; name: string; members: string }>;
+    return rows.map(({ members, ...category }) => ({ ...category, sourceKeys: JSON.parse(members) }));
+  }
+
+  createSourceCategory(name: string): boolean {
+    return this.database().prepare(`
+      INSERT INTO source_categories (name, name_key) VALUES (?, ?)
+      ON CONFLICT(name_key) DO NOTHING
+    `).run(name, name.normalize('NFKC').toLowerCase()).changes === 1;
+  }
+
+  renameSourceCategory(id: number, name: string): 'updated' | 'duplicate' | 'missing' {
+    const db = this.database();
+    const key = name.normalize('NFKC').toLowerCase();
+    if (db.prepare(`
+      UPDATE source_categories SET name = ?, name_key = ?
+      WHERE id = ? AND NOT EXISTS (SELECT 1 FROM source_categories WHERE name_key = ? AND id <> ?)
+    `).run(name, key, id, key, id).changes === 1) return 'updated';
+    return db.prepare('SELECT 1 FROM source_categories WHERE id = ?').get(id) ? 'duplicate' : 'missing';
+  }
+
+  deleteSourceCategory(id: number): boolean {
+    return this.database().prepare('DELETE FROM source_categories WHERE id = ?').run(id).changes === 1;
+  }
+
+  setSourceCategories(sourceKey: string, categoryIds: number[]): 'updated' | 'missing-source' | 'missing-category' {
+    const db = this.database();
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      if (!db.prepare('SELECT 1 FROM source_accounts WHERE source_key = ?').get(sourceKey)) {
+        db.exec('ROLLBACK');
+        return 'missing-source';
+      }
+      const ids = JSON.stringify([...new Set(categoryIds)]);
+      if (db.prepare('SELECT value FROM json_each(?) WHERE value NOT IN (SELECT id FROM source_categories)').get(ids)) {
+        db.exec('ROLLBACK');
+        return 'missing-category';
+      }
+      db.prepare('DELETE FROM source_category_memberships WHERE source_key = ?').run(sourceKey);
+      db.prepare(`INSERT INTO source_category_memberships (source_key, category_id)
+        SELECT ?, value FROM json_each(?)`).run(sourceKey, ids);
+      db.exec('COMMIT');
+      return 'updated';
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
   }
 
   async deleteSource(sourceKey: string): Promise<DeletedSourceData | null> {
@@ -1337,6 +1400,18 @@ export class YouTubeSyncStore {
         id TEXT PRIMARY KEY NOT NULL,
         started_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS source_categories (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        name_key TEXT NOT NULL UNIQUE
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS source_category_memberships (
+        source_key TEXT NOT NULL REFERENCES source_accounts(source_key) ON DELETE CASCADE,
+        category_id INTEGER NOT NULL REFERENCES source_categories(id) ON DELETE CASCADE,
+        PRIMARY KEY (source_key, category_id)
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS idx_source_category_memberships_category
+        ON source_category_memberships(category_id);
       CREATE TABLE IF NOT EXISTS source_video_links (
         source_key TEXT NOT NULL,
         video_id TEXT NOT NULL REFERENCES youtube_videos(video_id) ON DELETE CASCADE,

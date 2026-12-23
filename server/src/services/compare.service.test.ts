@@ -68,3 +68,31 @@ test("compares selected approved transcripts, preserves provenance, and skips st
   const all = compareSources(question, accounts, store.compareVideos(keys));
   assert.equal(all.sources.find(({ sourceKey }) => sourceKey === "unselected")?.passages[0].title, "outside");
 });
+
+test("keeps overlapping source categories across reopen and cascades memberships on deletion", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "lens-categories-"));
+  const store = new YouTubeSyncStore(join(directory, "library.sqlite"));
+  t.after(async () => { await store.close(); await rm(directory, { recursive: true, force: true }); });
+  await store.upsertSource({
+    sourceId: "shared", channelId: "shared", channelUrl: "https://www.youtube.com/@shared",
+    handle: null, lastCheckedAt: null, lastSuccessfulSyncAt: null,
+  });
+  assert.equal(store.createSourceCategory("Health"), true);
+  assert.equal(store.createSourceCategory("Relationships"), true);
+  assert.equal(store.createSourceCategory("health"), false);
+  const [health, relationships] = store.listSourceCategories();
+  assert.equal(store.setSourceCategories("shared", [health.id, relationships.id, health.id]), "updated");
+  assert.equal(store.setSourceCategories("shared", [999]), "missing-category");
+  assert.equal(store.renameSourceCategory(relationships.id, "HEALTH"), "duplicate");
+  assert.equal(store.renameSourceCategory(relationships.id, "Family"), "updated");
+  await store.close();
+
+  assert.deepEqual(store.listSourceCategories(), [
+    { id: relationships.id, name: "Family", sourceKeys: ["shared"] },
+    { id: health.id, name: "Health", sourceKeys: ["shared"] },
+  ]);
+  assert.equal(store.deleteSourceCategory(health.id), true);
+  assert.ok(await store.getSourceAccount("shared"));
+  await store.deleteSource("shared");
+  assert.deepEqual(store.listSourceCategories(), [{ id: relationships.id, name: "Family", sourceKeys: [] }]);
+});

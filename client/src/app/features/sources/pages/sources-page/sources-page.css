@@ -274,7 +274,9 @@
 }
 
 .video-week-heading,
-.sources-pagination {
+.sources-pagination,
+.source-category-controls,
+.source-category-chips {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -304,10 +306,15 @@
   font-size: 13px;
 }
 
-.sources-pagination {
+.sources-pagination,
+.source-category-controls,
+.source-category-chips {
   flex-wrap: wrap;
   justify-content: flex-start;
   gap: 8px;
+}
+
+.sources-pagination {
   margin: 12px 0;
 }
 
@@ -325,11 +332,13 @@
   width: 244px;
 }
 
-.sources-pagination select {
+.sources-pagination select,
+.source-category-controls select {
   width: auto;
 }
 
 .sources-pagination select,
+.source-category-controls select,
 .week-picker summary,
 .video-menu summary {
   height: 34px;

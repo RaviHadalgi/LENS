@@ -14,6 +14,7 @@ export type AnalysisMode = 'all' | 'related' | 'deep';
 export class AskInput {
   @Input() value = '';
   @Input() selectedMode: AnalysisMode = 'all';
+  @Input() scoped = false;
 
   @Output() valueChange = new EventEmitter<string>();
   @Output() modeChange = new EventEmitter<AnalysisMode>();

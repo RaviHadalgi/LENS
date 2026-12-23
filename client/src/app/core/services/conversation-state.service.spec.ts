@@ -3,9 +3,13 @@ import { of, Subject } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ConversationStateService } from './conversation-state.service';
-import { LensApiService, type LensConversation } from './lens-api.service';
+import { LensApiService, type ConversationAnswer, type LensConversation } from './lens-api.service';
 
 describe('ConversationStateService', () => {
+  const savedAnswer: ConversationAnswer = {
+    summary: 'Saved answer', sources: [], commonGround: '', differences: '',
+    stats: { sources: 0, knowledgeItems: 0, repeatedFiltered: 0, newConnections: 0 },
+  };
   const conversation: LensConversation = {
     id: '4c3ff1b7-2ed7-4e35-bd10-736f1d05ca6c',
     title: 'Saved conversation',
@@ -16,10 +20,7 @@ describe('ConversationStateService', () => {
       id: 1,
       question: 'Saved conversation',
       mode: 'all',
-      answer: {
-        summary: 'Saved answer', sources: [], commonGround: '', differences: '',
-        stats: { sources: 0, knowledgeItems: 0, repeatedFiltered: 0, newConnections: 0 },
-      },
+      answer: savedAnswer,
       createdAt: '2026-11-24T00:00:00.000Z',
     }],
   };
@@ -86,7 +87,7 @@ describe('ConversationStateService', () => {
       conversationId: null,
       question: conversation.title,
       mode: 'all',
-      answer: conversation.turns[0]!.answer,
+      answer: savedAnswer,
     }).subscribe();
 
     expect(service.activeConversation?.id).toBe(conversation.id);
@@ -126,7 +127,7 @@ describe('ConversationStateService', () => {
       conversationId: null,
       question: conversation.title,
       mode: 'all',
-      answer: conversation.turns[0]!.answer,
+      answer: savedAnswer,
     }).subscribe();
 
     service.startNewChat();

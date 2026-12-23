@@ -1,6 +1,6 @@
 # LENS Server Requirements and Implementation Status
 
-Last reconciled: 22 December 2026
+Last reconciled: 23 December 2026
 
 This document reconciles the LENS product specification, technical architecture, development checkpoint, and implementation trackers with the server code that exists today. The shared Word documents describe product intent and earlier plans; the checked-in code is the authority for current behavior.
 
@@ -77,7 +77,8 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | Requirement from the shared documents | Status | Current server behavior | Remaining work |
 | --- | --- | --- | --- |
 | Persist, resume, and delete Ask conversations | **Implemented** | The local conversation store creates a session from the first question, appends later question/answer turns to that session, updates its recent timestamp, lists the 30 most recently updated sessions, restores the full ordered context after a restart, and permanently deletes a selected session with all turns through SQLite cascade ownership. | Add rename, search, pagination, and retention controls when required. |
-| Retrieval-first Ask service | **Not implemented** | The server persists Ask session history, but it does not query, retrieve, rank, or synthesize knowledge. | Implement local retrieval, intent parsing, scoped context assembly, and cited synthesis, then generate answers on the server rather than accepting the current client mock payload. |
+| Retrieval-first Ask service | **Partial** | Category-scoped questions use server-side retrieval over the union of selected sources’ approved transcripts, with citations and per-source context. Ungrouped Ask keeps the original client answer flow. | Extend grounded retrieval to ungrouped Ask, with semantic matching and follow-up context. |
+| User-defined source categories and overlapping membership | **Implemented** | SQLite stores category names with stable IDs. One source can join several categories. Renaming retains memberships, and deleting a category removes its links while retaining sources. | Add custom ordering if needed. |
 | Compare across selected saved sources | **Implemented** | The server ranks relevant extracts from current approved transcripts, returns answer highlights and up to three passages per source, and preserves video, version, timestamps, and memberships for shared videos. | Add semantic matching, comparison of agreement or disagreement, and optional saved history. |
 | Suggest Ask questions from saved sources | **Implemented** | The server derives up to four distinct questions from saved source names and up to 16 recent eligible titles per source. It balances title-based suggestions across sources, recognizes common topics, and excludes skipped videos. | Incorporate reviewed transcripts and richer topic ranking when available. |
 | Ask modes: quick, deep, compare, source-only, evidence, timeline, conflicts, decision support | **Not implemented** | Conversation turns retain the selected `all`, `related`, or `deep` presentation mode, but no mode changes server-side retrieval or synthesis. | Add explicit query modes and mode-specific response contracts. |
@@ -129,6 +130,8 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | --- | --- |
 | `GET /api/health` | Basic service health response. |
 | `POST /api/compare` | Accepts a question and selected source keys. Searches retained current approved transcripts for those sources and returns attributed highlights and context per source. An empty selection is invalid. A stale source key returns `409`. |
+| `GET /api/source-categories`, `POST /api/source-categories`, and `PATCH` or `DELETE /api/source-categories/:id` | Lists, creates, renames, or deletes source categories with their membership lists. Names are unique without regard to capitalization. |
+| `PUT /api/source-categories/memberships` | Replaces one source’s category memberships in one transaction. Deleting a source or category removes its memberships. |
 | `GET /api/auth/session` | Returns session expiry, whether the starter password still needs to change, and the saved hint question and reminder. |
 | `POST /api/auth/login` and `POST /api/auth/logout` | Verifies the username and password and issues an eight-hour session, or revokes the current session and clears its cookie. Starter sessions can change the password and sign out. |
 | `PUT /api/auth/password` | Requires a session and the current password. Validates the new password length of 5–15 characters, confirmation, and the optional hint pair. Saves the new credentials, revokes prior sessions, and issues a replacement session. Existing passwords remain valid for verification. |
@@ -165,7 +168,7 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | `POST /api/sources/:sourceKey/videos/:videoId/process` | Validates a supplied transcript, runs the processing adapter, and creates or reuses a content version. A successful response includes the available quiz percentage for the resulting current version and selected source. |
 | `GET /api/conversations` | Lists up to 30 Ask sessions in most-recently-updated order with titles and turn counts. |
 | `GET /api/conversations/:conversationId` | Restores one Ask session with all question/answer turns in chronological order. |
-| `POST /api/conversations/turns` | Creates a session for a first turn or appends a validated turn to an existing session. |
+| `POST /api/conversations/turns` | Creates or appends a turn. With `categoryIds`, resolves the selected categories to distinct member sources and retrieves approved transcript evidence. A removed category returns `409`. |
 | `DELETE /api/conversations/:conversationId` | Permanently deletes one Ask session and all of its saved turns; missing sessions return `404`. |
 
 The process request is synchronous. Conversation endpoints persist the client-generated Ask payload. The separate Compare endpoint retrieves and ranks transcript excerpts for the selected sources.
@@ -175,6 +178,7 @@ The process request is synchronous. Conversation endpoints persist the client-ge
 | Current table | What it stores |
 | --- | --- |
 | `source_accounts` | Platform/source identity, URL, saved profile and display name, history continuation, and sync timestamps. |
+| `source_categories` and `source_category_memberships` | Stable category IDs, case-insensitive name uniqueness, and many-to-many links to source accounts. |
 | `source_video_links` | Additional source memberships for a video that already has a canonical record. |
 | `youtube_videos` | Stable YouTube ID, source ownership, metadata, workflow status, current content-version reference, and automatic transcript fetch state/draft metadata. Databases from the copied-summary release may retain its unused column. |
 | `video_processing_attempts` | Processing ownership, state, timing, safe error, and content-version reference. |
@@ -187,7 +191,7 @@ The process request is synchronous. Conversation endpoints persist the client-ge
 | `life_check_ins` | Life schema version 5 adds check-in ID, timestamp, unique request UUID, and a JSON snapshot of answers, self-ratings, dimension IDs and labels, and selected source keys. Removing a dimension leaves its historical ratings available. |
 | `owner_credentials` | One owner row in `lens-auth.sqlite` stores the username, salted password hash, starter-password flag, hint question and reminder, and credential version. |
 | `conversations` | Local Ask session identity, first-question title, and created/updated timestamps. |
-| `conversation_turns` | Ordered questions, selected presentation modes, serialized client-generated answers, and timestamps for each session. |
+| `conversation_turns` | Ordered questions, presentation modes, timestamps, and either a serialized client answer or the category labels and member keys used for scoped retrieval. |
 
 The architecture documents also call for Creator, ContentItem, Segment, Claim, Concept, SharedTheme, Relationship, UserKnowledge, PersonalNote, Goal, Action, Conclusion, Provenance, ReviewItem, LifeEvent, and richer ProcessingLog models. Those normalized entities are not yet present.
 
@@ -220,7 +224,7 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 - Skip is stored on the canonical video and applies to all its source links. It is a manual decision without an automated relevance score.
 - The current version's source statements are exposed in the source inventory. Prior content-version and processing-attempt histories remain hidden unless the user deletes the transcript, which removes those records together.
 - The SQLite result payload is serialized JSON; normalized Claim, Segment, Provenance, Concept, and Relationship tables are still needed.
-- Ask conversation history is local and persists the client’s mock answers. Searches in Compare are independent of this conversation history.
+- Ungrouped Ask conversation history stores the client’s original mock answers. Category-scoped turns store the question, category labels and member source keys. Evidence comes from the selected sources’ current approved transcripts when the chat opens, so transcript excerpts are not copied into the chat database.
 - Compare searches the selected sources’ current approved transcript versions directly with keyword ranking. Drafts, skipped videos, and historical versions are ineligible. Compare returns exact excerpts with provenance. Semantic matching and cross-source inference remain future work.
 - Ask suggestion generation uses metadata and title-based rules. It does not use transcript text or conversation history.
 - Quiz generation uses local passage selection and explicit definitions in one approved transcript. Scoring uses the saved question snapshot. Older browser-only scores cannot be recovered, and unfinished attempts have no completed score. The inventory includes only the latest completed score for the selected source and current version. Quiz analysis reads completed scores across retained versions and includes question evidence from the latest attempt for that topic and source.
@@ -249,7 +253,8 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 
 At this reconciliation point:
 
-- All **72 server tests** pass. Tracker coverage verifies successful sign-ins, unchanged counts on session reuse and password changes, history after reopening SQLite, and separation of prior browser visits.
+- All **73 server tests** pass, including persistence of overlapping categories and membership cleanup after source or category deletion.
+- An authenticated isolated API check verified that Ask searched the union of selected categories once per source, excluded an unrelated source, returned versioned timestamps, and reproduced the answer on reopening the chat.
 - The authenticated Compare endpoint returned relevant excerpts scoped to two selected sources in the isolated browser. A request for all sources included an explicit no-match group for an unrelated source.
 - An isolated browser verified the first-sign-in password change, saved hint question and reveal, the signed-in Change password link, and sign-in with the replacement password. The running local app shows the starter sign-in instructions.
 - With an isolated Drive-style folder, the backup and restore commands recovered the fixture data and two scheduler starts produced one backup for the day. Git confirmed that the real environment file is ignored and untracked. Cloud upload requires a signed-in Drive installation.
@@ -271,6 +276,7 @@ At this reconciliation point:
 
 | Date | Change recorded | Requirement/limitation impact | Verification |
 | --- | --- | --- | --- |
+| 23 December 2026 | Added persistent source categories, membership management, and category-scoped Ask retrieval from approved transcripts. | Saved turns keep the source selection and refresh evidence on reopen. Retrieval uses keyword ranking. | Server build, all 73 tests, and an isolated authenticated API check passed. |
 | 24 November 2026 | Reconciled all five shared LENS documents with the current server; documented source ingestion, SQLite inventory, transcript processing, content versioning, retry, ownership, and stale-attempt recovery. Added the mandatory documentation-maintenance rule. | Requirements are now classified as Implemented, Partial, or Not implemented. Automatic transcript acquisition, semantic knowledge extraction, retrieval, review, personal knowledge, background monitoring, export, and production access controls remain future work. | Server build and all 32 server tests passed. Documentation consistency check passed. |
 | 24 November 2026 | Added permanent source deletion through `DELETE /api/sources/:sourceKey`. The deletion transaction removes the source account, owned videos, processing attempts, and content versions while preserving unrelated sources. | Source-level deletion is implemented. Future source-owned knowledge tables must join the same transaction; export, backup, retention, and full-account deletion remain future work. | Server build and all 33 server tests passed, including associated-data deletion and cross-source isolation. |
 | 24 November 2026 | Added `POST /api/sources/:sourceKey/sync` for manually fetching the latest content from a saved YouTube channel. It uses the stored canonical channel identity and stops at the first known stable YouTube video ID. | Manual latest-content refresh is implemented for saved YouTube channels. Scheduled monitoring and playlist/direct-video refresh remain future work. | Server build and all 34 server tests passed, including new-before-known discovery and repeated-refresh duplicate prevention. |

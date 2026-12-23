@@ -18,6 +18,7 @@
     }
 
     @for (turn of turns; track turn.id) {
+      @let answer = turn.answer;
       <section class="conversation-turn">
         <div class="conversation-header">
           <div class="lens-symbol small">L</div>
@@ -26,64 +27,74 @@
             <div class="conversation-title">{{ turn.question }}</div>
 
             <div class="conversation-meta">
-              {{
+              @if ('comparison' in answer) {
+                @for (category of answer.categories; track category.id; let last = $last) {
+                  {{ category.name }}{{ last ? '' : ' · ' }}
+                }
+              } @else {
+                {{
                 turn.mode === 'all'
                   ? 'All sources'
                   : turn.mode === 'related'
                     ? 'Related knowledge'
                     : 'Deep analysis'
-              }}
+                }}
+              }
             </div>
           </div>
         </div>
 
-        <article class="answer-card">
-          <div class="answer-label">LENS synthesis</div>
+        @if ('comparison' in answer) {
+          <app-compare-result [answer]="answer.comparison" [showQuestion]="false" />
+        } @else {
+          <article class="answer-card">
+            <div class="answer-label">LENS synthesis</div>
 
-          <p class="answer-summary">{{ turn.answer.summary }}</p>
+            <p class="answer-summary">{{ answer.summary }}</p>
 
-          <div class="answer-section">
-            <div class="section-title">Perspectives</div>
+            <div class="answer-section">
+              <div class="section-title">Perspectives</div>
 
-            @for (source of turn.answer.sources; track source.creator) {
-              <app-source-perspective-card [source]="source" />
-            }
-          </div>
-
-          <div class="answer-columns">
-            <section class="insight-panel">
-              <div class="section-title">Common ground</div>
-              <p>{{ turn.answer.commonGround }}</p>
-            </section>
-
-            <section class="insight-panel">
-              <div class="section-title">Differences</div>
-              <p>{{ turn.answer.differences }}</p>
-            </section>
-          </div>
-
-          <div class="answer-footer">
-            <div class="stats">
-              <app-lens-badge tone="neutral">
-                {{ turn.answer.stats.sources }} sources
-              </app-lens-badge>
-
-              <app-lens-badge tone="neutral">
-                {{ turn.answer.stats.knowledgeItems }} knowledge items
-              </app-lens-badge>
-
-              <app-lens-badge tone="neutral">
-                {{ turn.answer.stats.repeatedFiltered }} repeated filtered
-              </app-lens-badge>
-
-              <app-lens-badge tone="info">
-                {{ turn.answer.stats.newConnections }} new connections
-              </app-lens-badge>
+              @for (source of answer.sources; track source.creator) {
+                <app-source-perspective-card [source]="source" />
+              }
             </div>
 
-            <button class="why-button" type="button">Why am I seeing this?</button>
-          </div>
-        </article>
+            <div class="answer-columns">
+              <section class="insight-panel">
+                <div class="section-title">Common ground</div>
+                <p>{{ answer.commonGround }}</p>
+              </section>
+
+              <section class="insight-panel">
+                <div class="section-title">Differences</div>
+                <p>{{ answer.differences }}</p>
+              </section>
+            </div>
+
+            <div class="answer-footer">
+              <div class="stats">
+                <app-lens-badge tone="neutral">
+                  {{ answer.stats.sources }} sources
+                </app-lens-badge>
+
+                <app-lens-badge tone="neutral">
+                  {{ answer.stats.knowledgeItems }} knowledge items
+                </app-lens-badge>
+
+                <app-lens-badge tone="neutral">
+                  {{ answer.stats.repeatedFiltered }} repeated filtered
+                </app-lens-badge>
+
+                <app-lens-badge tone="info">
+                  {{ answer.stats.newConnections }} new connections
+                </app-lens-badge>
+              </div>
+
+              <button class="why-button" type="button">Why am I seeing this?</button>
+            </div>
+          </article>
+        }
       </section>
     }
 
@@ -94,10 +105,35 @@
     <app-ask-input
       [value]="question"
       [selectedMode]="selectedMode"
+      [scoped]="selectedCategories().length > 0"
       (valueChange)="question = $event"
       (modeChange)="setMode($event)"
       (submitted)="ask()"
-    />
+    >
+      @if (categories().length) {
+        <details class="ask-category-picker" ask-scope #categoryPicker (keydown.escape)="categoryPicker.open = false">
+          <summary>{{ selectedCategories().length ? 'Categories (' + selectedCategories().length + ')' : 'Source categories' }}</summary>
+          <fieldset>
+            <legend class="sr-only">Categories to ask</legend>
+            @for (category of categories(); track category.id) {
+              <label>
+                <input type="checkbox" #categoryChoice [checked]="categoryIds().includes(category.id)"
+                  [disabled]="savingConversation || (!category.sourceKeys.length && !categoryIds().includes(category.id))"
+                  (change)="toggleCategory(category.id, categoryChoice.checked)" />
+                {{ category.name }}
+              </label>
+            }
+            <button type="button" [disabled]="savingConversation || !selectedCategories().length"
+              (click)="categoryIds.set([])">Clear selection</button>
+          </fieldset>
+        </details>
+      }
+    </app-ask-input>
+    @if (categoryError()) {
+      <p class="suggestion-feedback" role="status">Could not load source categories.
+        <button type="button" (click)="loadCategories()">Retry</button>
+      </p>
+    }
 
     @if (savingConversation) {
       <p class="conversation-saving" role="status">Saving this conversation…</p>

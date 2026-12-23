@@ -5,6 +5,7 @@ import conversationRoutes from "./routes/conversation.routes";
 import lifeRoutes from "./routes/life.routes";
 import { createTrackerRouter } from "./routes/tracker.routes";
 import { createCompareRouter } from "./routes/compare.routes";
+import { createSourceCategoryRouter } from "./routes/source-category.routes";
 import type { YouTubeSyncStore } from "./services/youtube-sync.store";
 
 export function createApp(auth = createAuth(), trackerLibrary?: YouTubeSyncStore) {
@@ -17,6 +18,7 @@ export function createApp(auth = createAuth(), trackerLibrary?: YouTubeSyncStore
   app.use("/api/auth", auth.router);
   app.use("/api", auth.requireSession);
   app.use("/api/sources", sourceRoutes);
+  app.use("/api/source-categories", createSourceCategoryRouter());
   app.use("/api/conversations", express.json(), conversationRoutes);
   app.use("/api/life", lifeRoutes);
   app.use("/api/tracker", createTrackerRouter(auth.listSignInBuckets, trackerLibrary));

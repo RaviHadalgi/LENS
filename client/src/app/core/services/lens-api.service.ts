@@ -43,9 +43,20 @@ export interface ConversationTurn {
   id: number;
   question: string;
   mode: ConversationMode;
-  answer: ConversationAnswer;
+  answer: ConversationAnswer | CategoryConversationAnswer;
   createdAt: string;
 }
+
+export interface CategoryConversationAnswer {
+  categories: Array<Pick<SourceCategory, 'id' | 'name'>>;
+  comparison: CompareAnswer;
+}
+
+export type SaveConversationTurn = {
+  conversationId: string | null;
+  question: string;
+  mode: ConversationMode;
+} & ({ answer: ConversationAnswer } | { categoryIds: number[] });
 
 export interface ConversationSummary {
   id: string;
@@ -169,6 +180,12 @@ export interface SourceAccount {
   createdAt: string;
   updatedAt: string;
   contentCount: number;
+}
+
+export interface SourceCategory {
+  id: number;
+  name: string;
+  sourceKeys: string[];
 }
 
 export interface SourceVideo {
@@ -420,12 +437,7 @@ export class LensApiService {
     );
   }
 
-  saveConversationTurn(input: {
-    conversationId: string | null;
-    question: string;
-    mode: ConversationMode;
-    answer: ConversationAnswer;
-  }): Observable<{ conversation: LensConversation; created: boolean }> {
+  saveConversationTurn(input: SaveConversationTurn): Observable<{ conversation: LensConversation; created: boolean }> {
     return this.http.post<{ conversation: LensConversation; created: boolean }>(
       `${this.baseUrl}/conversations/turns`,
       input,
@@ -471,6 +483,26 @@ export class LensApiService {
 
   listSources(): Observable<ListSourcesResponse> {
     return this.http.get<ListSourcesResponse>(`${this.baseUrl}/sources`);
+  }
+
+  listSourceCategories() {
+    return this.http.get<{ categories: SourceCategory[] }>(`${this.baseUrl}/source-categories`);
+  }
+
+  createSourceCategory(name: string) {
+    return this.http.post<{ categories: SourceCategory[] }>(`${this.baseUrl}/source-categories`, { name });
+  }
+
+  renameSourceCategory(id: number, name: string) {
+    return this.http.patch<{ categories: SourceCategory[] }>(`${this.baseUrl}/source-categories/${id}`, { name });
+  }
+
+  deleteSourceCategory(id: number) {
+    return this.http.delete<{ categories: SourceCategory[] }>(`${this.baseUrl}/source-categories/${id}`);
+  }
+
+  setSourceCategories(sourceKey: string, categoryIds: number[]) {
+    return this.http.put<{ categories: SourceCategory[] }>(`${this.baseUrl}/source-categories/memberships`, { sourceKey, categoryIds });
   }
 
   compareSources(question: string, sourceKeys: string[]): Observable<CompareAnswer> {

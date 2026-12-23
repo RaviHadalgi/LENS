@@ -3,10 +3,9 @@ import { BehaviorSubject, map, Observable, tap } from 'rxjs';
 
 import {
   LensApiService,
-  type ConversationAnswer,
-  type ConversationMode,
   type ConversationSummary,
   type LensConversation,
+  type SaveConversationTurn,
 } from './lens-api.service';
 
 @Injectable({ providedIn: 'root' })
@@ -44,12 +43,7 @@ export class ConversationStateService {
     );
   }
 
-  saveTurn(input: {
-    conversationId: string | null;
-    question: string;
-    mode: ConversationMode;
-    answer: ConversationAnswer;
-  }): Observable<{ conversation: LensConversation; created: boolean }> {
+  saveTurn(input: SaveConversationTurn): Observable<{ conversation: LensConversation; created: boolean }> {
     const revision = this.contextRevision;
 
     return this.api.saveConversationTurn(input).pipe(

@@ -29,6 +29,15 @@
             @else { Select sources }
           </summary>
           <div class="picker-panel">
+            @if (categories().length) {
+              <select class="lens-select" aria-label="Select sources by category" #category
+                (change)="selectCategory(+category.value); category.value = ''" [disabled]="submitting()">
+                <option value="">Select by category</option>
+                @for (item of categories(); track item.id) {
+                  <option [value]="item.id" [disabled]="!item.sourceKeys.length">{{ item.name }}</option>
+                }
+              </select>
+            }
             <input class="lens-input" type="search" aria-label="Search saved sources" placeholder="Find a source"
               name="source-filter" [ngModel]="filter()" (ngModelChange)="filter.set($event)"
               (keydown.enter)="$event.preventDefault()" />
@@ -65,64 +74,5 @@
     <p class="state error" role="alert">{{ error() }}</p>
   }
 
-  @if (answer(); as result) {
-    <div class="compare-result" aria-live="polite">
-      <section class="answer-panel" aria-labelledby="answer-title">
-        <h2 id="answer-title">Answer from your sources</h2>
-        <p class="submitted-question">{{ result.question }}</p>
-        @if (result.highlights.length) {
-          <ul class="highlights">
-            @for (passage of result.highlights; track passage.id) {
-              <li>
-                <div class="attribution">
-                  @for (sourceKey of passage.sourceKeys; track sourceKey) {
-                    <span>{{ sourceNames().get(sourceKey) }}</span>
-                  }
-                </div>
-                <blockquote>{{ passage.text }}</blockquote>
-                <ng-container *ngTemplateOutlet="citation; context: { $implicit: passage }" />
-              </li>
-            }
-          </ul>
-        } @else {
-          <p class="muted">The selected sources have no matching approved transcript passages for this question.</p>
-        }
-      </section>
-
-      <section aria-labelledby="context-title">
-        <h2 id="context-title">Context by source</h2>
-        <div class="context-list">
-          @for (source of result.sources; track source.sourceKey) {
-            <article class="source-context">
-              <h3>{{ source.name }}</h3>
-              @if (source.passages.length) {
-                <ul class="source-passages">
-                  @for (passage of source.passages; track passage.id) {
-                    <li>
-                      <blockquote>{{ passage.text }}</blockquote>
-                      <ng-container *ngTemplateOutlet="citation; context: { $implicit: passage }" />
-                      @if (passage.sourceKeys.length > 1) {
-                        <p class="muted">Shared across {{ passage.sourceKeys.length }} selected sources.</p>
-                      }
-                    </li>
-                  }
-                </ul>
-              } @else {
-                <p class="muted">{{ source.hasApprovedTranscript ? 'No matching passage for this question.' : 'No approved transcripts available.' }}</p>
-              }
-            </article>
-          }
-        </div>
-      </section>
-    </div>
-  }
+  @if (answer(); as result) { <app-compare-result [answer]="result" /> }
 </div>
-
-<ng-template #citation let-passage>
-  <a class="citation" [href]="getStatementSourceUrl(passage, passage)" target="_blank" rel="noopener noreferrer">
-    {{ getVideoTitle(passage.title) }}
-    @if (formatStatementTimestamp(passage); as time) { · {{ time }} }
-    <span aria-hidden="true"> ↗</span>
-  </a>
-  <span class="version">Version {{ passage.versionId }}</span>
-</ng-template>

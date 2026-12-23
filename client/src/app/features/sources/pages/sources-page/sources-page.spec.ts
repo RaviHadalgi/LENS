@@ -12,6 +12,7 @@ describe('SourcesPage', () => {
 
   const apiMock = {
     listSources: vi.fn(),
+    listSourceCategories: () => of({ categories: [] }),
     getSource: vi.fn(),
     updateSourceProfile: vi.fn(),
     analyzeSource: vi.fn(),

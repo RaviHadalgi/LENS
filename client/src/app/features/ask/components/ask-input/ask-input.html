@@ -14,6 +14,7 @@
 
   <div class="ask-toolbar">
     <div class="analysis-modes">
+      @if (!scoped) {
       <button
         class="mode-button"
         [class.active]="selectedMode === 'all'"
@@ -40,6 +41,8 @@
       >
         Deep analysis
       </button>
+      }
+      <ng-content select="[ask-scope]" />
     </div>
 
     <app-lens-button

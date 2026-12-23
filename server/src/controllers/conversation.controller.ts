@@ -1,9 +1,12 @@
 import type { Request, Response } from "express";
 import { z } from "zod";
 
-import { ConversationStore } from "../services/conversation.store";
+import { ConversationStore, type Conversation } from "../services/conversation.store";
+import { compareSources } from "../services/compare.service";
+import { YouTubeSyncStore } from "../services/youtube-sync.store";
 
 const conversationStore = new ConversationStore();
+const libraryStore = new YouTubeSyncStore();
 
 const answerSchema = z.object({
   summary: z.string().max(100_000),
@@ -28,8 +31,35 @@ const appendTurnSchema = z.object({
   conversationId: z.string().uuid().nullable(),
   question: z.string().trim().min(1).max(10_000),
   mode: z.enum(["all", "related", "deep"]),
-  answer: answerSchema,
+  answer: answerSchema.optional(),
+  categoryIds: z.array(z.number().int().positive()).min(1).optional(),
+}).refine((input) => input.categoryIds ? input.question.length <= 2_000 : input.answer !== undefined);
+
+const groupScopeSchema = z.object({
+  categories: z.array(z.object({ id: z.number(), name: z.string() })),
+  sourceKeys: z.array(z.string()),
 });
+
+async function withGroupAnswers(conversation: Conversation): Promise<Conversation> {
+  const scopes = conversation.turns.map(({ answer }) => groupScopeSchema.safeParse(answer));
+  if (!scopes.some(({ success }) => success)) return conversation;
+  const library = new Map((await libraryStore.listSourceAccounts()).map((source) => [source.sourceKey, source]));
+  return {
+    ...conversation,
+    turns: conversation.turns.map((turn, index) => {
+      const scope = scopes[index];
+      if (!scope.success) return turn;
+      const selected = scope.data.sourceKeys.flatMap((key) => library.get(key) ?? []);
+      return {
+        ...turn,
+        answer: {
+          categories: scope.data.categories,
+          comparison: compareSources(turn.question, selected, libraryStore.compareVideos(selected.map(({ sourceKey }) => sourceKey))),
+        },
+      };
+    }),
+  };
+}
 
 export async function listConversations(
   _req: Request,
@@ -58,7 +88,7 @@ export async function getConversation(
     return;
   }
 
-  res.status(200).json({ conversation });
+  res.status(200).json({ conversation: await withGroupAnswers(conversation) });
 }
 
 export async function deleteConversation(
@@ -87,16 +117,32 @@ export async function appendConversationTurn(
   const input = appendTurnSchema.safeParse(req.body);
 
   if (!input.success) {
-    res.status(400).json({ status: "invalid", message: "A valid question and answer are required." });
+    res.status(400).json({ status: "invalid", message: "Enter a valid question. Questions scoped to categories can be up to 2,000 characters." });
     return;
   }
 
-  const result = await conversationStore.appendTurn(input.data);
+  const { conversationId, question, mode, categoryIds } = input.data;
+  let answer: unknown = input.data.answer;
+  if (categoryIds) {
+    const ids = new Set(categoryIds);
+    const categories = libraryStore.listSourceCategories().filter(({ id }) => ids.has(id));
+    if (categories.length !== ids.size) {
+      res.status(409).json({ message: "A selected category was removed. Update your selection and try again." });
+      return;
+    }
+    const sourceKeys = [...new Set(categories.flatMap((category) => category.sourceKeys))];
+    if (!sourceKeys.length) {
+      res.status(400).json({ message: "Add a source to the selected categories before asking a question." });
+      return;
+    }
+    answer = { categories: categories.map(({ id, name }) => ({ id, name })), sourceKeys };
+  }
+  const result = await conversationStore.appendTurn({ conversationId, question, mode, answer });
 
   if (!result) {
     res.status(404).json({ status: "not-found", message: "Conversation not found." });
     return;
   }
 
-  res.status(result.created ? 201 : 200).json(result);
+  res.status(result.created ? 201 : 200).json({ ...result, conversation: await withGroupAnswers(result.conversation) });
 }
