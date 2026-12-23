@@ -75,6 +75,8 @@ test("creates a conversation and appends later turns to the same context", async
     assert.equal(updated.created, false);
     assert.equal(updated.conversation.id, created.conversation.id);
     assert.equal(updated.conversation.turnCount, 2);
+    assert.equal(store.getLatestTurn(created.conversation.id)?.question, "How does discipline fit that context?");
+    assert.equal(store.getLatestTurn(second.conversation.id)?.question, "How should I build a daily routine?");
     assert.deepEqual(
       updated.conversation.turns.map(turn => turn.question),
       ["What makes a strong man?", "How does discipline fit that context?"],
@@ -94,6 +96,7 @@ test("creates a conversation and appends later turns to the same context", async
     assert.equal(persisted?.turns[1]?.answer && (persisted.turns[1].answer as typeof answer).summary, "Follow-up answer");
 
     assert.equal(await reopened.deleteConversation(created.conversation.id), true);
+    assert.equal(reopened.getLatestTurn(created.conversation.id), undefined);
     assert.equal(await reopened.getConversation(created.conversation.id), null);
     assert.equal((await reopened.getConversation(second.conversation.id))?.turnCount, 1);
     assert.equal(await reopened.deleteConversation(created.conversation.id), false);

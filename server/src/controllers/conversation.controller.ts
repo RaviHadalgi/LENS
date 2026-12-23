@@ -7,7 +7,7 @@ import { YouTubeSyncStore } from "../services/youtube-sync.store";
 import { sourceCategories } from "../services/source-category.service";
 import { LocalAskSynthesis } from "../services/local-ask-synthesis";
 import {
-  knowledgeAnswer, knowledgeCategories, knowledgeQuestion, savedKnowledgeScope, selectKnowledgeSources,
+  findAskEvidence, knowledgeAnswer, knowledgeCategories, knowledgeQuestion, savedKnowledgeScope, selectKnowledgeSources,
 } from "../services/knowledge-search.service";
 
 const conversationStore = new ConversationStore();
@@ -43,7 +43,7 @@ async function withGroupAnswers(conversation: Conversation): Promise<Conversatio
     turns: conversation.turns.map((turn, index) => {
       const { knowledge, group } = scopes[index];
       if (knowledge.success) {
-        const { categories, sourceKeys, passageIds, outcome, indexing, synthesis } = knowledge.data;
+        const { categories, sourceKeys, passageIds, outcome, indexing, synthesis, contextTurnId } = knowledge.data;
         const selected = sourceKeys.flatMap((key) => library.get(key) ?? []);
         const restored = libraryStore.getKnowledgeIndex().restore(selected.map(({ sourceKey }) => sourceKey), passageIds);
         const evidenceChanged = restored.passages.length !== passageIds.length;
@@ -52,7 +52,7 @@ async function withGroupAnswers(conversation: Conversation): Promise<Conversatio
           answer: knowledgeAnswer(turn.question, categories, selected, {
             ...restored, indexing,
             outcome: evidenceChanged ? "evidence-changed" : outcome,
-          }, evidenceChanged ? undefined : synthesis),
+          }, evidenceChanged ? undefined : synthesis, contextTurnId),
         };
       }
       if (!group.success) return turn;
@@ -161,14 +161,17 @@ export async function appendConversationTurn(
   }
   const sourceKeys = scope.selected.map(({ sourceKey }) => sourceKey);
   const index = libraryStore.getKnowledgeIndex();
-  const retrieval = index.search(question, sourceKeys);
+  const previousTurn = conversationId ? conversationStore.getLatestTurn(conversationId) : undefined;
+  const { retrieval, context } = findAskEvidence(index, question, sourceKeys, previousTurn);
   const passageIds = retrieval.passages.map(({ id }) => id);
   if (res.destroyed) return;
   const controller = new AbortController();
   const disconnect = () => controller.abort();
   res.once("close", disconnect);
   const synthesis = retrieval.outcome === "matches" && !retrieval.indexing
-    ? await localSynthesis.answer(question, retrieval.passages, controller.signal, conversationStore.getPreferredAskModel())
+    ? await localSynthesis.answer(
+      question, retrieval.passages, controller.signal, conversationStore.getPreferredAskModel(), context?.question,
+    )
     : undefined;
   res.off("close", disconnect);
   if (res.destroyed) return;
@@ -177,6 +180,7 @@ export async function appendConversationTurn(
   const answer = {
     kind: "local-knowledge-v1", categories: scope.categories, sourceKeys,
     passageIds, outcome: retrieval.outcome, indexing: retrieval.indexing,
+    contextTurnId: context?.turnId,
     synthesis: evidenceStillEligible ? synthesis : undefined,
   };
   const result = await conversationStore.appendTurn({ conversationId, question, mode, answer });

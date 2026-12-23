@@ -127,6 +127,17 @@ test("uses the chosen model for generation and honors explicit excerpts-only mod
   assert.equal((fixture.calls.at(-1)?.body as { model: string }).model, "owner/custom:latest");
 });
 
+test("provides only the immediately previous question to resolve a follow-up", async () => {
+  const fixture = ollamaFixture(validOutput);
+  const synthesis = new LocalAskSynthesis("qwen3:4b", fixture.fetchLocal);
+  await synthesis.answer("How does it work in winter?", [passage], new AbortController().signal, undefined, "Electric car battery care");
+  const request = fixture.calls.at(-1)?.body as { messages: Array<{ content: string }> };
+  assert.deepEqual(JSON.parse(request.messages[1].content), {
+    question: "How does it work in winter?", previousQuestion: "Electric car battery care",
+    excerpts: [{ source: 1, title: passage.title, text: passage.text }],
+  });
+});
+
 test("uses only selected excerpts and maps exact supporting quotes to saved passage IDs", async () => {
   const fixture = ollamaFixture(validOutput);
   const synthesis = new LocalAskSynthesis("qwen3:4b", fixture.fetchLocal);

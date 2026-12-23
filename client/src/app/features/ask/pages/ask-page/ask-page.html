@@ -45,6 +45,9 @@
         </div>
 
         @if ('kind' in answer) {
+          @if (answer.contextTurnId && answer.outcome !== 'evidence-changed') {
+            <app-lens-badge tone="blue">Used earlier chat context</app-lens-badge>
+          }
           @if (answer.indexing) {
             <p class="conversation-state">LENS searched the passages indexed so far. Ask again to include more approved transcripts.</p>
           }
@@ -56,7 +59,14 @@
               <p class="conversation-state">The reviewed transcripts do not have a matching passage for this question. Try a specific term from the source or add a source that covers the topic.</p>
             }
             @case ('related') {
-              <p class="conversation-state">The reviewed transcripts only match part of your question. These excerpts may help.</p>
+              @if (answer.contextTurnId) {
+                <p class="conversation-state">The earlier sources don’t fully answer this follow-up. These excerpts may help.</p>
+              } @else {
+                <p class="conversation-state">The reviewed transcripts only match part of your question. These excerpts may help.</p>
+              }
+            }
+            @case ('needs-context') {
+              <p class="conversation-state">There’s no available earlier evidence for this follow-up. Name the topic you want to ask about.</p>
             }
             @case ('evidence-changed') {
               <p class="conversation-state">Some evidence from this answer is no longer available. Ask again to search the current transcripts.</p>

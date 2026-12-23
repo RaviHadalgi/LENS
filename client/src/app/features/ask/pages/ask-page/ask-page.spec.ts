@@ -255,6 +255,37 @@ describe('Ask source suggestions', () => {
     expect(root.textContent).toContain('Store batteries at a moderate temperature.');
   });
 
+  it('shows when earlier chat evidence was used and asks for a topic when it is missing', () => {
+    api.listAskSuggestions.mockReturnValue(of({ suggestions: [] }));
+    fixture.detectChanges();
+    active.next({
+      id: 'saved', title: 'Battery', createdAt: '', updatedAt: '', turnCount: 2,
+      turns: [{
+        id: 2, question: 'What about winter?', mode: 'all', createdAt: '',
+        answer: {
+          kind: 'local-knowledge-v1', categories: [], outcome: 'related', indexing: false, contextTurnId: 1,
+          comparison: { question: '', sources: [], highlights: [{
+            id: 'passage:1', title: 'Battery storage', text: 'Store batteries at a moderate temperature.',
+            url: 'https://www.youtube.com/watch?v=abc', versionId: 2, startSeconds: 12, endSeconds: 20, sourceKeys: [],
+          }] },
+        },
+      }, {
+        id: 3, question: 'Why?', mode: 'all', createdAt: '',
+        answer: {
+          kind: 'local-knowledge-v1', categories: [], outcome: 'needs-context', indexing: false,
+          comparison: { question: '', sources: [], highlights: [] },
+        },
+      }],
+    });
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelectorAll('.conversation-turn .lens-badge-blue')).toHaveLength(1);
+    expect(root.textContent).toContain('Used earlier chat context');
+    expect(root.textContent).toContain('Related excerpts');
+    expect(root.textContent).toContain('Name the topic you want to ask about.');
+  });
+
   it('displays a local synthesis separately from source excerpts and links its evidence', () => {
     api.listAskSuggestions.mockReturnValue(of({ suggestions: [] }));
     fixture.detectChanges();

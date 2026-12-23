@@ -34,7 +34,7 @@ const eligiblePassages = `
   JOIN eligible e ON e.versionId = doc.version_id
 `;
 
-export type KnowledgeOutcome = "matches" | "related" | "no-match" | "no-transcripts" | "evidence-changed";
+export type KnowledgeOutcome = "matches" | "related" | "no-match" | "no-transcripts" | "needs-context" | "evidence-changed";
 type PassageRow = Omit<ComparePassage, "sourceKeys"> & { sourceKeysJson: string };
 
 export interface KnowledgeMatches {
@@ -98,15 +98,15 @@ export class KnowledgeIndex {
     `);
   }
 
-  search(question: string, sourceKeys: readonly string[]): KnowledgeMatches {
+  search(question: string, sourceKeys: readonly string[], versionIds?: readonly number[]): KnowledgeMatches {
     const scope = JSON.stringify(sourceKeys);
-    const indexing = this.indexBatch(scope);
+    const indexing = versionIds === undefined && this.indexBatch(scope);
     const sourceKeysWithTranscripts = this.coveredSources(scope);
     const words = question.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu) ?? [];
     const query = [...new Set(words.filter((word) => !stopWords.has(word)))].slice(0, 24).map((term) => `"${term}"`);
-    const matches = query.length ? this.match(scope, query.join(" AND ")) : [];
+    const matches = query.length ? this.match(scope, query.join(" AND "), versionIds) : [];
     if (matches.length) return { outcome: "matches", indexing, passages: matches, sourceKeysWithTranscripts };
-    const related = query.length > 1 ? this.match(scope, query.join(" OR ")) : [];
+    const related = query.length > 1 ? this.match(scope, query.join(" OR "), versionIds) : [];
     return {
       outcome: related.length ? "related" : sourceKeysWithTranscripts.length || indexing ? "no-match" : "no-transcripts",
       indexing, passages: related, sourceKeysWithTranscripts,
@@ -180,16 +180,18 @@ export class KnowledgeIndex {
     return rows.map(({ sourceKey }) => sourceKey);
   }
 
-  private match(scope: string, query: string): ComparePassage[] {
+  private match(scope: string, query: string, versionIds?: readonly number[]): ComparePassage[] {
+    const versionFilter = versionIds === undefined ? "" : "AND e.versionId IN (SELECT value FROM json_each(?))";
+    const params = versionIds === undefined ? [scope, query] : [scope, query, JSON.stringify(versionIds)];
     const rows = this.db.prepare(`
       ${eligibleVideos}
       SELECT ${passageColumns}
       FROM knowledge_passages_fts JOIN knowledge_passages p ON p.id = knowledge_passages_fts.rowid
       ${eligiblePassages}
-      WHERE knowledge_passages_fts MATCH ?
+      WHERE knowledge_passages_fts MATCH ? ${versionFilter}
       ORDER BY bm25(knowledge_passages_fts, 1.5, 1.0), p.id
       LIMIT 40
-    `).all(scope, query) as unknown as PassageRow[];
+    `).all(...params) as unknown as PassageRow[];
     const results: ComparePassage[] = [];
     const seen = new Set<string>();
     const covered = new Set<string>();

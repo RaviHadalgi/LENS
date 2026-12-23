@@ -54,8 +54,9 @@ export interface CategoryConversationAnswer {
 
 export interface LocalKnowledgeAnswer extends CategoryConversationAnswer {
   kind: 'local-knowledge-v1';
-  outcome: 'matches' | 'related' | 'no-match' | 'no-transcripts' | 'evidence-changed';
+  outcome: 'matches' | 'related' | 'no-match' | 'no-transcripts' | 'needs-context' | 'evidence-changed';
   indexing: boolean;
+  contextTurnId?: number;
   synthesis?: {
     status: 'generated';
     model: string;

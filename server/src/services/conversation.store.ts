@@ -122,6 +122,14 @@ export class ConversationStore {
     };
   }
 
+  getLatestTurn(conversationId: string): Pick<ConversationTurn, "id" | "question" | "answer"> | undefined {
+    const row = this.database().prepare(`
+      SELECT id, question, answer_json AS answerJson FROM conversation_turns
+      WHERE conversation_id = ? ORDER BY id DESC LIMIT 1
+    `).get(conversationId) as { id: number; question: string; answerJson: string } | undefined;
+    if (row) return { id: row.id, question: row.question, answer: JSON.parse(row.answerJson) };
+  }
+
   async deleteConversation(conversationId: string): Promise<boolean> {
     const result = this.database()
       .prepare("DELETE FROM conversations WHERE id = ?")
