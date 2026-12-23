@@ -113,6 +113,11 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 
 ## Implemented server surface
 
+### Local development
+
+- Run `npm run dev` from `server` when developing alongside the Angular client. The server reloads after imported files change, so the client can reach new API routes as soon as they are added.
+- For compiled runs, use `npm run build` and restart `npm start` after server changes. An already-running compiled server keeps the original route table. A restart clears active sign-ins and retains the saved SQLite data.
+
 ### Local sign-in
 
 - The first sign-in uses `admin` / `admin` and requires a private password before the workspace opens. An existing environment password is preserved on import. Subsequent password changes and hint edits happen in the app. [Login and password instructions](IMPLEMENTATION-NOTES.md#protect-lens-with-a-password).
@@ -253,6 +258,7 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 
 At this reconciliation point:
 
+- After restarting the local API in watch mode, the Angular proxy returned `200` for `/api/health` and the category endpoint requested sign-in. An isolated authenticated check verified the category workflow with the current server code.
 - All **73 server tests** pass, including persistence of overlapping categories and membership cleanup after source or category deletion.
 - An authenticated isolated API check verified that Ask searched the union of selected categories once per source, excluded an unrelated source, returned versioned timestamps, and reproduced the answer on reopening the chat.
 - The authenticated Compare endpoint returned relevant excerpts scoped to two selected sources in the isolated browser. A request for all sources included an explicit no-match group for an unrelated source.
@@ -276,6 +282,7 @@ At this reconciliation point:
 
 | Date | Change recorded | Requirement/limitation impact | Verification |
 | --- | --- | --- | --- |
+| 23 December 2026 | Restarted the local API in watch mode after a stale compiled process blocked category loading. | Watch mode reloads backend changes. Existing sessions require a fresh sign-in after server restarts. | Confirmed the live API responds through Angular and prompts for sign-in on the private category route. |
 | 23 December 2026 | Added persistent source categories, membership management, and category-scoped Ask retrieval from approved transcripts. | Saved turns keep the source selection and refresh evidence on reopen. Retrieval uses keyword ranking. | Server build, all 73 tests, and an isolated authenticated API check passed. |
 | 24 November 2026 | Reconciled all five shared LENS documents with the current server; documented source ingestion, SQLite inventory, transcript processing, content versioning, retry, ownership, and stale-attempt recovery. Added the mandatory documentation-maintenance rule. | Requirements are now classified as Implemented, Partial, or Not implemented. Automatic transcript acquisition, semantic knowledge extraction, retrieval, review, personal knowledge, background monitoring, export, and production access controls remain future work. | Server build and all 32 server tests passed. Documentation consistency check passed. |
 | 24 November 2026 | Added permanent source deletion through `DELETE /api/sources/:sourceKey`. The deletion transaction removes the source account, owned videos, processing attempts, and content versions while preserving unrelated sources. | Source-level deletion is implemented. Future source-owned knowledge tables must join the same transaction; export, backup, retention, and full-account deletion remain future work. | Server build and all 33 server tests passed, including associated-data deletion and cross-source isolation. |
