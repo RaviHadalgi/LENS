@@ -1,7 +1,7 @@
 <app-lens-modal [open]="true" [title]="source() ? 'Categories for ' + source()!.name : 'Manage categories'"
   [closeOnBackdrop]="!busy()" (closed)="close()">
   @if (source()) {
-    <p>Choose the categories this source belongs to.</p>
+    <p>Choose the Life dimensions this source belongs to.</p>
     <fieldset class="memberships" [disabled]="busy()">
       @for (category of categories(); track category.id) {
         <label>
@@ -10,12 +10,13 @@
           {{ category.name }}
         </label>
       } @empty {
-        <p>Create a category in Manage categories first.</p>
+        <p>Add a dimension in Life or create a category in Sources first.</p>
       }
     </fieldset>
   } @else {
+    <p>These categories are shared with Life. Changes here also update your Life dimensions.</p>
     <form class="category-form" (ngSubmit)="add()">
-      <input class="lens-input" name="category-name" aria-label="Category name" placeholder="New category" maxlength="80"
+      <input class="lens-input" name="category-name" aria-label="Category name" placeholder="New category" maxlength="100"
         [(ngModel)]="name" [disabled]="busy()" />
       <app-lens-button type="submit" [loading]="busy()" [disabled]="!name.trim()">Add category</app-lens-button>
     </form>
@@ -23,7 +24,7 @@
       @for (category of categories(); track category.id) {
         @if (editingId === category.id) {
           <form class="category-row" (ngSubmit)="rename()">
-            <input class="lens-input" name="rename-category" aria-label="New category name" maxlength="80"
+            <input class="lens-input" name="rename-category" aria-label="New category name" maxlength="100"
               [(ngModel)]="editedName" [disabled]="busy()" />
             <app-lens-button type="submit" size="small" [disabled]="busy() || !editedName.trim()">Save name</app-lens-button>
             <app-lens-button size="small" variant="ghost" [disabled]="busy()" (click)="editingId = null">Cancel</app-lens-button>
@@ -32,6 +33,7 @@
           <div class="category-row">
             <strong>{{ category.name }}</strong>
             @if (deletingId === category.id) {
+              <p class="delete-impact">This removes the Life dimension, its goals, and its source assignments. The sources themselves stay saved.</p>
               <app-lens-button size="small" variant="danger" [disabled]="busy()" (click)="remove(category.id)">Confirm delete</app-lens-button>
               <app-lens-button size="small" variant="ghost" [disabled]="busy()" (click)="deletingId = null">Cancel</app-lens-button>
             } @else {

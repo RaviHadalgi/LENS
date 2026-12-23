@@ -1,9 +1,9 @@
 import type { Request, Response } from "express";
 import { z } from "zod";
 
-import { LifeDimensionStore } from "../services/life-dimension.store";
+import { sourceCategories } from "../services/source-category.service";
 
-const store = new LifeDimensionStore();
+const store = sourceCategories.dimensions;
 const dimensionInput = z.object({
   name: z.string().trim().min(1, "Enter a dimension name.").max(100, "Use 100 characters or fewer."),
   color: z.string().regex(/^#[0-9a-f]{6}$/i, "Choose a valid color."),
@@ -69,7 +69,7 @@ export function updateLifeDimension(req: Request, res: Response): void {
 export function deleteLifeDimension(req: Request, res: Response): void {
   const id = parseId(req, res);
   if (id === null) return;
-  store.delete(id);
+  sourceCategories.delete(id);
   res.status(204).end();
 }
 

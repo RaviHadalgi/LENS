@@ -10,6 +10,9 @@ const columns = "id, name, color, description, created_at AS createdAt, updated_
 const goalColumns = `id, dimension_id AS dimensionId, title, goal_type AS type, frequency, description,
   created_at AS createdAt, updated_at AS updatedAt`;
 
+export const defaultDimensionColor = '#5483BF';
+export const dimensionNameKey = (name: string) => name.normalize('NFKC').trim().toLowerCase();
+
 const starterDimensions = [
   ["Personal growth", "#5483BF", "Develop the habits, self-awareness, and skills that help you become the person you want to be."],
   ["Physical health", "#7499C6", "Make room for movement, rest, nutrition, and everyday care for your body."],
@@ -37,6 +40,35 @@ export class LifeDimensionStore {
     return this.database().prepare(
       `SELECT ${columns} FROM life_dimensions ORDER BY position, id`,
     ).all() as unknown as LifeDimension[];
+  }
+
+  importSourceCategories(categories: ReadonlyArray<{ id: number; name: string }>): Map<number, number> {
+    return this.writeTransaction((db) => {
+      const links = this.sourceCategoryDimensionIds();
+      const byName = new Map<string, number>();
+      for (const dimension of this.list()) {
+        const key = dimensionNameKey(dimension.name);
+        if (!byName.has(key)) byName.set(key, dimension.id);
+      }
+      const insert = db.prepare('INSERT INTO legacy_source_category_dimensions VALUES (?, ?)');
+      for (const category of categories) {
+        if (links.has(category.id)) continue;
+        const key = dimensionNameKey(category.name);
+        const dimensionId = byName.get(key) ?? this.create(
+          { name: category.name, color: defaultDimensionColor }, `source-category:${category.id}`,
+        ).id;
+        byName.set(key, dimensionId);
+        insert.run(category.id, dimensionId);
+        links.set(category.id, dimensionId);
+      }
+      return links;
+    });
+  }
+
+  sourceCategoryDimensionIds(): Map<number, number> {
+    const rows = this.database().prepare('SELECT category_id AS categoryId, dimension_id AS dimensionId FROM legacy_source_category_dimensions')
+      .all() as Array<{ categoryId: number; dimensionId: number }>;
+    return new Map(rows.map(({ categoryId, dimensionId }) => [categoryId, dimensionId]));
   }
 
   create(dimension: LifeDimensionInput, requestId: string): LifeDimension {
@@ -258,6 +290,16 @@ export class LifeDimensionStore {
             request_id TEXT NOT NULL UNIQUE
           ) STRICT;
           PRAGMA user_version = 5;
+        `);
+      }
+      if (version < 6) {
+        // Retain old IDs for saved chat scopes, including dimensions deleted later.
+        db.exec(`
+          CREATE TABLE legacy_source_category_dimensions (
+            category_id INTEGER PRIMARY KEY,
+            dimension_id INTEGER NOT NULL
+          ) STRICT;
+          PRAGMA user_version = 6;
         `);
       }
       db.exec("COMMIT");

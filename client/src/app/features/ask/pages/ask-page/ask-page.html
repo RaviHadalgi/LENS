@@ -28,7 +28,7 @@
 
             <div class="conversation-meta">
               @if ('comparison' in answer) {
-                @for (category of answer.categories; track category.id; let last = $last) {
+                @for (category of answer.categories; track $index; let last = $last) {
                   {{ category.name }}{{ last ? '' : ' · ' }}
                 }
               } @else {

@@ -16,6 +16,7 @@ import { LensModal } from '../../../../shared/components/lens-modal/lens-modal';
     .category-list, .memberships { display:grid; gap:10px; margin-top:14px; }
     .category-row { padding-top:8px; border-top:1px solid #e5e7eb; }
     .category-row strong { overflow-wrap:anywhere; font-size:14px; }
+    .delete-impact { flex-basis:100%; margin:0; }
     label { display:flex; gap:8px; align-items:center; }
     input[type=checkbox] { accent-color:#5149b8; }
     .error { margin-top:12px; color:#9d2620; }

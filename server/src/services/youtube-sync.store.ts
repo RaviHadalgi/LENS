@@ -463,40 +463,38 @@ export class YouTubeSyncStore {
     return rows;
   }
 
-  listSourceCategories(): SourceCategory[] {
-    const rows = this.database().prepare(`
-      SELECT category.id, category.name,
-        json_group_array(membership.source_key) FILTER (WHERE membership.source_key IS NOT NULL) AS members
-      FROM source_categories AS category
-      LEFT JOIN source_category_memberships AS membership ON membership.category_id = category.id
-      GROUP BY category.id
-      ORDER BY category.name_key, category.id
-    `).all() as unknown as Array<{ id: number; name: string; members: string }>;
-    return rows.map(({ members, ...category }) => ({ ...category, sourceKeys: JSON.parse(members) }));
-  }
-
-  createSourceCategory(name: string): boolean {
-    return this.database().prepare(`
-      INSERT INTO source_categories (name, name_key) VALUES (?, ?)
-      ON CONFLICT(name_key) DO NOTHING
-    `).run(name, name.normalize('NFKC').toLowerCase()).changes === 1;
-  }
-
-  renameSourceCategory(id: number, name: string): 'updated' | 'duplicate' | 'missing' {
+  migrateSourceCategories(resolveDimensions: (categories: Array<Pick<SourceCategory, 'id' | 'name'>>) => Map<number, number>): void {
     const db = this.database();
-    const key = name.normalize('NFKC').toLowerCase();
-    if (db.prepare(`
-      UPDATE source_categories SET name = ?, name_key = ?
-      WHERE id = ? AND NOT EXISTS (SELECT 1 FROM source_categories WHERE name_key = ? AND id <> ?)
-    `).run(name, key, id, key, id).changes === 1) return 'updated';
-    return db.prepare('SELECT 1 FROM source_categories WHERE id = ?').get(id) ? 'duplicate' : 'missing';
+    if (!db.prepare('SELECT 1 FROM source_categories LIMIT 1').get()) return;
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const categories = db.prepare('SELECT id, name FROM source_categories ORDER BY id')
+        .all() as Array<Pick<SourceCategory, 'id' | 'name'>>;
+      if (categories.length) {
+        const dimensionIds = resolveDimensions(categories);
+        const migrate = db.prepare(`
+          INSERT OR IGNORE INTO source_dimension_memberships (source_key, dimension_id)
+          SELECT source_key, ? FROM source_category_memberships WHERE category_id = ?
+        `);
+        for (const category of categories) migrate.run(dimensionIds.get(category.id)!, category.id);
+        db.exec('DELETE FROM source_categories');
+      }
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
   }
 
-  deleteSourceCategory(id: number): boolean {
-    return this.database().prepare('DELETE FROM source_categories WHERE id = ?').run(id).changes === 1;
+  listSourceDimensionMemberships(): Map<number, string[]> {
+    const rows = this.database().prepare(`
+      SELECT dimension_id AS dimensionId, json_group_array(source_key) AS members
+      FROM source_dimension_memberships GROUP BY dimension_id
+    `).all() as Array<{ dimensionId: number; members: string }>;
+    return new Map(rows.map(({ dimensionId, members }) => [dimensionId, JSON.parse(members)]));
   }
 
-  setSourceCategories(sourceKey: string, categoryIds: number[]): 'updated' | 'missing-source' | 'missing-category' {
+  setSourceDimensions(sourceKey: string, dimensionIds: readonly number[]): 'updated' | 'missing-source' {
     const db = this.database();
     db.exec('BEGIN IMMEDIATE');
     try {
@@ -504,20 +502,19 @@ export class YouTubeSyncStore {
         db.exec('ROLLBACK');
         return 'missing-source';
       }
-      const ids = JSON.stringify([...new Set(categoryIds)]);
-      if (db.prepare('SELECT value FROM json_each(?) WHERE value NOT IN (SELECT id FROM source_categories)').get(ids)) {
-        db.exec('ROLLBACK');
-        return 'missing-category';
-      }
-      db.prepare('DELETE FROM source_category_memberships WHERE source_key = ?').run(sourceKey);
-      db.prepare(`INSERT INTO source_category_memberships (source_key, category_id)
-        SELECT ?, value FROM json_each(?)`).run(sourceKey, ids);
+      db.prepare('DELETE FROM source_dimension_memberships WHERE source_key = ?').run(sourceKey);
+      db.prepare(`INSERT INTO source_dimension_memberships (source_key, dimension_id)
+        SELECT ?, value FROM json_each(?)`).run(sourceKey, JSON.stringify([...new Set(dimensionIds)]));
       db.exec('COMMIT');
       return 'updated';
     } catch (error) {
       db.exec('ROLLBACK');
       throw error;
     }
+  }
+
+  removeSourceDimension(id: number): void {
+    this.database().prepare('DELETE FROM source_dimension_memberships WHERE dimension_id = ?').run(id);
   }
 
   async deleteSource(sourceKey: string): Promise<DeletedSourceData | null> {
@@ -1412,6 +1409,13 @@ export class YouTubeSyncStore {
       ) STRICT;
       CREATE INDEX IF NOT EXISTS idx_source_category_memberships_category
         ON source_category_memberships(category_id);
+      CREATE TABLE IF NOT EXISTS source_dimension_memberships (
+        source_key TEXT NOT NULL REFERENCES source_accounts(source_key) ON DELETE CASCADE,
+        dimension_id INTEGER NOT NULL,
+        PRIMARY KEY (source_key, dimension_id)
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS idx_source_dimension_memberships_dimension
+        ON source_dimension_memberships(dimension_id);
       CREATE TABLE IF NOT EXISTS source_video_links (
         source_key TEXT NOT NULL,
         video_id TEXT NOT NULL REFERENCES youtube_videos(video_id) ON DELETE CASCADE,

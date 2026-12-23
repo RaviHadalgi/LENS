@@ -137,7 +137,7 @@
   @if (confirmingDelete()) {
     <div class="dialog-content">
       <h2 id="dimension-dialog-title">Delete dimension?</h2>
-      <p>Remove <strong>{{ editing()?.name }}</strong> from your Life Balance chart? Its goals will also be deleted.</p>
+      <p>Remove <strong>{{ editing()?.name }}</strong> from Life and Sources? Its goals and source assignments will be deleted. The sources themselves stay saved.</p>
       @if (error()) {
         <p class="dialog-error" role="alert">{{ error() }}</p>
       }

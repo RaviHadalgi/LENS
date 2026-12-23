@@ -1,4 +1,5 @@
 import { json, Router } from "express";
+import { sourceCategories } from "../services/source-category.service";
 
 import { getLifeQuizAnalysis, listLifeQuizAnalyses } from "../controllers/source.controller";
 import { createLifeCheckIn, getLifeCheckInActivities, listLifeCheckIns } from "../controllers/life-check-in.controller";
@@ -22,6 +23,10 @@ router.post("/check-ins", json(), createLifeCheckIn);
 router.get("/check-ins/:checkInId/activities", getLifeCheckInActivities);
 router.get("/topics", listLifeQuizAnalyses);
 router.get("/topics/:sourceKey/:videoId", getLifeQuizAnalysis);
+router.use("/dimensions", (_req, _res, next) => {
+  sourceCategories.ensureMigrated();
+  next();
+});
 router.get("/dimensions", listLifeDimensions);
 router.post("/dimensions", json(), createLifeDimension);
 router.put("/dimensions/order", json(), reorderLifeDimensions);

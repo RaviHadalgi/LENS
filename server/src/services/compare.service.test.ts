@@ -3,7 +3,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { DatabaseSync } from "node:sqlite";
 import { compareSources } from "./compare.service";
+import { LifeDimensionStore } from "./life-dimension.store";
+import { SourceCategoryService } from "./source-category.service";
 import { VideoProcessingService } from "./video-processing.service";
 import { YouTubeSyncStore } from "./youtube-sync.store";
 
@@ -69,30 +72,61 @@ test("compares selected approved transcripts, preserves provenance, and skips st
   assert.equal(all.sources.find(({ sourceKey }) => sourceKey === "unselected")?.passages[0].title, "outside");
 });
 
-test("keeps overlapping source categories across reopen and cascades memberships on deletion", async (t) => {
+test("shares Life dimensions with source categories and migrates existing memberships", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "lens-categories-"));
-  const store = new YouTubeSyncStore(join(directory, "library.sqlite"));
-  t.after(async () => { await store.close(); await rm(directory, { recursive: true, force: true }); });
-  await store.upsertSource({
+  const libraryPath = join(directory, "library.sqlite");
+  const library = new YouTubeSyncStore(libraryPath);
+  const life = new LifeDimensionStore(join(directory, "life.sqlite"));
+  const categories = new SourceCategoryService(life, library);
+  t.after(async () => {
+    await library.close();
+    life.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  await library.upsertSource({
     sourceId: "shared", channelId: "shared", channelUrl: "https://www.youtube.com/@shared",
     handle: null, lastCheckedAt: null, lastSuccessfulSyncAt: null,
   });
-  assert.equal(store.createSourceCategory("Health"), true);
-  assert.equal(store.createSourceCategory("Relationships"), true);
-  assert.equal(store.createSourceCategory("health"), false);
-  const [health, relationships] = store.listSourceCategories();
-  assert.equal(store.setSourceCategories("shared", [health.id, relationships.id, health.id]), "updated");
-  assert.equal(store.setSourceCategories("shared", [999]), "missing-category");
-  assert.equal(store.renameSourceCategory(relationships.id, "HEALTH"), "duplicate");
-  assert.equal(store.renameSourceCategory(relationships.id, "Family"), "updated");
-  await store.close();
+  const old = new DatabaseSync(libraryPath);
+  old.exec(`
+    INSERT INTO source_categories (id, name, name_key) VALUES (41, 'physical health', 'physical health'), (42, 'Cars', 'cars');
+    INSERT INTO source_category_memberships (source_key, category_id) VALUES ('shared', 41), ('shared', 42);
+  `);
+  old.close();
 
-  assert.deepEqual(store.listSourceCategories(), [
-    { id: relationships.id, name: "Family", sourceKeys: ["shared"] },
-    { id: health.id, name: "Health", sourceKeys: ["shared"] },
-  ]);
-  assert.equal(store.deleteSourceCategory(health.id), true);
-  assert.ok(await store.getSourceAccount("shared"));
-  await store.deleteSource("shared");
-  assert.deepEqual(store.listSourceCategories(), [{ id: relationships.id, name: "Family", sourceKeys: [] }]);
+  const health = life.list().find((dimension) => dimension.name === "Physical health")!;
+  const list = categories.list();
+  const cars = list.find((category) => category.name === "Cars")!;
+  assert.equal(life.list().filter((dimension) => dimension.name.toLowerCase() === "physical health").length, 1);
+  assert.deepEqual(list.find(({ id }) => id === health.id)?.sourceKeys, ["shared"]);
+  assert.deepEqual(cars.sourceKeys, ["shared"]);
+  assert.deepEqual([...categories.legacyIds()], [[41, health.id], [42, cars.id]]);
+
+  const family = life.create({ name: "Family activities", color: "#123456" }, "test-family");
+  assert.equal(categories.create("family activities"), false);
+  assert.equal(categories.setMemberships("shared", [health.id, cars.id, family.id, family.id]), "updated");
+  assert.equal(categories.setMemberships("shared", [999]), "missing-category");
+  assert.equal(categories.rename(cars.id, "Electric cars"), "updated");
+  assert.equal(life.list().find(({ id }) => id === cars.id)?.name, "Electric cars");
+  life.update(family.id, { name: "Family projects", color: "#123456", description: "Read together." });
+  assert.deepEqual(categories.list().find(({ id }) => id === family.id), {
+    id: family.id, name: "Family projects", sourceKeys: ["shared"],
+  });
+  assert.equal(categories.rename(family.id, "Family time"), "updated");
+  assert.equal(life.list().find(({ id }) => id === family.id)?.description, "Read together.");
+  assert.equal(categories.create("Cooking"), true);
+  assert.ok(life.list().some((dimension) => dimension.name === "Cooking"));
+  assert.equal(life.reorder([family.id, ...life.list().map(({ id }) => id).filter((id) => id !== family.id)]).applied, true);
+  assert.equal(categories.list()[0].id, family.id);
+
+  await library.close();
+  life.close();
+  assert.deepEqual(categories.list().find(({ id }) => id === cars.id)?.sourceKeys, ["shared"]);
+  assert.equal(categories.delete(cars.id), true);
+  assert.equal(categories.legacyIds().get(42), cars.id);
+  assert.ok(!life.list().some(({ id }) => id === cars.id));
+  assert.ok(!library.listSourceDimensionMemberships().has(cars.id));
+  assert.ok(await library.getSourceAccount("shared"));
+  await library.deleteSource("shared");
+  assert.equal(library.listSourceDimensionMemberships().size, 0);
 });
