@@ -103,6 +103,7 @@ export class SourcesPage implements OnInit, OnDestroy {
   private readonly api = inject(LensApiService);
   private readonly changeDetector = inject(ChangeDetectorRef);
   readonly updatingVideoIds = new Set<string>();
+  readonly retryingCaptionIds = new Set<string>();
   readonly videoStatusErrors = new Map<string, string>();
   processingVideoId: string | null = null;
   processingTranscript = '';
@@ -232,6 +233,8 @@ export class SourcesPage implements OnInit, OnDestroy {
     }
 
     this.updatingVideoIds.add(video.videoId);
+    const retrying = video.status === 'needs-review' && status === 'needs-review';
+    if (retrying) this.retryingCaptionIds.add(video.videoId);
     this.videoStatusErrors.delete(video.videoId);
     this.changeDetector.detectChanges();
 
@@ -257,7 +260,11 @@ export class SourcesPage implements OnInit, OnDestroy {
         ) {
           if (current.sourceStatements.length) this.expandedTranscriptVideoIds.add(current.videoId);
           if (this.processingVideoId === null) this.openVideoProcessing(current);
+          else if (retrying && this.processingVideoId === current.videoId && !this.processingTranscript) {
+            this.processingTranscript = getEditableTranscript(current);
+          }
         }
+        this.retryingCaptionIds.delete(video.videoId);
         this.updatingVideoIds.delete(video.videoId);
         this.changeDetector.detectChanges();
       },
@@ -269,9 +276,10 @@ export class SourcesPage implements OnInit, OnDestroy {
             error?.error?.message ??
               (status === 'skipped'
                 ? 'Could not skip this video. Try again.'
-                : 'Could not move this video to review. Try again.'),
+                : retrying ? 'Could not retry captions. Try again.' : 'Could not move this video to review. Try again.'),
           );
         }
+        this.retryingCaptionIds.delete(video.videoId);
         this.updatingVideoIds.delete(video.videoId);
         this.changeDetector.detectChanges();
       },

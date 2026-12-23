@@ -851,7 +851,11 @@ describe('SourcesPage', () => {
     expect(apiMock.syncSource).toHaveBeenCalledTimes(3);
   });
 
-  it.each([true, false])('opens the transcript editor on Move to review (captions available: %s)', (captionsAvailable) => {
+  it.each([
+    { captionsAvailable: true, manualText: '' },
+    { captionsAvailable: false, manualText: '' },
+    { captionsAvailable: false, manualText: 'My prepared transcript.' },
+  ])('opens the transcript editor and handles caption retries (%j)', ({ captionsAvailable, manualText }) => {
     const source = {
       name: 'test',
       perspective: 'YouTube source',
@@ -878,28 +882,27 @@ describe('SourcesPage', () => {
     component.sourceVideos = [video];
     component.selectedSource = source;
 
-    apiMock.updateSourceVideoStatus.mockReturnValue(
-      of({
-        sourceKey: source.sourceKey,
-        videoId: video.videoId,
+    const reviewResult = (available: boolean) => ({
+      sourceKey: source.sourceKey,
+      videoId: video.videoId,
+      status: 'needs-review',
+      video: {
+        ...video,
         status: 'needs-review',
-        video: {
-          ...video,
-          status: 'needs-review',
-          transcriptFetchStatus: captionsAvailable ? 'available' : 'failed',
-          transcriptLanguage: captionsAvailable ? 'en' : null,
-          claimCount: captionsAvailable ? 1 : 0,
-          sourceStatements: captionsAvailable ? [
-            {
-              text: 'Retrieved caption.',
-              context: 'YouTube caption',
-              startSeconds: 3,
-              endSeconds: 8,
-            },
-          ] : [],
-        },
-      }),
-    );
+        transcriptFetchStatus: available ? 'available' : 'failed',
+        transcriptLanguage: available ? 'en' : null,
+        claimCount: available ? 1 : 0,
+        sourceStatements: available ? [
+          {
+            text: 'Retrieved caption.',
+            context: 'YouTube caption',
+            startSeconds: 3,
+            endSeconds: 8,
+          },
+        ] : [],
+      },
+    });
+    apiMock.updateSourceVideoStatus.mockReturnValue(of(reviewResult(captionsAvailable)));
 
     component.updateSourceVideoStatus(video, 'needs-review');
 
@@ -914,8 +917,18 @@ describe('SourcesPage', () => {
     expect(component.processingVideoId).toBe(video.videoId);
     expect(component.processingTranscript).toBe(captionsAvailable ? 'Retrieved caption.' : '');
     expect(fixture.nativeElement.querySelector('.transcript-panel').textContent).toContain(
-      captionsAvailable ? 'Approve transcript' : 'Paste the transcript to continue.',
+      captionsAvailable ? 'Approve transcript' : 'Paste the transcript to continue or retry later.',
     );
+    if (!captionsAvailable) {
+      apiMock.updateSourceVideoStatus.mockReturnValue(of(reviewResult(true)));
+      component.processingTranscript = manualText;
+      const buttons = fixture.nativeElement.querySelectorAll('.transcript-panel button') as NodeListOf<HTMLButtonElement>;
+      const retry = Array.from(buttons).find((button) => button.textContent.trim() === 'Retry captions')!;
+      retry.click();
+      expect(apiMock.updateSourceVideoStatus).toHaveBeenCalledTimes(2);
+      expect(video.transcriptFetchStatus).toBe('available');
+      expect(component.processingTranscript).toBe(manualText || 'Retrieved caption.');
+    }
     expect(apiMock.processSourceVideo).not.toHaveBeenCalled();
     expect(apiMock.listSourceVideos).not.toHaveBeenCalled();
   });

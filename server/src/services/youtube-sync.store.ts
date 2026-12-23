@@ -691,7 +691,7 @@ export class YouTubeSyncStore {
       { status: NonNullable<SourceVideo["status"]> | null } | undefined;
     if (!video) return "not-found";
 
-    if (status === "skipped" && video.status === "skipped") return "updated";
+    if (video.status === status) return "updated";
     const allowed =
       status === "needs-review"
         ? ["discovered", "failed", "skipped"]

@@ -61,7 +61,7 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 
 | Requirement from the shared documents | Status | Current server behavior | Remaining work |
 | --- | --- | --- | --- |
-| Acquire transcripts where permitted | **Partial** | Sync checks public YouTube captions. Move to review tries `youtube-transcript-plus` first and falls back to the public watch-page provider. It preserves existing drafts, records available captions and timestamps, and leaves approval to the user. | Add configurable provider controls, more detailed caption availability messages, and providers beyond public YouTube captions. |
+| Acquire transcripts where permitted | **Partial** | Move to review and Retry captions try `youtube-transcript-plus` first, then the public watch-page provider. Retries keep the video in review, share in-flight requests for the same video, and respect existing or explicitly removed drafts. | Add configurable provider controls, detailed caption availability messages, and providers beyond public YouTube captions. |
 | Provide transcript text for video summaries | **Implemented** | Source inventory returns the current caption draft or processed transcript with available time ranges. The client selects its summary excerpts from those statements. | Improve timestamp availability and caption quality through the transcript workflow. |
 | Segment long-form content with timestamps | **Partial** | The API accepts one pasted block or up to 2,000 timed segments within 200,000 total text characters and validates timestamp order. | Add optional topic segmentation, segment editing, overlap/context handling, and reliable timestamps. |
 | Extract claims while preserving the original statement | **Partial** | Each submitted transcript segment becomes one verbatim source statement. Validation rejects whitespace-only text and preserves whitespace in valid text. | Add normalized claim extraction, claim boundaries, evidence type, confidence, and human review. |
@@ -169,7 +169,7 @@ Every user-requested server, API, data-model, ingestion, processing, retrieval, 
 | `GET /api/life/check-ins/:checkInId/activities` | Returns actions for up to three positive gaps and qualifying evidence from current approved transcripts in the check-in’s selected saved sources. An unknown check-in returns `404`. |
 | `GET /api/tracker` | Returns all-time totals including authenticated sessions, 30 UTC day buckets, current library status, and a separate count of earlier browser visits. Shared videos count once. Review activity is dated to the first retained approval. |
 | `DELETE /api/sources/:sourceKey/videos/:videoId/transcript` | Removes all saved transcript versions, processing attempts, and quiz attempts tied to those versions. A skipped video keeps its status. Other videos return to `needs-review`. |
-| `PATCH /api/sources/:sourceKey/videos/:videoId/status` | Supports skipping discovered, needs-review, failed, and processed videos without deleting saved data. Repeating a skip returns the same state. Moving a skipped video back to review reuses its saved transcript and checks for captions when eligible. |
+| `PATCH /api/sources/:sourceKey/videos/:videoId/status` | Supports skipping without deleting saved data. Setting `needs-review` again retries eligible captions while preserving the review state. Existing or explicitly removed drafts are respected. |
 | `POST /api/sources/:sourceKey/videos/:videoId/process` | Validates a supplied transcript, runs the processing adapter, and creates or reuses a content version. A successful response includes the available quiz percentage for the resulting current version and selected source. |
 | `GET /api/conversations` | Lists up to 30 Ask sessions in most-recently-updated order with titles and turn counts. |
 | `GET /api/conversations/:conversationId` | Restores one Ask session with all question/answer turns in chronological order. |
@@ -205,7 +205,7 @@ The architecture documents also call for Creator, ContentItem, Segment, Claim, C
 
 1. Analyze a YouTube URL without writing to the source library.
 2. Confirm the import and save the source profile. Discover a video, a playlist page, or channel uploads, then resume older pages on demand.
-3. During sync, check public watch-page captions. On a manual move to review, try `youtube-transcript-plus` without an API key, then try the watch-page provider if needed. Save the language and timestamped text as a draft and keep the video in `needs-review`. The manual transition succeeds when captions are unavailable so the user can paste text.
+3. During sync, check public watch-page captions. On a manual move to review or a retry from review, try `youtube-transcript-plus` without an API key, then the watch-page provider when needed. Save the language and timestamped text as a draft and keep the video in `needs-review`.
 4. Let the user review or edit the draft, or move a video to review manually.
 5. Submit pasted text as one complete block, or approve existing timestamped caption segments.
 6. Validate text size and optional timestamps.
@@ -245,7 +245,7 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 ## Future enhancement order
 
 1. **Improve source management:** add a background full-history import, multi-select playlists and videos from a channel, and scheduled metadata refresh or expiry.
-2. **Harden transcript acquisition:** add configurable provider/policy controls, availability diagnostics, retry/backoff, user-requested refresh, and providers beyond public YouTube captions while retaining manual paste.
+2. **Harden transcript acquisition:** add configurable provider controls, availability diagnostics, backoff, and providers beyond public YouTube captions while retaining manual paste.
 3. **Normalize the knowledge model:** persist Segment, Claim, Provenance, Creator, Concept, Relationship, ProcessingLog, and ReviewItem records instead of relying on result JSON.
 4. **Implement semantic processing:** topic segmentation, original/normalized claim pairs, context, evidence type, perspective, confidence, ambiguity, and conservative verification.
 5. **Compare new knowledge:** retrieve relevant prior claims and classify repeat, reinforcement, refinement, new perspective, contradiction, and new concept.
@@ -261,7 +261,8 @@ This covers the ingestion and safe-processing foundation. It does not yet perfor
 At this reconciliation point:
 
 - After restarting the local API in watch mode, the Angular proxy returned `200` for `/api/health` and the category endpoint requested sign-in. An isolated authenticated check verified the category workflow with the current server code.
-- All **75 server tests** pass, including Transcript Plus timestamp mapping, fallback after a simulated YouTube rate limit, and draft persistence without approval.
+- All **75 server tests** pass, including recovering from caption failure while in review, sharing concurrent retry requests, and preserving an existing draft.
+- A live check for the reported video returned HTTP 429 on the caption download in both providers. The test made no library changes.
 - An isolated authenticated API check verified legacy assignment and chat migration, shared edits in both directions, one search per matching source, and retention of source content after dimension deletion.
 - An authenticated isolated API check verified that Ask searched the union of selected categories once per source, excluded an unrelated source, returned versioned timestamps, and reproduced the answer on reopening the chat.
 - The authenticated Compare endpoint returned relevant excerpts scoped to two selected sources in the isolated browser. A request for all sources included an explicit no-match group for an unrelated source.
@@ -285,6 +286,7 @@ At this reconciliation point:
 
 | Date | Change recorded | Requirement/limitation impact | Verification |
 | --- | --- | --- | --- |
+| 23 December 2026 | Allowed caption retries from `needs-review` and shared concurrent retries for the same video. | YouTube rate limits still prevent retrieval. The review status and manual paste path remain available. | All 75 server tests passed. Both providers received HTTP 429 for the reported video's caption download. |
 | 23 December 2026 | Integrated Transcript Plus into the manual move-to-review flow with public watch-page fallback. | Both providers depend on public captions and YouTube availability. Drafts still require approval. | All 75 server tests passed, including fixture-based success and rate-limit fallback. Both public samples in the feasibility check were rate-limited. |
 | 23 December 2026 | Made Life dimensions the shared categories for Sources, Ask, and Compare. Migrated previous assignments and preserved saved chat scopes. | Legacy names without a normalized match become new Life dimensions. Category-scoped Ask still uses keyword retrieval. | All 73 server tests and an isolated authenticated API check passed. |
 | 23 December 2026 | Restarted the local API in watch mode after a stale compiled process blocked category loading. | Watch mode reloads backend changes. Existing sessions require a fresh sign-in after server restarts. | Confirmed the live API responds through Angular and prompts for sign-in on the private category route. |

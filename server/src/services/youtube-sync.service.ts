@@ -27,6 +27,7 @@ import {
 
 export class YouTubeSyncService {
   private readonly providerRegistry: SourceProviderRegistry;
+  private readonly reviewCaptionRequests = new Map<string, Promise<void>>();
 
   constructor(
     private readonly store = new YouTubeSyncStore(),
@@ -595,7 +596,14 @@ export class YouTubeSyncService {
     if (transition !== "updated") return { status: transition };
 
     if (status === "needs-review") {
-      await this.loadReviewTranscript(sourceKey, videoId, "manual-review");
+      let request = this.reviewCaptionRequests.get(videoId);
+      if (!request) {
+        request = this.loadReviewTranscript(sourceKey, videoId, "manual-review").finally(() => {
+          this.reviewCaptionRequests.delete(videoId);
+        });
+        this.reviewCaptionRequests.set(videoId, request);
+      }
+      await request;
     }
 
     const [video] = await this.store.listSourceVideos(sourceKey, videoId);

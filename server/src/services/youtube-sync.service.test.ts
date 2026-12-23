@@ -328,7 +328,7 @@ test("moving a discovered video to review retries captions that were unavailable
   );
 });
 
-test("caption failure still allows review and skipping does not request captions", async (t) => {
+test("caption failure allows review and concurrent retries share one fetch", async (t) => {
   const directory = await mkdtemp(
     join(tmpdir(), "lens-review-caption-failure-"),
   );
@@ -350,7 +350,8 @@ test("caption failure still allows review and skipping does not request captions
   const provider = Object.assign(new FakeYouTubeProvider([]), {
     async getTranscript() {
       attempts++;
-      throw new Error("YouTube is unavailable");
+      if (attempts === 1) throw new Error("YouTube rate-limited the request");
+      return new FakeYouTubeTranscriptProvider([]).getTranscript();
     },
   });
   const service = new YouTubeSyncService(store, [provider]);
@@ -371,6 +372,21 @@ test("caption failure still allows review and skipping does not request captions
   assert.equal(result.video.status, "needs-review");
   assert.equal(result.video.transcriptFetchStatus, "failed");
   assert.deepEqual(result.video.sourceStatements, []);
+
+  const retries = await Promise.all([
+    service.changeReviewStatus(videoId, sourceKey, "needs-review"),
+    service.changeReviewStatus(videoId, sourceKey, "needs-review"),
+  ]);
+  assert.equal(attempts, 2);
+  for (const retry of retries) {
+    assert.equal(retry.status, "updated");
+    assert.equal(retry.video.status, "needs-review");
+    assert.equal(retry.video.currentVersionId, null);
+    assert.equal(retry.video.transcriptFetchStatus, "available");
+    assert.equal(retry.video.sourceStatements[0]?.startSeconds, 3);
+  }
+  await service.changeReviewStatus(videoId, sourceKey, "needs-review");
+  assert.equal(attempts, 2);
 });
 
 test("review inventory shows pending and skipped videos once across linked sources", async (t) => {

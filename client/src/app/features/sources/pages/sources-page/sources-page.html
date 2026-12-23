@@ -600,7 +600,7 @@
                       @if (video.transcriptFetchStatus === 'available' && !video.currentVersionId) {
                         Review the fetched captions before approving.
                       } @else if (video.transcriptFetchStatus === 'unavailable' || video.transcriptFetchStatus === 'failed') {
-                        YouTube captions could not be loaded. Paste the transcript to continue.
+                        YouTube captions could not be loaded. Paste the transcript to continue or retry later.
                       } @else {
                         Pasted text keeps its spacing and line breaks.
                       }
@@ -620,6 +620,17 @@
                       <p class="transcript-error" role="alert">{{ processingError }}</p>
                     }
                     <div class="transcript-actions">
+                      @if (video.status === 'needs-review' && !video.currentVersionId && !video.sourceStatements.length && video.transcriptFetchStatus !== 'removed') {
+                        <app-lens-button
+                          variant="secondary"
+                          size="small"
+                          [disabled]="updatingVideoIds.has(video.videoId)"
+                          [loading]="retryingCaptionIds.has(video.videoId)"
+                          (click)="updateSourceVideoStatus(video, 'needs-review')"
+                        >
+                          {{ retryingCaptionIds.has(video.videoId) ? 'Checking YouTube…' : 'Retry captions' }}
+                        </app-lens-button>
+                      }
                       <app-lens-button
                         type="button"
                         variant="secondary"
@@ -639,7 +650,7 @@
                         "
                         (click)="processSourceVideo(video)"
                       >
-                        @if (updatingVideoIds.has(video.videoId)) {
+                        @if (updatingVideoIds.has(video.videoId) && !retryingCaptionIds.has(video.videoId)) {
                           Processing…
                         } @else if (
                           video.transcriptFetchStatus === 'available' && !video.currentVersionId

@@ -52,7 +52,7 @@ Every user-requested client, route, component, user-flow, presentation, accessib
 
 | Requirement from the shared documents | Status | Current client behavior | Remaining work |
 | --- | --- | --- | --- |
-| Obtain and process transcripts where permitted | **Partial** | Move to review opens the editor with the fetched timestamped draft or a paste field when captions are unavailable. The video stays in `needs-review` until approval. | Add explicit refresh for videos already in review and configurable provider controls. |
+| Obtain and process transcripts where permitted | **Partial** | Move to review opens the editor with a caption draft or paste field. Retry captions checks YouTube again from the open editor, keeps the video in `needs-review`, and preserves text the user entered. | Add configurable provider controls and richer failure details. |
 | Summarize a video’s transcript | **Implemented** | Expanding Knowledge shows up to three key excerpts from the current transcript above the full text. Time links are shown for timed excerpts. The summary follows the current caption draft or saved transcript and updates after edits. | Improve selection for repetitive captions and support optional paraphrased summaries if needed. |
 | Segment long-form content | **Partial** | Manually pasted or edited transcript text is submitted as one verbatim statement. Line breaks, blank lines, indentation, and spaces are kept in the viewer and editor. An unchanged timed transcript keeps its existing segments. | Add optional topic segmentation and explicit merge/split controls. |
 | Retain source timestamps | **Partial** | Automatic YouTube caption drafts retain start/end timestamps, render readable ranges, and link to the original source moment. Approving an unchanged draft preserves those timestamps; manually pasted or edited text currently sends `null` timestamps. | Add timestamp editing/import so manually changed statements can retain or receive source moments. |
@@ -140,7 +140,7 @@ The root and unknown routes redirect to `/ask`. Workspace routes require a valid
 7. Choose Older week or Newer week for adjacent pages. Beyond the oldest loaded week, LENS requests older uploads and stops at the end of the keyed uploads playlist or after up to three attempts.
 8. Choose Fetch latest to discover missing recent YouTube videos, refresh the inventory, return to the newest week, and receive an added/already-current message without duplicates.
 9. Use Edit profile to update the display name and saved profile notes. During source sync, LENS tries public YouTube captions and keeps any resulting draft in `needs-review`.
-10. Choose Move to review on a discovered video to check for captions and open the editor. Review or edit the prefilled draft when captions are available. Paste the transcript directly into the same editor when YouTube captions cannot be loaded.
+10. Choose Move to review on a discovered video to check for captions and open the editor. If YouTube captions cannot be loaded, choose Retry captions or paste the transcript. A successful retry fills an empty editor and shows timed captions in Knowledge while preserving any entered text.
 11. Approving unchanged automatic text preserves its language and timestamps. Pasted or edited text saves as a single statement with the original plain-text formatting. A temporary toast confirms processing. The card shows the latest completed quiz percentage beside the current transcript version when a score is available for that source.
 12. Expand Knowledge to see a summary of the current transcript above the full text. The transcript viewer shows caption review status, version where applicable, and links to the original source moments. Edit or approve the transcript through the existing transcript actions.
 13. Choose Delete transcript from the overflow menu, review the permanent-deletion warning, and either cancel or remove all transcript versions and processing history while retaining the source and video. The summary disappears with the transcript.
@@ -247,14 +247,14 @@ The local server stores Ask turns and their ordering. Category-scoped answers di
 
 At this reconciliation point:
 
-- All **86 client tests** pass, including the source card's two-chip limit, overflow count, hover, click, and Escape behavior.
+- All **87 client tests** pass, including retrying missing captions, filling an empty editor, and preserving pasted text.
 - An isolated browser verified that five assigned categories show two chips and `+3`. Hover revealed the three remaining names, clicking kept them visible, and Escape closed the list without selecting the source card.
 - An isolated browser verified that the category popup aligns with the `+N` chip at both 1280 px and 390 px viewport widths and stays within the viewport horizontally.
 - An isolated browser verified overlapping source assignments, source filtering, a saved category-scoped answer with two distinct sources, a follow-up after reload, and selecting a category in Compare.
 - An isolated browser verified both actions under the far-right avatar, returning to Tracker from Change password, and reaching login after Sign out.
 - The isolated server backup and restore check confirmed that LENS data can be recovered for a new installation. Backup and recovery use the server environment and command line.
 - The Angular production build passes with `NG_BUILD_CACHE_STORE=sqlite`. The Sources stylesheet produces a 230-byte budget warning.
-- The initial production bundle is approximately **403.86 kB raw** and **104.15 kB estimated transfer**. Sources loads in a separate **100.06 kB** raw route bundle.
+- The initial production bundle is approximately **403.86 kB raw** and **104.21 kB estimated transfer**. Sources loads in a separate **101.18 kB** raw route bundle.
 - In an isolated browser, Compare submitted two selected sources and showed timestamped excerpts. Selecting all included a third source with a clear no-match message. The local Compare route preserved the sign-in gate.
 - Browser verification covers initial sign-in, changing the starter password, the question and hint, sign-out, and reopening saved data with the new password.
 - An isolated browser preview verified the empty state, all eight prompts, saving and reloading two check-ins, changes between check-ins, earlier history, navigation back to the wheel, and a selected source's versioned and timestamped excerpt.
@@ -280,6 +280,7 @@ At this reconciliation point:
 
 | Date | Change recorded | Requirement/limitation impact | Verification |
 | --- | --- | --- | --- |
+| 23 December 2026 | Added Retry captions to the Sources editor for pending videos without a draft and preserved manually entered text on retry. | Caption access still depends on YouTube. Manual paste remains available. | All 87 client tests and the production build passed. |
 | 23 December 2026 | Anchored the category popup directly beneath the `+N` chip and aligned it to the chip edge with room in the viewport. | Category overflow keeps its existing hover and activation controls. | All 86 client tests and the production build passed. Browser measurements verified placement at 1280 px and 390 px. |
 | 23 December 2026 | Limited source cards to two category chips and added `+N` overflow with hover and click or keyboard activation. | Category filtering and assignments continue to use every assigned dimension. | All 86 client tests and the production build passed. Verified hover, click, and Escape in an isolated browser. |
 | 23 December 2026 | Made Move to review open the transcript editor with the fetched draft or an empty paste field when retrieval fails. | Approval is still required. Edited or pasted text saves as a single untimed source statement. | All 85 client tests and the production build passed. |
