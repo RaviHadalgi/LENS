@@ -1,6 +1,6 @@
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
+import { BehaviorSubject, of, Subject, throwError, TimeoutError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ConversationStateService } from '../../../../core/services/conversation-state.service';
@@ -56,6 +56,7 @@ describe('Ask source suggestions', () => {
     const root = fixture.nativeElement as HTMLElement;
     const trigger = root.querySelector<HTMLButtonElement>('.model-trigger')!;
     expect(trigger.textContent).toContain('Offline');
+    expect(trigger.querySelector('.lens-badge-danger')).not.toBeNull();
     trigger.click();
     fixture.detectChanges();
     const dialog = root.querySelector<HTMLElement>('[role="dialog"]')!;
@@ -66,6 +67,7 @@ describe('Ask source suggestions', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     expect(trigger.textContent).toContain('Connected');
+    expect(trigger.querySelector('.lens-badge-success')).not.toBeNull();
 
     for (const [label, model] of [[installed, installed], ['Source excerpts only', null]] as const) {
       const select = dialog.querySelector<HTMLSelectElement>('#ask-model-choice')!;
@@ -76,7 +78,23 @@ describe('Ask source suggestions', () => {
       fixture.detectChanges();
       expect(api.setAskModel).toHaveBeenLastCalledWith(model);
       expect(trigger.textContent).toContain(model ? 'Ready' : 'Connected');
+      expect(trigger.querySelector('.lens-badge-success')).not.toBeNull();
     }
+  });
+
+  it('highlights an Ollama timeout and a connection check that receives no response from LENS', () => {
+    api.listAskSuggestions.mockReturnValue(of({ suggestions: [] }));
+    api.getAskModel.mockReturnValueOnce(of({ ...offline, connection: 'not-responding' }))
+      .mockReturnValueOnce(throwError(() => new TimeoutError()));
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const trigger = root.querySelector<HTMLButtonElement>('.model-trigger')!;
+    expect(trigger.querySelector('.lens-badge-warning')?.textContent).toContain('Not responding');
+    trigger.click();
+    fixture.detectChanges();
+    expect(trigger.querySelector('.lens-badge-warning')?.textContent).toContain('Not responding');
+    expect(root.querySelector('[role="dialog"]')?.textContent).toContain('LENS took too long to check the connection');
   });
 
   it('uses current source suggestions on Ask and refreshes them for a new chat', async () => {

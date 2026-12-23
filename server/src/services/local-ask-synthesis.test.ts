@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setTimeout } from "node:timers/promises";
 import type { ComparePassage } from "../models/compare.model";
 import { LocalAskSynthesis } from "./local-ask-synthesis";
 
@@ -22,13 +23,21 @@ const validOutput = {
   }],
 };
 
-function ollamaFixture(output: unknown, options: { cloudDisabled?: boolean; remote?: boolean; offline?: boolean } = {}) {
+function ollamaFixture(output: unknown, options: {
+  cloudDisabled?: boolean;
+  remote?: boolean;
+  offline?: boolean;
+  timeoutPath?: string;
+} = {}) {
   const calls: Array<{ path: string; body: unknown }> = [];
   const fetchLocal: typeof fetch = async (input, init) => {
     const url = new URL(String(input));
     assert.equal(url.origin, "http://127.0.0.1:11434");
     assert.equal(init?.redirect, "error");
     calls.push({ path: url.pathname, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    if (url.pathname === options.timeoutPath) {
+      await setTimeout(10_000, undefined, { signal: init?.signal ?? undefined });
+    }
     switch (url.pathname) {
       case "/api/status":
         if (options.offline) throw new TypeError("Connection refused");
@@ -77,6 +86,16 @@ test("reports offline and cloud-enabled Ollama without inspecting models", async
   assert.equal((await new LocalAskSynthesis(null, cloud.fetchLocal).status()).connection, "cloud-enabled");
   assert.deepEqual(offline.calls.map(({ path }) => path), ["/api/status"]);
   assert.deepEqual(cloud.calls.map(({ path }) => path), ["/api/status"]);
+});
+
+test("reports no response when any Ollama readiness check times out", async () => {
+  await Promise.all(["/api/status", "/api/tags", "/api/show"].map(async (timeoutPath) => {
+    const fixture = ollamaFixture(validOutput, { timeoutPath });
+    const status = await new LocalAskSynthesis("qwen3:4b", fixture.fetchLocal).status();
+    assert.equal(status.connection, "not-responding", timeoutPath);
+    assert.equal(status.modelStatus, "unchecked", timeoutPath);
+    assert.equal(fixture.calls.at(-1)?.path, timeoutPath);
+  }));
 });
 
 test("uses the chosen model for generation and honors explicit excerpts-only mode", async () => {

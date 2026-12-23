@@ -72,7 +72,7 @@ export type SaveConversationTurn = {
 };
 
 export interface AskModelStatus {
-  connection: 'connected' | 'offline' | 'cloud-enabled' | 'unverified';
+  connection: 'connected' | 'offline' | 'not-responding' | 'cloud-enabled' | 'unverified';
   selectedModel: string | null;
   modelStatus: 'off' | 'unchecked' | 'missing' | 'incompatible' | 'ready';
   models: string[];

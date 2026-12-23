@@ -60,7 +60,7 @@ export const savedSynthesis = z.discriminatedUnion("status", [
 
 export type LocalSynthesis = z.infer<typeof savedSynthesis>;
 
-type ModelConnection = "connected" | "offline" | "cloud-enabled" | "unverified";
+type ModelConnection = "connected" | "offline" | "not-responding" | "cloud-enabled" | "unverified";
 export interface AskModelStatus {
   connection: ModelConnection;
   selectedModel: string | null;
@@ -110,7 +110,7 @@ export class LocalAskSynthesis {
       status.models = [...new Set(listed.models.filter((item) => (item.size ?? 0) > 0 &&
         !item.remote_host && !item.remote_model && isLocalModelName(item.name)).map(({ name }) => name))].sort();
     } catch {
-      return { ...status, connection: "unverified" };
+      return { ...status, connection: deadline.aborted ? "not-responding" : "unverified" };
     }
     if (!model) return status;
 
@@ -118,6 +118,7 @@ export class LocalAskSynthesis {
     if (!installed) return { ...status, modelStatus: "missing" };
     status.selectedModel = installed;
     status.modelStatus = await this.inspectModel(installed, deadline);
+    if (status.modelStatus === "unchecked" && deadline.aborted) status.connection = "not-responding";
     return status;
   }
 
@@ -186,7 +187,8 @@ export class LocalAskSynthesis {
       const result = cloudStatus.parse(await this.request("/api/status", signal));
       return result.cloud.disabled ? "connected" : "cloud-enabled";
     } catch (error) {
-      return error instanceof TypeError || signal.aborted ? "offline" : "unverified";
+      if (signal.aborted) return "not-responding";
+      return error instanceof TypeError ? "offline" : "unverified";
     }
   }
 

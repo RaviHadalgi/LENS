@@ -1,6 +1,5 @@
 <button class="model-trigger" type="button" [disabled]="disabled()" aria-haspopup="dialog" (click)="open()">
-  <span class="model-indicator" [class.ready]="indicator() === 'Ready'" aria-hidden="true"></span>
-  Local model · {{ indicator() }}
+  <app-lens-badge [tone]="indicator().tone">Local model · {{ indicator().label }}</app-lens-badge>
 </button>
 
 <app-lens-modal title="Local model" [open]="opened()" [closeOnBackdrop]="!saving()" (closed)="close()">
